@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 0)
+__version__ = (3, 0, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ChatRecovery/MetaBanner.jpeg
 
@@ -405,6 +405,7 @@ class ChatRecovery(loader.Module):
         return os.path.join(self._temp_dir, f"chunk_{idx:04d}.dat")
 
     def _write_chunk(self, idx, entries):
+        os.makedirs(self._temp_dir, exist_ok=True)
         path = self._get_chunk_path(idx)
         with open(path, "w") as f:
             for e in entries:
@@ -1166,6 +1167,7 @@ class ChatRecovery(loader.Module):
             self._analyzed = 0
             await self._force_update()
 
+            os.makedirs(self._temp_dir, exist_ok=True)
             for f in os.listdir(self._temp_dir):
                 if f.startswith("chunk_"):
                     os.remove(os.path.join(self._temp_dir, f))

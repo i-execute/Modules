@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 1, 0)
+__version__ = (4, 1, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -791,7 +791,7 @@ class Grabber(loader.Module):
         "btn_delay": "Интервал: {val}с",
         "btn_autostart": "Автозапуск: {val}",
         "input_workers": "Введи количество воркеров (1-10):",
-        "input_max_file": "Введи максимальный размер файла в МБ (50-4096):",
+        "input_max_file": "Макс. размер файла в МБ",
         "input_delay": "Введи интервал обновления в секундах (1-30):",
         "setting_saved": "Сохранено! Применится после завершения текущей задачи.",
         "setting_saved_instant": "Сохранено!",
@@ -1038,11 +1038,28 @@ class Grabber(loader.Module):
             return getattr(reply_to, "reply_to_top_id", None) or getattr(reply_to, "reply_to_msg_id", None)
         return None
 
+    def _ensure_root(self):
+        if self._root:
+            os.makedirs(self._root, exist_ok=True)
+
+    def _ensure_cache(self):
+        if self._cache_dir:
+            os.makedirs(self._cache_dir, exist_ok=True)
+
+    def _ensure_session(self):
+        if self._session_dir:
+            os.makedirs(self._session_dir, exist_ok=True)
+
+    def _ensure_cookies(self):
+        if self._cookie_dir:
+            os.makedirs(self._cookie_dir, exist_ok=True)
+
     def _is_forum(self, chat):
         return getattr(chat, "forum", False)
 
     def _make_workdir(self):
         name = f"job_{int(time.time() * 1000)}_{os.getpid()}"
+        self._ensure_cache()
         path = os.path.join(self._cache_dir, name)
         os.makedirs(path, exist_ok=True)
         return path
@@ -1194,6 +1211,7 @@ class Grabber(loader.Module):
         saved_cookies = self._db.get("Grabber", "cookies_content")
         if saved_cookies:
             try:
+                self._ensure_cookies()
                 with open(self._cookie_path, "w", encoding="utf-8") as f:
                     f.write(saved_cookies)
             except Exception:
@@ -1331,6 +1349,7 @@ class Grabber(loader.Module):
             },
         }
         backup_path = os.path.join(self._cache_dir, "Grabber_backup.json")
+        self._ensure_cache()
         with open(backup_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         return backup_path
@@ -1433,6 +1452,7 @@ class Grabber(loader.Module):
             await utils.answer(message, self.strings["invalid_ext"])
             return
         try:
+            self._ensure_root()
             temp_path = os.path.join(self._root, "temp_cookies.txt")
             dl = await reply.download_media(file=temp_path)
             with open(dl, "r", encoding="utf-8") as f:
@@ -1752,6 +1772,7 @@ class Grabber(loader.Module):
         except Exception:
             pass
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=num_workers)
+        self._ensure_session()
         sess_file = os.path.join(self._session_dir, "grabber_bot")
         for ext in ["", ".session", ".session-journal"]:
             path = sess_file + ext

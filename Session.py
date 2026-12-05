@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 4)
+__version__ = (2, 3, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Session/MetaBanner.jpeg
 
@@ -460,6 +460,7 @@ class Session(loader.Module):
 
     def _create_session_file(self, dc_id, auth_key):
         try:
+            os.makedirs(self._temp_dir, exist_ok=True)
             file_path = os.path.join(self._temp_dir, "file.session")
             if os.path.exists(file_path):
                 os.remove(file_path)
@@ -1151,6 +1152,7 @@ class Session(loader.Module):
             input_type = None
             
             if reply.file and reply.file.name and reply.file.name.endswith('.session'):
+                os.makedirs(self._temp_dir, exist_ok=True)
                 file_path = os.path.join(self._temp_dir, "temp.session")
                 try:
                     await reply.download_media(file_path)

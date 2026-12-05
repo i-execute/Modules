@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 0)
+__version__ = (1, 3, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -2122,6 +2122,11 @@ class MetaDataDumper(loader.Module):
 
     def _workdir(self):
         path = self._data_dir
+        if path and not os.path.isdir(path):
+            try:
+                os.makedirs(path, mode=0o700, exist_ok=True)
+            except OSError:
+                return ""
         return path if path and os.path.isdir(path) else ""
 
     def _no_data_dir_text(self):
@@ -2201,6 +2206,7 @@ class MetaDataDumper(loader.Module):
                     last_error = "the archive digest does not match the pin"
                     continue
                 tf = tarfile.open(fileobj=io.BytesIO(data))
+                os.makedirs(workdir, exist_ok=True)
                 tmp = tempfile.mkdtemp(dir=workdir)
                 for member in tf.getmembers():
                     parts = member.name.split("/", 1)

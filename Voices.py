@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 
 import os
@@ -88,6 +88,12 @@ class Voices(loader.Module):
         self._tmp = None
         self._me_id = None
         self._premium = None
+
+    def _mk_tmp_dir(self):
+        if not self._tmp:
+            return None
+        os.makedirs(self._tmp, exist_ok=True)
+        return self._tmp
 
     async def client_ready(self, client, db):
         self._client = client
@@ -210,7 +216,7 @@ class Voices(loader.Module):
 
         status = await utils.answer(message, self._s("processing"))
 
-        work_dir = tempfile.mkdtemp(dir=self._tmp)
+        work_dir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
         ext = _get_ext(reply)
         input_file = os.path.join(work_dir, f"input.{ext}")
         output_file = os.path.join(work_dir, "voice.ogg")

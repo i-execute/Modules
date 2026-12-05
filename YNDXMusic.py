@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 1, 0)
+__version__ = (3, 1, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 
@@ -363,8 +363,8 @@ def _write_id3_tags(filepath, title, artist, album_title=None, cover_data=None):
 
 UPLOAD_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0"
 
-YMT_UPLOAD_URL = "https://uguu.se/upload?output=text"
-YMT_UPLOAD_FIELD = "files[]"
+YMT_UPLOAD_URL = "https://x0.at"
+YMT_UPLOAD_FIELD = "file"
 COVER_CACHE_MAX = 64
 COVER_PREFETCH_MAX = 12
 
@@ -925,6 +925,12 @@ class YNDXMusic(loader.Module):
         self._covers_dir = os.path.join(self._tmp, "covers")
         os.makedirs(self._covers_dir, exist_ok=True)
 
+    def _mk_tmp_dir(self):
+        if not self._tmp:
+            return None
+        os.makedirs(self._tmp, exist_ok=True)
+        return self._tmp
+
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
@@ -1448,7 +1454,7 @@ class YNDXMusic(loader.Module):
             self._now_track_id = now["playable_id"]
             self._now_mp3_url = None
         if send_file_only:
-            ddir = tempfile.mkdtemp(dir=self._tmp)
+            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                 if err:
@@ -1473,7 +1479,7 @@ class YNDXMusic(loader.Module):
             mp3_url = self._now_mp3_url
             await utils.answer(msg, self.strings["uploading"])
         else:
-            ddir = tempfile.mkdtemp(dir=self._tmp)
+            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track_file(track, ddir, with_cover=False)
                 if err:
@@ -1602,7 +1608,7 @@ class YNDXMusic(loader.Module):
         is_forum = sess.get("is_forum", False)
         topic_id = sess.get("topic_id")
         self._yms_sessions.pop(session_id, None)
-        ddir = tempfile.mkdtemp(dir=self._tmp)
+        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track_file(track, ddir, with_cover=True)
             if err:
@@ -1665,7 +1671,7 @@ class YNDXMusic(loader.Module):
         if not track:
             await utils.answer(msg, self.strings["yms_no_results"])
             return
-        ddir = tempfile.mkdtemp(dir=self._tmp)
+        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track_file(track, ddir, with_cover=True)
             if err:
@@ -1885,7 +1891,7 @@ class YNDXMusic(loader.Module):
                 )
             except Exception:
                 pass
-            ddir = tempfile.mkdtemp(dir=self._tmp)
+            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                 if err:
@@ -2284,7 +2290,7 @@ class YNDXMusic(loader.Module):
                         track = await self._ym.fetch_track(tid)
                 if not track:
                     continue
-                ddir = tempfile.mkdtemp(dir=self._tmp)
+                ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
                 try:
                     info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                     if err:
@@ -2569,7 +2575,7 @@ class YNDXMusic(loader.Module):
                 break
             part_title = YMApiClient.track_title(track)
             try:
-                ddir = tempfile.mkdtemp(dir=self._tmp)
+                ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
                 try:
                     info, err = await self._prepare_book_part(track, ddir, cover_data, book_title)
                     if err:
@@ -2877,7 +2883,7 @@ class YNDXMusic(loader.Module):
                 break
             part_title = YMApiClient.track_title(track)
             try:
-                ddir = tempfile.mkdtemp(dir=self._tmp)
+                ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
                 try:
                     info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                     if err:

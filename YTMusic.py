@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 0)
+__version__ = (2, 2, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -425,6 +425,12 @@ class YTMusic(loader.Module):
         self._yts_locks = {}
         self._cover_cache = {}
 
+    def _mk_tmp_dir(self):
+        if not self._tmp:
+            return None
+        os.makedirs(self._tmp, exist_ok=True)
+        return self._tmp
+
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
@@ -453,7 +459,10 @@ class YTMusic(loader.Module):
         cookies_txt = self.config["YT_COOKIES"]
         if not cookies_txt or not self.config["COOKIES_ENABLED"]:
             return None
-        path = os.path.join(self._tmp, "cookies.txt")
+        base = self._mk_tmp_dir()
+        if not base:
+            return None
+        path = os.path.join(base, "cookies.txt")
         with open(path, "w", encoding="utf-8") as f:
             f.write(cookies_txt)
         return path
@@ -801,7 +810,7 @@ class YTMusic(loader.Module):
         is_forum = sess.get("is_forum", False)
         topic_id = sess.get("topic_id")
         self._yts_sessions.pop(session_id, None)
-        ddir = tempfile.mkdtemp(dir=self._tmp)
+        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(vid, ddir)
             if err:
@@ -853,7 +862,7 @@ class YTMusic(loader.Module):
 
     async def _yts_download_by_id(self, message, vid: str, is_forum: bool, topic_id):
         msg = await utils.answer(message, self.strings["uploading"])
-        ddir = tempfile.mkdtemp(dir=self._tmp)
+        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(vid, ddir)
             if err:
@@ -1053,7 +1062,7 @@ class YTMusic(loader.Module):
                 )
             except Exception:
                 pass
-            ddir = tempfile.mkdtemp(dir=self._tmp)
+            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track(vid, ddir)
                 if err:

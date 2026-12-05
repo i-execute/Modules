@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 0)
+__version__ = (2, 2, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
@@ -269,6 +269,12 @@ class SCMusic(loader.Module):
         self._scs_sessions = {}
         self._scs_locks = {}
         self._cover_cache = {}
+
+    def _mk_tmp_dir(self):
+        if not self._tmp:
+            return None
+        os.makedirs(self._tmp, exist_ok=True)
+        return self._tmp
 
     async def client_ready(self, client, db):
         self._client = client
@@ -631,7 +637,7 @@ class SCMusic(loader.Module):
         topic_id = sess.get("topic_id")
         self._scs_sessions.pop(session_id, None)
 
-        ddir = tempfile.mkdtemp(dir=self._tmp)
+        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(track["track_data"], ddir)
             if err:
@@ -687,7 +693,7 @@ class SCMusic(loader.Module):
             await utils.answer(msg, self.strings["scs_not_found"])
             return
 
-        ddir = tempfile.mkdtemp(dir=self._tmp)
+        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(track["track_data"], ddir)
             if err:
@@ -891,7 +897,7 @@ class SCMusic(loader.Module):
                 )
             except Exception:
                 pass
-            ddir = tempfile.mkdtemp(dir=self._tmp)
+            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track(track["track_data"], ddir)
                 if err:

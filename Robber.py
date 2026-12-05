@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 3, 0)
+__version__ = (3, 3, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
 
@@ -528,6 +528,8 @@ class Robber(loader.Module):
         return guessed or ""
 
     def _tmp_path(self, name):
+        if self._temp_dir:
+            os.makedirs(self._temp_dir, mode=0o700, exist_ok=True)
         return os.path.join(self._temp_dir, name)
 
     def _asset_channel(self):
