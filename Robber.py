@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 3, 1)
+__version__ = (3, 3, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
 
@@ -1231,65 +1231,6 @@ class Robber(loader.Module):
             )
         return None
 
-    async def _send_multi(self, c, target, entries, state):
-        if state:
-            state["stage"] = "upload"
-            state["up_total"] = sum(os.path.getsize(e["path"]) for e in entries)
-        inputs = []
-        for e in entries:
-            up_cb = self._make_progress_cb(state, "up") if state else None
-            fh = await c.upload_file(e["path"], progress_callback=up_cb)
-            caption = (e.get("caption") or "")[:1000]
-            text = ""
-            ents = None
-            if caption:
-                text, ents = await c._parse_message_text(caption, "html")
-            if e["kind"] == "photo":
-                media = types.InputMediaUploadedPhoto(file=fh)
-            else:
-                probe = e.get("probe") or {}
-                attrs = [
-                    DocumentAttributeVideo(
-                        duration=int(probe.get("duration") or 0),
-                        w=probe.get("width") or 0,
-                        h=probe.get("height") or 0,
-                        round_message=False,
-                        supports_streaming=True,
-                    ),
-                    DocumentAttributeFilename(os.path.basename(e["path"])),
-                ]
-                thumb_f = None
-                if e.get("thumb"):
-                    try:
-                        thumb_f = await c.upload_file(e["thumb"])
-                    except Exception:
-                        thumb_f = None
-                media = types.InputMediaUploadedDocument(
-                    file=fh,
-                    thumb=thumb_f,
-                    mime_type="video/mp4",
-                    attributes=attrs,
-                )
-            inputs.append(
-                types.InputSingleMedia(
-                    media=media,
-                    random_id=c._get_random_id(),
-                    message=text,
-                    entities=ents,
-                )
-            )
-        req = functions.messages.SendMultiMediaRequest(
-            peer=tl_utils.get_input_peer(target),
-            multi_media=inputs,
-        )
-        upd = await self._safe(c(req), client=c)
-        msgs = []
-        for u in getattr(upd, "updates", []) or []:
-            m = getattr(u, "message", None)
-            if m is not None and getattr(m, "id", None):
-                msgs.append(m)
-        return msgs
-
     async def _send_album(
         self, target, album_msgs, id_map, as_doc=False, client=None, state=None
     ):
@@ -1298,129 +1239,47 @@ class Robber(loader.Module):
         reply_to = None
         if first.reply_to and hasattr(first.reply_to, "reply_to_msg_id"):
             reply_to = id_map.get(first.reply_to.reply_to_msg_id)
-        entries = []
-        temp_cleanup = []
-        try:
-            if state:
-                state["stage"] = "download"
-            for i, am in enumerate(album_msgs):
-                if am.media and not isinstance(
-                    am.media, (MessageMediaWebPage,) + SKIP_MEDIA_TYPES
-                ):
-                    ext = self._ext_of_msg(am)
-                    dl_cb = self._make_progress_cb(state, "dl") if state else None
-                    path = await self._dl(
-                        am.media, f"alb_{am.id}_{i}", client=c, progress_cb=dl_cb, ext=ext
-                    )
-                    if path:
-                        kind = self._msg_kind(am)
-                        entries.append(
-                            {
-                                "msg": am,
-                                "path": path,
-                                "kind": kind,
-                                "caption": (self._get_html(am) or ""),
-                            }
-                        )
-                        temp_cleanup.append(path)
-            if not entries:
-                return []
-            if state:
-                state["dl_done"] = True
-
-            if len(entries) == 1:
-                e = entries[0]
-                sent = await self._send_single_file(
+        items = [
+            m
+            for m in album_msgs
+            if m.media and not isinstance(m.media, (MessageMediaWebPage,) + SKIP_MEDIA_TYPES)
+        ]
+        if not items:
+            return []
+        if state:
+            state["stage"] = "upload"
+            state["dl_done"] = True
+        captions = [(m.message or "")[:1000] for m in items]
+        if len(items) == 1:
+            m = items[0]
+            sent = await self._safe(
+                c.send_file(
                     target,
-                    e["path"],
-                    caption=e["caption"] or None,
+                    m.media,
+                    caption=captions[0] or None,
                     reply_to=reply_to,
-                    as_doc=as_doc,
-                    client=c,
-                    state=state,
-                    is_photo=e["kind"] == "photo",
-                )
-                return [sent] if sent else []
-
-            media_entries = []
-            doc_entries = []
-            for e in entries:
-                if e["kind"] in ("photo", "video") and not as_doc:
-                    media_entries.append(e)
-                else:
-                    doc_entries.append(e)
-
-            if len(entries) > 1 and len(media_entries) == len(entries):
-                pass
-            elif len(entries) > 1:
-                doc_entries = []
-                media_entries = entries
-
-            for e in media_entries:
-                if e["kind"] == "video":
-                    probe = await self._probe(e["path"])
-                    if probe.get("vcodec"):
-                        if state:
-                            state["stage"] = "ffmpeg"
-                        norm = self._tmp_path(f"alb_norm_{e[chr(39)+chr(39)+chr(39) if False else 'msg'].id}.mp4")
-                        await self._normalize(e["path"], norm, state)
-                        temp_cleanup.append(norm)
-                        probe = await self._probe(norm)
-                        thumb = self._tmp_path(f"alb_th_{e['msg'].id}.jpg")
-                        if await self._make_thumb(norm, thumb, min(1.0, probe.get("duration") or 2)):
-                            e["thumb"] = thumb
-                            temp_cleanup.append(thumb)
-                        else:
-                            try:
-                                os.remove(thumb)
-                            except Exception:
-                                pass
-                        e["path"] = norm
-                    e["probe"] = probe
-
-            sent_msgs = []
-            if media_entries:
-                try:
-                    sent_msgs = await self._send_multi(c, target, media_entries, state)
-                except Exception as exc:
-                    logger.warning(f"[Robber] SendMultiMediaRequest failed: {exc}, fallback to single sends")
-                    sent_msgs = []
-                    for e in media_entries:
-                        s = await self._send_single_file(
-                            target,
-                            e["path"],
-                            caption=e["caption"] or None,
-                            reply_to=None,
-                            as_doc=False,
-                            client=c,
-                            state=state,
-                            is_photo=e["kind"] == "photo",
-                        )
-                        if s:
-                            sent_msgs.append(s)
-            for e in doc_entries:
-                s = await self._send_single_file(
-                    target,
-                    e["path"],
-                    caption=e["caption"] or None,
-                    reply_to=reply_to,
-                    as_doc=True,
-                    client=c,
-                    state=state,
-                    is_photo=False,
-                )
-                if s:
-                    sent_msgs.append(s)
+                    force_document=as_doc,
+                    parse_mode=(),
+                ),
+                client=c,
+            )
             if state:
                 state["up_done"] = True
-            return sent_msgs
-        finally:
-            for pth in temp_cleanup:
-                if pth and os.path.exists(pth):
-                    try:
-                        os.remove(pth)
-                    except Exception:
-                        pass
+            return [sent] if sent else []
+        sent = await self._safe(
+            c.send_file(
+                target,
+                [m.media for m in items],
+                caption=captions,
+                reply_to=reply_to,
+                force_document=as_doc,
+                parse_mode=(),
+            ),
+            client=c,
+        )
+        if state:
+            state["up_done"] = True
+        return list(sent) if isinstance(sent, (list, tuple)) else ([sent] if sent else [])
 
     async def _create_target(self, title, about, client=None):
         c = client or self._client

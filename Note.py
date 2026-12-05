@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 0)
+__version__ = (4, 2, 1)
 # meta developer: Execute_forge.t.me
 
 import logging
@@ -245,10 +245,12 @@ class Note(loader.Module):
     async def client_ready(self):
         await self._get_premium_status()
 
-        self._asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get(
+            "heroku.forums", "channel_id", None
+        )
 
         if not self._asset_channel:
-            logger.warning("[Note] heroku.forums channel_id not found in DB.")
+            logger.warning("[Note] asset channel_id not found in DB.")
             return
 
         try:

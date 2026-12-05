@@ -2,12 +2,13 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 3, 0)
+__version__ = (3, 5, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
 import asyncio
 import copy
+import html as html_lib
 import logging
 import mimetypes
 import os
@@ -247,22 +248,43 @@ def _summary(fmts):
     }
 
 
+def _og_image(page):
+    for pat in (
+        r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+    ):
+        m = re.search(pat, page, re.I)
+        if m:
+            link = html_lib.unescape(m.group(1)).strip()
+            if "pinimg.com" in link:
+                return link
+    return None
+
+
 async def fetch_pinterest_image(url):
     try:
         async with aiohttp.ClientSession(headers={"User-Agent": UA}) as s:
-            async with s.get(url, allow_redirects=True) as r:
-                html = await r.text()
+            async with s.get(
+                url,
+                allow_redirects=True,
+                timeout=aiohttp.ClientTimeout(total=6),
+            ) as r:
+                page = await r.text()
+
+        og = _og_image(page)
+        if og:
+            return og
 
         for pattern in PINIMG_PRIORITY:
-            matches = re.findall(pattern, html)
+            matches = re.findall(pattern, page)
             if matches:
                 clean = sorted(set(m.replace("\\/", "/") for m in matches))
                 return clean[0]
 
-        all_imgs = re.findall(r"https://i\.pinimg\.com/[^\s\"'\\]+", html)
+        all_imgs = re.findall(r"https://i\.pinimg\.com/[^\s\"'\\]+", page)
         all_imgs += [
             m.replace("\\/", "/")
-            for m in re.findall(r"https:\\/\\/i\.pinimg\.com\\/[^\"]+", html)
+            for m in re.findall(r"https:\\/\\/i\.pinimg\.com\\/[^\"]+", page)
         ]
         if all_imgs:
             return sorted(set(all_imgs))[-1]
@@ -284,35 +306,9 @@ async def download_image(url):
     return None
 
 
-async def upload_to_x0(data, filename="image.jpg"):
-    try:
-        form = aiohttp.FormData()
-        form.add_field("file", data, filename=filename, content_type="image/jpeg")
-        async with aiohttp.ClientSession() as s:
-            async with s.post(
-                "https://x0.at",
-                data=form,
-                timeout=aiohttp.ClientTimeout(total=60),
-            ) as r:
-                text = (await r.text()).strip()
-                if text.startswith("http"):
-                    return text
-    except Exception as e:
-        logger.error(f"[InlineDL] x0.at upload error: {e}", exc_info=True)
-    return ""
-
-
 async def get_pinterest_preview(url):
     img_url = await fetch_pinterest_image(url)
-    if not img_url:
-        return ""
-    data = await download_image(img_url)
-    if not data:
-        return ""
-    filename = img_url.split("/")[-1].split("?")[0] or "image.jpg"
-    if not filename.endswith((".jpg", ".jpeg", ".png", ".webp")):
-        filename = "image.jpg"
-    return await upload_to_x0(data, filename)
+    return img_url or ""
 
 
 async def resolve_short(url, timeout=15):
