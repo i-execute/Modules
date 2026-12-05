@@ -393,8 +393,8 @@ def test_the_cover_object_looks_like_an_image_to_telethon():
 
 def test_the_yandex_module_uploads_only_tracks():
     text = MUSIC["YNDXMusic.py"]
-    host_lines = [line.strip() for line in text.split("\n") if "uguu.se" in line]
-    assert host_lines == ['YMT_UPLOAD_URL = "https://uguu.se/upload?output=text"']
+    host_lines = [line.strip() for line in text.split("\n") if "x0.at" in line]
+    assert host_lines == ['YMT_UPLOAD_URL = "https://x0.at"']
     assert "UPLOAD_PROVIDER" not in text
     assert "UPLOAD_PROVIDERS" not in text
     tree = ast.parse(text)

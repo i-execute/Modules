@@ -231,7 +231,7 @@ class Token(loader.Module):
         "btn_redump": "Передампить",
         "btn_delete": "Удалить",
         "btn_cancel": "Отмена",
-        "input_token": "Введите токен бота (например, 123456789:ABCdef...):",
+        "input_token": "Токен бота",
         "cli_token_needed": (
             "<b>Не задан CLI токен</b>\n"
             "<blockquote>Для деплоя на Serverless задайте CLI токен в конфиге:\n"

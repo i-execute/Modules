@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 0)
+__version__ = (1, 4, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -44,7 +44,6 @@ from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 from PIL import Image, ImageOps
 
-from telethon.errors import MessageEditTimeExpiredError, MessageNotModifiedError
 from telethon.tl.types import (
     DocumentAttributeAudio,
     DocumentAttributeFilename,
@@ -313,8 +312,7 @@ class CoverEditor(loader.Module):
             "<b>CoverEditor</b>\n"
             "<blockquote><b>Artist:</b> <code>{artist}</code>{artist_old}\n"
             "<b>Title:</b> <code>{title}</code>{title_old}\n"
-            "<b>Cover:</b> {cover}\n"
-            "<b>Mode:</b> {mode}</blockquote>\n"
+            "<b>Cover:</b> {cover}</blockquote>\n"
             "<blockquote expandable><b>File:</b> <code>{file}</code>\n"
             "<b>Size:</b> <code>{size}</code>\n"
             "<b>Duration:</b> <code>{duration}</code>\n"
@@ -326,8 +324,6 @@ class CoverEditor(loader.Module):
         "cover_none": "removed",
         "cover_cache": "from cache <code>{w}x{h}</code>, <code>{size}</code>",
         "cover_missing": "from cache (file is gone, original will be kept)",
-        "mode_replace": "replace in the original message",
-        "mode_new": "send as a new message",
         "cache_title": (
             "<b>Cover cache</b>\n"
             "<blockquote>Selected: {cover}\n"
@@ -342,8 +338,6 @@ class CoverEditor(loader.Module):
         "btn_covers": "Covers ({count})",
         "btn_swap": "Swap",
         "btn_reset": "Reset",
-        "btn_mode_replace": "Mode: replace",
-        "btn_mode_new": "Mode: new message",
         "btn_apply": "Apply",
         "btn_cancel": "Cancel",
         "btn_close": "Close",
@@ -358,17 +352,15 @@ class CoverEditor(loader.Module):
         "empty_input": "Empty value ignored",
         "st_download": "<b>Downloading track...</b>\n<blockquote>{file}, {size}</blockquote>",
         "st_process": "<b>Writing tags and cover...</b>\n<blockquote>Engine: {engine}</blockquote>",
-        "st_upload": "<b>Uploading...</b>\n<blockquote>{mode}</blockquote>",
+        "st_upload": "<b>Uploading...</b>",
         "done": (
             "<b>Done</b>\n"
             "<blockquote><b>Artist:</b> <code>{artist}</code>\n"
             "<b>Title:</b> <code>{title}</code>\n"
             "<b>Cover:</b> {cover}\n"
             "<b>Size:</b> <code>{size}</code>\n"
-            "<b>Engine:</b> <code>{engine}</code>\n"
-            "<b>Result:</b> {mode}</blockquote>"
+            "<b>Engine:</b> <code>{engine}</code></blockquote>"
         ),
-        "done_fallback": "\n<blockquote>Editing the original was not possible ({error}), sent as a new message</blockquote>",
         "tags_skipped": "Telegram attributes only (format does not support embedded tags)",
         "failed": "<b>Error</b>\n<blockquote>{error}</blockquote>",
     }
@@ -403,8 +395,7 @@ class CoverEditor(loader.Module):
             "<b>CoverEditor</b>\n"
             "<blockquote><b>Исполнитель:</b> <code>{artist}</code>{artist_old}\n"
             "<b>Название:</b> <code>{title}</code>{title_old}\n"
-            "<b>Обложка:</b> {cover}\n"
-            "<b>Режим:</b> {mode}</blockquote>\n"
+            "<b>Обложка:</b> {cover}</blockquote>\n"
             "<blockquote expandable><b>Файл:</b> <code>{file}</code>\n"
             "<b>Размер:</b> <code>{size}</code>\n"
             "<b>Длительность:</b> <code>{duration}</code>\n"
@@ -416,8 +407,6 @@ class CoverEditor(loader.Module):
         "cover_none": "удалена",
         "cover_cache": "из кеша <code>{w}x{h}</code>, <code>{size}</code>",
         "cover_missing": "из кеша (файл пропал, останется оригинальная)",
-        "mode_replace": "заменить в исходном сообщении",
-        "mode_new": "отправить новым сообщением",
         "cache_title": (
             "<b>Кеш обложек</b>\n"
             "<blockquote>Выбрана: {cover}\n"
@@ -432,8 +421,6 @@ class CoverEditor(loader.Module):
         "btn_covers": "Обложки ({count})",
         "btn_swap": "Поменять местами",
         "btn_reset": "Сбросить",
-        "btn_mode_replace": "Режим: заменить",
-        "btn_mode_new": "Режим: новым",
         "btn_apply": "Применить",
         "btn_cancel": "Отмена",
         "btn_close": "Закрыть",
@@ -448,17 +435,15 @@ class CoverEditor(loader.Module):
         "empty_input": "Пустое значение проигнорировано",
         "st_download": "<b>Скачиваю трек...</b>\n<blockquote>{file}, {size}</blockquote>",
         "st_process": "<b>Записываю теги и обложку...</b>\n<blockquote>Движок: {engine}</blockquote>",
-        "st_upload": "<b>Загружаю...</b>\n<blockquote>{mode}</blockquote>",
+        "st_upload": "<b>Загружаю...</b>",
         "done": (
             "<b>Готово</b>\n"
             "<blockquote><b>Исполнитель:</b> <code>{artist}</code>\n"
             "<b>Название:</b> <code>{title}</code>\n"
             "<b>Обложка:</b> {cover}\n"
             "<b>Размер:</b> <code>{size}</code>\n"
-            "<b>Движок:</b> <code>{engine}</code>\n"
-            "<b>Результат:</b> {mode}</blockquote>"
+            "<b>Движок:</b> <code>{engine}</code></blockquote>"
         ),
-        "done_fallback": "\n<blockquote>Отредактировать исходное сообщение не вышло ({error}), отправлено новым</blockquote>",
         "tags_skipped": "только атрибуты Telegram (формат не поддерживает встроенные теги)",
         "failed": "<b>Ошибка</b>\n<blockquote>{error}</blockquote>",
     }
@@ -580,9 +565,6 @@ class CoverEditor(loader.Module):
             return self.strings["cover_missing"]
         return self._s("cover_cache", w=item["w"], h=item["h"], size=_fmt_size(item["size"]))
 
-    def _mode_text(self, sess):
-        return self.strings["mode_replace"] if sess["mode"] == "replace" else self.strings["mode_new"]
-
     def _render(self, sess):
         sid = sess["sid"]
         title_old = self._s("was", old=_esc(sess["orig_title"] or "-")) if sess["title"] != sess["orig_title"] else ""
@@ -594,7 +576,6 @@ class CoverEditor(loader.Module):
             title=_esc(sess["title"] or "-"),
             title_old=title_old,
             cover=self._cover_text(sess),
-            mode=self._mode_text(sess),
             file=_esc(sess["filename"]),
             size=_fmt_size(sess["size"]),
             duration=_fmt_dur(sess["duration"]),
@@ -610,12 +591,9 @@ class CoverEditor(loader.Module):
                 {"text": self.strings["btn_swap"], "callback": self._cb_swap, "args": (sid,), "style": "primary"},
             ],
         ]
-        row = []
-        if sess["can_edit"]:
-            key = "btn_mode_replace" if sess["mode"] == "replace" else "btn_mode_new"
-            row.append({"text": self.strings[key], "callback": self._cb_mode, "args": (sid,), "style": "primary"})
-        row.append({"text": self.strings["btn_reset"], "callback": self._cb_reset, "args": (sid,), "style": "primary"})
-        markup.append(row)
+        markup.append([
+            {"text": self.strings["btn_reset"], "callback": self._cb_reset, "args": (sid,), "style": "primary"},
+        ])
         markup.append([
             {"text": self.strings["btn_apply"], "callback": self._cb_apply, "args": (sid,), "style": "success"},
             {"text": self.strings["btn_cancel"], "callback": self._cb_cancel, "args": (sid,), "style": "danger"},
@@ -712,13 +690,6 @@ class CoverEditor(loader.Module):
         if sess:
             sess["artist"], sess["title"] = sess["orig_artist"], sess["orig_title"]
             sess["cover"] = "orig"
-            sess["mode"] = "replace" if sess["can_edit"] else "new"
-            await self._show(sess, call)
-
-    async def _cb_mode(self, call: InlineCall, sid):
-        sess = await self._get(call, sid)
-        if sess:
-            sess["mode"] = "new" if sess["mode"] == "replace" else "replace"
             await self._show(sess, call)
 
     async def _cb_covers(self, call: InlineCall, sid, page):
@@ -835,6 +806,68 @@ class CoverEditor(loader.Module):
             return ext
         return AUDIO_EXTS.get((sess["mime"] or "").split(";")[0], ".mp3")
 
+    async def _is_forum(self, message):
+        try:
+            chat = await message.get_chat()
+            return getattr(chat, "forum", False)
+        except Exception:
+            return False
+
+    def _get_topic_id(self, message):
+        try:
+            if message and message.reply_to and hasattr(message.reply_to, "reply_to_top_id"):
+                return message.reply_to.reply_to_top_id or message.reply_to.reply_to_msg_id
+        except Exception:
+            pass
+        return None
+
+    async def _send_track(self, sess, path, fname, title, artist, duration, thumb_path, retries=3):
+        """Send the processed track as a new message, same way YNDXMusic does:
+        in-memory buffers, explicit filename, retries, and landing in the same forum topic."""
+        with open(path, "rb") as fh:
+            data = fh.read()
+        thumb_bytes = None
+        if thumb_path and os.path.exists(thumb_path):
+            with open(thumb_path, "rb") as fh:
+                thumb_bytes = fh.read()
+        if sess.get("is_forum") and sess.get("topic_id"):
+            reply_to = sess["topic_id"]
+        else:
+            reply_to = sess["msg_id"]
+        last_err = None
+        for attempt in range(retries):
+            try:
+                audio_buf = io.BytesIO(data)
+                audio_buf.name = fname
+                thumb_buf = None
+                if thumb_bytes:
+                    thumb_buf = io.BytesIO(thumb_bytes)
+                    thumb_buf.name = "cover.jpg"
+                await self._client.send_file(
+                    sess["chat_id"],
+                    file=audio_buf,
+                    caption=sess["caption"] or None,
+                    attributes=[
+                        DocumentAttributeAudio(
+                            duration=duration,
+                            voice=False,
+                            title=title[:MAX_TAG] or None,
+                            performer=artist[:MAX_TAG] or None,
+                        )
+                    ],
+                    thumb=thumb_buf,
+                    voice=False,
+                    reply_to=reply_to,
+                )
+                return True, ""
+            except Exception as e:
+                last_err = e
+                logger.warning("[CoverEditor] send attempt %d/%d failed: %s", attempt + 1, retries, e)
+                if attempt != retries - 1:
+                    await asyncio.sleep(2 * (attempt + 1))
+        logger.exception("[CoverEditor] sending the track failed after %d attempts", retries)
+        return False, _esc(str(last_err)[:120])
+
     async def _process(self, sess, call):
         os.makedirs(self._data_dir(), exist_ok=True)
         workdir = tempfile.mkdtemp(prefix="work_", dir=self._data_dir())
@@ -903,44 +936,12 @@ class CoverEditor(loader.Module):
                 fname = _sanitize(f"{artist} - {title}" if artist and title else (title or artist or "track")) + os.path.splitext(out)[1]
             else:
                 fname = sess["filename"]
-            attrs = [
-                DocumentAttributeAudio(duration=duration, voice=False, title=title[:MAX_TAG] or None, performer=artist[:MAX_TAG] or None),
-                DocumentAttributeFilename(fname),
-            ]
-            await self._status(call, self._s("st_upload", mode=self._mode_text(sess)))
-            fallback = ""
-            mode_text = self._mode_text(sess)
-            sent = False
-            if sess["mode"] == "replace" and sess["can_edit"]:
-                try:
-                    await self._client.edit_message(
-                        sess["chat_id"],
-                        sess["msg_id"],
-                        text=sess["caption"] or "",
-                        formatting_entities=sess["entities"],
-                        file=out,
-                        attributes=attrs,
-                        thumb=thumb_path,
-                        force_document=False,
-                    )
-                    sent = True
-                except (MessageEditTimeExpiredError, MessageNotModifiedError) as e:
-                    fallback = self._s("done_fallback", error=_esc(type(e).__name__))
-                except Exception as e:
-                    fallback = self._s("done_fallback", error=_esc(str(e)[:120]))
-            if not sent:
-                await self._client.send_file(
-                    sess["chat_id"],
-                    out,
-                    caption=sess["caption"] or None,
-                    formatting_entities=sess["entities"],
-                    attributes=attrs,
-                    thumb=thumb_path,
-                    reply_to=sess["msg_id"],
-                    voice=False,
-                    force_document=False,
-                )
-                mode_text = self.strings["mode_new"]
+            await self._status(call, self.strings["st_upload"])
+            sent_ok, send_err = await self._send_track(
+                sess, out, fname, title, artist, duration, thumb_path
+            )
+            if not sent_ok:
+                raise RuntimeError(f"send failed: {send_err}")
             return self._s(
                 "done",
                 artist=_esc(artist or "-"),
@@ -948,8 +949,7 @@ class CoverEditor(loader.Module):
                 cover=self._cover_text({"cover": cover_mode}),
                 size=_fmt_size(size),
                 engine=_esc(engine),
-                mode=mode_text,
-            ) + fallback
+            )
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
@@ -1002,14 +1002,11 @@ class CoverEditor(loader.Module):
             await utils.answer(message, self._s("no_track"))
             return
         sid = uuid.uuid4().hex[:10]
-        can_edit = bool(reply.out) and not reply.fwd_from
         sess = {
             "sid": sid,
             "chat_id": message.chat_id,
             "msg_id": reply.id,
             "msg": reply,
-            "can_edit": can_edit,
-            "mode": "replace" if can_edit else "new",
             "orig_title": info["title"],
             "orig_artist": info["artist"],
             "title": info["title"],
@@ -1023,6 +1020,8 @@ class CoverEditor(loader.Module):
             "cover": "orig",
             "busy": False,
             "form": None,
+            "topic_id": self._get_topic_id(reply) or self._get_topic_id(message),
+            "is_forum": await self._is_forum(message),
         }
         text, markup = self._render(sess)
         form = await self.inline.form(text=text, message=message, reply_markup=markup, silent=True)

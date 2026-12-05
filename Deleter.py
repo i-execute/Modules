@@ -196,7 +196,7 @@ class Deleter(loader.Module):
         ),
         "btn_wipe_run": "Wipe Now",
         "btn_input_chat_id": "Enter Chat ID",
-        "prompt_chat_id": "Enter chat ID (e.g. -1001234567890) or username:",
+        "prompt_chat_id": "Chat ID or username",
         "wipe_chat_not_found": "<b>Error:</b>\n<blockquote>Could not resolve chat <code>{chat}</code></blockquote>",
         "wipe_progress": (
             "<b>Wiping chat...</b>\n"
@@ -330,7 +330,7 @@ class Deleter(loader.Module):
         ),
         "btn_wipe_run": "Удалить сейчас",
         "btn_input_chat_id": "Ввести ID чата",
-        "prompt_chat_id": "Введите ID чата (например -1001234567890) или юзернейм:",
+        "prompt_chat_id": "ID чата или юзернейм",
         "wipe_chat_not_found": "<b>Ошибка:</b>\n<blockquote>Не удалось найти чат <code>{chat}</code></blockquote>",
         "wipe_progress": (
             "<b>Очистка чата...</b>\n"
