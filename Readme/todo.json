@@ -1,0 +1,17 @@
+{
+  "title": "Modules — TODO",
+  "subtitle": "Collection checklist · regenerated daily at 00:00 UTC",
+  "version": "main",
+  "tasks": [
+    { "text": "Auto-scan every *.py into the README catalog", "status": "done" },
+    { "text": "Daily regeneration workflow at 00:00 UTC", "status": "done" },
+    { "text": "Document .dlm, .addrepo and .dlmall", "status": "done" },
+    { "text": "Featured write-ups for XRay, YNDXMusic and Grabber", "status": "done" },
+    { "text": "Meta banners for modules without Storage assets", "status": "doing" },
+    { "text": "Keep full.txt aligned with the module set", "status": "doing" },
+    { "text": "More featured write-ups (Chunker, InlineDL, NFTChecker, ShorBot)", "status": "todo" },
+    { "text": "Per-module command cheat sheet in the README", "status": "todo" },
+    { "text": "Align DepInvoce filename with DepInvoice storage folder", "status": "todo" },
+    { "text": "Short summaries on every catalog row", "status": "todo" }
+  ]
+}

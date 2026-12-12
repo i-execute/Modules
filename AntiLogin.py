@@ -1,0 +1,452 @@
+# CopyLeft 2026 github.com/i-execute
+# Author: I_execute.t.me
+# Licensed under AGPLv3.
+
+__version__ = (1, 2, 3)
+# meta developer: Execute_forge.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiLogin/MetaBanner.jpeg
+
+import asyncio
+import logging
+import re
+import time
+from datetime import datetime
+
+from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
+from telethon.tl.types import Message, InputMediaWebPage
+
+from .. import loader, utils
+from ..inline.types import InlineCall
+
+logger = logging.getLogger(__name__)
+
+TELEGRAM_SERVICE_ID = 777000
+LOGIN_KEYWORDS = ("Login code", "Код для входа")
+CODE_RE = re.compile(r"(?<![0-9])([0-9]{5})(?![0-9])")
+
+TOPIC_ICON = 5386654279341747455
+RELOADING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiLogin/Reloading.jpeg"
+GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiLogin/Greetings.jpeg"
+
+
+async def _retry_topic_send(send, refresh):
+    try:
+        return await send()
+    except Exception:
+        await refresh()
+        return await send()
+
+
+async def _apply_topic_icon(client, peer, topic, icon_id):
+    if getattr(topic, "icon_emoji_id", None) == icon_id:
+        return
+    try:
+        await client(EditForumTopicRequest(peer=peer, topic_id=topic.id, icon_emoji_id=icon_id))
+    except Exception:
+        pass
+
+
+@loader.tds
+class AntiLogin(loader.Module):
+    """Forwards Telegram login codes to a trusted contact to invalidate them"""
+
+    strings = {
+        "name": "AntiLogin",
+        "panel": (
+            "<blockquote><b>AntiLogin</b></blockquote>\n"
+            "<blockquote>Status: <b>{status}</b>\n"
+            "Trusted contact: {contact}\n"
+            "Codes intercepted: <b>{intercepted}</b>\n"
+            "Last code: <b>{last}</b>\n"
+            "Version: <b>{version}</b></blockquote>\n"
+            "<blockquote expandable>How it works: when Telegram sends a login code to this account, AntiLogin forwards only the 5 digits to the trusted contact. Sharing the code from this account instantly invalidates it, so a stolen session cannot finish signing in and you get an Incomplete login attempt alert instead.</blockquote>"
+        ),
+        "status_active": "Active",
+        "status_disabled": "Disabled",
+        "contact_none": "<b>not set</b>",
+        "btn_enable": "Enable in this PM",
+        "btn_disable": "Disable",
+        "btn_test": "Test forward",
+        "btn_close": "Close",
+        "stats_never": "never",
+        "no_target": "Set a trusted contact first",
+        "test_sent": "Test code sent",
+        "test_failed": "Send failed: {error}",
+        "btn_back": "Back",
+        "test_sent_screen": (
+            "<blockquote><b>Test code sent</b>\n"
+            "To: {contact}\n"
+            "Code: <code>00000</code>\n"
+            "Check the trusted PM: if the code arrived, the whole chain works.</blockquote>"
+        ),
+        "test_failed_screen": (
+            "<blockquote><b>Test send failed</b>\n"
+            "Error: <code>{error}</code></blockquote>"
+        ),
+        "pm_only": "Open this panel in a PM with the trusted person",
+        "reloaded": (
+            "<blockquote><b>AntiLogin reloaded</b></blockquote>\n"
+            "<blockquote>Version: <b>{version}</b>\n"
+            "Status: <b>{status}</b>\n"
+            "Trusted contact: {contact}\n"
+            "Everything works</blockquote>"
+        ),
+        "greeting": (
+            "<blockquote><b>AntiLogin is ready</b></blockquote>\n"
+            "<blockquote>Version: <b>{version}</b>\n"
+            "Status: <b>{status}</b>\n"
+            "Trusted contact: {contact}\n"
+            "Use <code>{prefix}al</code> to open the control panel.\n"
+            "Everything works</blockquote>"
+        ),
+        "log_code_sent": (
+            "<blockquote><b>Login code intercepted</b></blockquote>\n"
+            "<blockquote>Forwarded to: <a href='tg://user?id={uid}'>{name}</a> <code>{uid}</code>\n"
+            "The code is now invalidated</blockquote>"
+        ),
+        "log_code_failed": (
+            "<blockquote><b>Login code intercepted</b></blockquote>\n"
+            "<blockquote>Forward to <code>{uid}</code> failed: <code>{error}</code></blockquote>"
+        ),
+        "log_trusted_set": (
+            "<blockquote><b>Trusted contact updated</b></blockquote>\n"
+            "<blockquote>Login codes will be forwarded to <a href='tg://user?id={uid}'>{name}</a> <code>{uid}</code></blockquote>"
+        ),
+        "log_disabled": (
+            "<blockquote><b>AntiLogin disabled</b></blockquote>\n"
+            "<blockquote>Login codes will not be forwarded</blockquote>"
+        ),
+        "log_test": (
+            "<blockquote><b>AntiLogin test</b></blockquote>\n"
+            "<blockquote>Test code forwarded to <a href='tg://user?id={uid}'>{name}</a> <code>{uid}</code></blockquote>"
+        ),
+    }
+
+    strings_ru = {
+        "panel": (
+            "<blockquote><b>AntiLogin</b></blockquote>\n"
+            "<blockquote>Статус: <b>{status}</b>\n"
+            "Доверенный контакт: {contact}\n"
+            "Перехвачено кодов: <b>{intercepted}</b>\n"
+            "Последний код: <b>{last}</b>\n"
+            "Версия: <b>{version}</b></blockquote>\n"
+            "<blockquote expandable>Как это работает: когда Telegram присылает код входа на этот аккаунт, AntiLogin пересылает только 5 цифр доверенному контакту. Отправка кода с этого аккаунта мгновенно инвалидирует его, поэтому украденная сессия не может завершить вход, а ты получаешь уведомление о заблокированной попытке.</blockquote>"
+        ),
+        "status_active": "Активен",
+        "status_disabled": "Выключен",
+        "contact_none": "<b>не задан</b>",
+        "btn_enable": "Включить в этой личке",
+        "btn_disable": "Выключить",
+        "btn_test": "Тест пересылки",
+        "btn_close": "Закрыть",
+        "stats_never": "никогда",
+        "no_target": "Сначала задай доверенный контакт",
+        "test_sent": "Тестовый код отправлен",
+        "test_failed": "Ошибка отправки: {error}",
+        "btn_back": "Назад",
+        "test_sent_screen": (
+            "<blockquote><b>Тестовый код отправлен</b>\n"
+            "Кому: {contact}\n"
+            "Код: <code>00000</code>\n"
+            "Проверь личку доверенного: если код дошёл, вся цепочка работает.</blockquote>"
+        ),
+        "test_failed_screen": (
+            "<blockquote><b>Тест не отправлен</b>\n"
+            "Ошибка: <code>{error}</code></blockquote>"
+        ),
+        "pm_only": "Открой эту панель в личке с доверенным человеком",
+        "reloaded": (
+            "<blockquote><b>AntiLogin перезагружен</b></blockquote>\n"
+            "<blockquote>Версия: <b>{version}</b>\n"
+            "Статус: <b>{status}</b>\n"
+            "Доверенный контакт: {contact}\n"
+            "Всё работает</blockquote>"
+        ),
+        "greeting": (
+            "<blockquote><b>AntiLogin готов к работе</b></blockquote>\n"
+            "<blockquote>Версия: <b>{version}</b>\n"
+            "Статус: <b>{status}</b>\n"
+            "Доверенный контакт: {contact}\n"
+            "Используй <code>{prefix}al</code> для открытия панели управления.\n"
+            "Всё работает</blockquote>"
+        ),
+        "log_code_sent": (
+            "<blockquote><b>Перехвачен код входа</b></blockquote>\n"
+            "<blockquote>Переслан: <a href='tg://user?id={uid}'>{name}</a> <code>{uid}</code>\n"
+            "Код инвалидирован</blockquote>"
+        ),
+        "log_code_failed": (
+            "<blockquote><b>Перехвачен код входа</b></blockquote>\n"
+            "<blockquote>Не удалось переслать <code>{uid}</code>: <code>{error}</code></blockquote>"
+        ),
+        "log_trusted_set": (
+            "<blockquote><b>Доверенный контакт обновлён</b></blockquote>\n"
+            "<blockquote>Коды входа будут пересылаться пользователю <a href='tg://user?id={uid}'>{name}</a> <code>{uid}</code></blockquote>"
+        ),
+        "log_disabled": (
+            "<blockquote><b>AntiLogin выключен</b></blockquote>\n"
+            "<blockquote>Коды входа не будут пересылаться</blockquote>"
+        ),
+        "log_test": (
+            "<blockquote><b>Тест AntiLogin</b></blockquote>\n"
+            "<blockquote>Тестовый код переслан пользователю <a href='tg://user?id={uid}'>{name}</a> <code>{uid}</code></blockquote>"
+        ),
+    }
+
+    def __init__(self):
+        self._topic = None
+        self._asset_channel = None
+        self._name_cache = {}
+
+    async def client_ready(self, client, db):
+        self._client = client
+        self._db = db
+        self._asset_channel = db.get("heroku.forums", "channel_id", None)
+        if not self._asset_channel:
+            logger.warning("[AntiLogin] heroku.forums channel_id not found in DB, module works without topic logs")
+            return
+        try:
+            self._topic = await utils.asset_forum_topic(
+                self._client,
+                self._db,
+                self._asset_channel,
+                "AntiLogin",
+                description="AntiLogin debug log: login code forwarding events.",
+                icon_emoji_id=TOPIC_ICON,
+            )
+            await _apply_topic_icon(self._client, self._asset_channel, self._topic, TOPIC_ICON)
+        except Exception as e:
+            logger.error("[AntiLogin] Failed to create/get forum topic: %s", e)
+            return
+
+        chat_id = int(f"-100{self._asset_channel}")
+        greeting_key = f"antilogin_greeted_{self._asset_channel}_{self._topic.id}"
+        already_greeted = self.get(greeting_key, False)
+        values = {
+            "version": ".".join(map(str, __version__)),
+            "status": await self._status_text(),
+            "contact": await self._contact_text(),
+            "prefix": self.get_prefix(),
+        }
+        if already_greeted:
+            await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
+        else:
+            self.set(greeting_key, True)
+            await self._send_with_preview(chat_id, self.strings["greeting"].format(**values), is_greeting=True)
+
+    def _target(self):
+        return self.get("target", None)
+
+    def _stats(self):
+        return dict(self.get("stats", {}) or {})
+
+    def _bump_stats(self):
+        st = self._stats()
+        st["intercepted"] = int(st.get("intercepted", 0)) + 1
+        st["last_ts"] = time.time()
+        self.set("stats", st)
+
+    def _last_text(self) -> str:
+        ts = self._stats().get("last_ts")
+        if not ts:
+            return self.strings["stats_never"]
+        return datetime.fromtimestamp(ts).strftime("%d.%m.%Y %H:%M:%S")
+
+    async def _status_text(self):
+        return self.strings["status_active"] if self._target() else self.strings["status_disabled"]
+
+    async def _resolve_name(self, uid: int) -> str:
+        cached = self._name_cache.get(uid)
+        if cached:
+            return cached
+        name = str(uid)
+        try:
+            entity = await self._client.get_entity(uid)
+            first = getattr(entity, "first_name", None) or ""
+            last = getattr(entity, "last_name", None) or ""
+            name = f"{first} {last}".strip() or getattr(entity, "title", None) or name
+        except Exception as e:
+            logger.error("[AntiLogin] Failed to resolve user %s: %s", uid, e)
+        if len(self._name_cache) > 500:
+            self._name_cache.clear()
+        self._name_cache[uid] = name
+        return name
+
+    async def _contact_text(self) -> str:
+        uid = self._target()
+        if not uid:
+            return self.strings["contact_none"]
+        name = await self._resolve_name(uid)
+        return f"<a href='tg://user?id={uid}'>{utils.escape_html(name)}</a> <code>{uid}</code>"
+
+    def _panel_markup(self):
+        toggle = {
+            "text": self.strings["btn_disable"] if self._target() else self.strings["btn_enable"],
+            "callback": self._cb_toggle,
+            "style": "danger" if self._target() else "success",
+        }
+        test = {"text": self.strings["btn_test"], "callback": self._cb_test, "style": "primary"}
+        close = {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}
+        return [[toggle], [test], [close]]
+
+    async def _panel_text(self):
+        return self.strings["panel"].format(
+            status=await self._status_text(),
+            contact=await self._contact_text(),
+            intercepted=self._stats().get("intercepted", 0),
+            last=self._last_text(),
+            version=".".join(map(str, __version__)),
+        )
+
+    @loader.command(
+        ru_doc="Панель AntiLogin: пересылка кодов входа доверенному контакту",
+        en_doc="AntiLogin panel: forward login codes to a trusted contact",
+    )
+    async def al(self, message: Message):
+        """AntiLogin panel: forward login codes to a trusted contact"""
+        await self.inline.form(
+            text=await self._panel_text(),
+            message=message,
+            reply_markup=self._panel_markup(),
+        )
+
+    async def _cb_toggle(self, call: InlineCall):
+        if self._target():
+            self.set("target", None)
+            await self._send_log(self.strings["log_disabled"])
+        else:
+            chat = (getattr(call, "form", None) or {}).get("chat")
+            if not chat or int(chat) <= 0:
+                return await call.answer(self.strings["pm_only"], show_alert=True)
+            uid = int(chat)
+            self.set("target", uid)
+            name = await self._resolve_name(uid)
+            await self._send_log(self.strings["log_trusted_set"].format(name=utils.escape_html(name), uid=uid))
+        await call.edit(text=await self._panel_text(), reply_markup=self._panel_markup())
+
+    def _back_markup(self):
+        return [[{"text": self.strings["btn_back"], "callback": self._cb_back, "style": "primary"}]]
+
+    async def _cb_back(self, call: InlineCall):
+        await call.edit(text=await self._panel_text(), reply_markup=self._panel_markup())
+
+    async def _cb_test(self, call: InlineCall):
+        uid = self._target()
+        if not uid:
+            return await call.answer(self.strings["no_target"], show_alert=True)
+        try:
+            await self._client.send_message(uid, "00000")
+        except Exception as e:
+            return await call.edit(
+                text=self.strings["test_failed_screen"].format(error=utils.escape_html(str(e)[:100])),
+                reply_markup=self._back_markup(),
+            )
+        name = await self._resolve_name(uid)
+        await self._send_log(self.strings["log_test"].format(name=utils.escape_html(name), uid=uid))
+        await call.edit(
+            text=self.strings["test_sent_screen"].format(contact=await self._contact_text()),
+            reply_markup=self._back_markup(),
+        )
+
+    async def _cb_close(self, call: InlineCall):
+        await call.delete()
+
+    async def _refresh_topic(self):
+        self._topic = await utils.asset_forum_topic(
+            self._client,
+            self._db,
+            self._asset_channel,
+            "AntiLogin",
+            description="AntiLogin debug log: login code forwarding events.",
+            icon_emoji_id=TOPIC_ICON,
+        )
+        await _apply_topic_icon(self._client, self._asset_channel, self._topic, TOPIC_ICON)
+
+    async def _send_with_preview(self, chat_id, text, is_greeting=False):
+        try:
+            msg_text, entities = await self.inline.bot._parse_message_text(text, "html")
+            msg = await _retry_topic_send(
+                lambda: self.inline.bot.send_message(
+                    chat_id,
+                    msg_text,
+                    parse_mode=None,
+                    entities=entities,
+                    message_thread_id=self._topic.id,
+                ),
+                self._refresh_topic,
+            )
+            if msg:
+                try:
+                    peer = await self.inline.bot.get_input_entity(chat_id)
+                    current_msg = await self.inline.bot.get_messages(chat_id, ids=msg.id)
+                    reply_markup = current_msg.reply_markup if current_msg else None
+                    await self.inline.bot(EditMessageRequest(
+                        peer=peer,
+                        id=msg.id,
+                        message=msg_text,
+                        media=InputMediaWebPage(
+                            url=GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL,
+                            optional=True,
+                            force_large_media=True,
+                        ),
+                        invert_media=True,
+                        reply_markup=reply_markup,
+                        entities=entities,
+                        no_webpage=False,
+                    ))
+                except Exception as e:
+                    logger.error("[AntiLogin] Failed to add preview: %s", e)
+        except Exception as e:
+            logger.error("[AntiLogin] Failed to send message with preview: %s", e)
+
+    async def _send_log(self, text: str):
+        if not self._topic or not self._asset_channel:
+            return
+        try:
+            await _retry_topic_send(
+                lambda: self.inline.bot.send_message(
+                    int(f"-100{self._asset_channel}"),
+                    text,
+                    parse_mode="HTML",
+                    message_thread_id=self._topic.id,
+                ),
+                self._refresh_topic,
+            )
+        except Exception as e:
+            logger.error("[AntiLogin] Failed to send log to topic: %s", e)
+
+    @loader.watcher()
+    async def watcher(self, message: Message):
+        try:
+            if not isinstance(message, Message) or getattr(message, "out", False):
+                return
+            if getattr(message, "sender_id", None) != TELEGRAM_SERVICE_ID:
+                return
+            target = self._target()
+            if not target:
+                return
+            text = getattr(message, "raw_text", None) or ""
+            if not any(k in text for k in LOGIN_KEYWORDS):
+                return
+            m = CODE_RE.search(text)
+            if not m:
+                return
+            code = m.group(1)
+            try:
+                await self._client.send_message(target, code)
+            except Exception as e:
+                logger.error("[AntiLogin] Failed to forward login code: %s", e)
+                try:
+                    await asyncio.sleep(2)
+                    await self._client.send_message(target, code)
+                except Exception as e2:
+                    logger.error("[AntiLogin] Retry failed to forward login code: %s", e2)
+                    await self._send_log(self.strings["log_code_failed"].format(
+                        uid=target, error=utils.escape_html(str(e2)[:200])))
+                    return
+            self._bump_stats()
+            name = await self._resolve_name(target)
+            await self._send_log(self.strings["log_code_sent"].format(
+                name=utils.escape_html(name), uid=target))
+        except Exception as e:
+            logger.error("[AntiLogin] Watcher error: %s", e)

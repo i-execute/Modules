@@ -1,0 +1,526 @@
+# CopyLeft 2026 github.com/i-execute
+# Author: I_execute.t.me
+# Licensed under AGPLv3.
+
+__version__ = (1, 1, 0)
+# meta developer: Execute_forge.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
+
+import asyncio
+import logging
+import re
+
+from telethon.tl.functions.channels import CreateChannelRequest, EditAdminRequest, EditBannedRequest
+from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest, ExportChatInviteRequest
+from telethon.tl.types import (
+    ChatAdminRights,
+    ChatBannedRights,
+    InputMediaWebPage,
+    Message,
+    MessageActionChatAddUser,
+    MessageActionChatJoinedByLink,
+    MessageService,
+    PeerChannel,
+    PeerUser,
+    UpdateNewChannelMessage,
+)
+
+from .. import loader, utils
+from ..inline.types import InlineCall
+
+logger = logging.getLogger(__name__)
+
+TOPIC_ICON = 5386654279341747455
+RELOADING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/Reloading.jpeg"
+GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/Greetings.jpeg"
+
+GROUP_TITLE = "AntiAccessHash"
+GROUP_ABOUT = "Helper group: banning a user here exposes their profile through the group log"
+
+BAN_RIGHTS = dict(
+    view_messages=True, send_messages=True, send_media=True, send_stickers=True,
+    send_gifs=True, send_games=True, send_inline=True, send_polls=True, embed_link_previews=True,
+)
+FULL_ADMIN = dict(
+    change_info=True, post_messages=True, edit_messages=True, delete_messages=True,
+    ban_users=True, invite_users=True, pin_messages=True, add_admins=True,
+    anonymous=True, manage_call=True, manage_topics=True, other=True,
+)
+
+
+async def _retry_topic_send(send, refresh):
+    try:
+        return await send()
+    except Exception:
+        await refresh()
+        return await send()
+
+
+async def _apply_topic_icon(client, peer, topic, icon_id):
+    if getattr(topic, "icon_emoji_id", None) == icon_id:
+        return
+    try:
+        await client(EditForumTopicRequest(peer=peer, topic_id=topic.id, icon_emoji_id=icon_id))
+    except Exception:
+        pass
+
+
+@loader.tds
+class AntiAccessHash(loader.Module):
+    """Expose profiles of unresolvable users via the supergroup ban trick"""
+
+    strings = {
+        "name": "AntiAccessHash",
+        "no_reply": "<blockquote><b>Reply to a message of the target user</b></blockquote>",
+        "no_target": "<blockquote><b>Could not resolve the replied user</b></blockquote>",
+        "form": (
+            "<blockquote><b>AntiAccessHash</b>\n"
+            "Target: {user}\n"
+            "Resolve bans the target in a helper supergroup, which exposes their profile. "
+            "Give access sends this user an invite link in PM; once they join the group, "
+            "they get full admin with the AAS title automatically.</blockquote>"
+        ),
+        "btn_resolve": "Resolve user",
+        "btn_access": "Give access",
+        "btn_close": "Close",
+        "btn_back": "Back",
+        "st_group": "<blockquote><b>Preparing the helper group...</b></blockquote>",
+        "st_ban": "<blockquote><b>Banning the target...</b></blockquote>",
+        "st_invite": "<blockquote><b>Exporting the invite link...</b></blockquote>",
+        "st_pm": "<blockquote><b>Sending the link to PM...</b></blockquote>",
+        "resolved": (
+            "<blockquote><b>User resolved</b>\n"
+            "{user}\n"
+            "Profile: <a href='tg://user?id={uid}'>open</a>\n"
+            "Banned in: <b>{group}</b></blockquote>"
+        ),
+        "access_waiting": (
+            "<blockquote><b>Access pending</b>\n"
+            "Invite link sent to {guest} in PM\n"
+            "Waiting for the join into <b>{group}</b>; "
+            "full admin with the AAS title follows automatically.</blockquote>"
+        ),
+        "fail": (
+            "<blockquote><b>Failed</b>\n"
+            "Error: <code>{error}</code></blockquote>"
+        ),
+        "pm_invite": (
+            "Access link: {link}\n"
+            "Join the group; full admin rights follow automatically."
+        ),
+        "pm_granted": "You now have full admin with the AAS title in the group.",
+        "log_resolved": (
+            "<blockquote><b>User resolved</b></blockquote>\n"
+            "<blockquote>{user}\n"
+            "Banned in: {group}</blockquote>"
+        ),
+        "log_access": (
+            "<blockquote><b>Access granted</b></blockquote>\n"
+            "<blockquote>Guest: {guest}\n"
+            "Group: {group}\n"
+            "Target visible in Recent Actions</blockquote>"
+        ),
+        "reloaded": (
+            "<blockquote><b>AntiAccessHash reloaded</b></blockquote>\n"
+            "<blockquote>Version: <b>{version}</b>\n"
+            "Resolved: <b>{resolved}</b>\n"
+            "Access granted: <b>{granted}</b>\n"
+            "Everything works</blockquote>"
+        ),
+        "greeting": (
+            "<blockquote><b>AntiAccessHash is ready</b></blockquote>\n"
+            "<blockquote>Version: <b>{version}</b>\n"
+            "Reply with <code>{prefix}aah</code> to a user's message to pick an action.\n"
+            "Everything works</blockquote>"
+        ),
+    }
+
+    strings_ru = {
+        "no_reply": "<blockquote><b>Ответь на сообщение целевого пользователя</b></blockquote>",
+        "no_target": "<blockquote><b>Не удалось резолвить пользователя из реплая</b></blockquote>",
+        "form": (
+            "<blockquote><b>AntiAccessHash</b>\n"
+            "Цель: {user}\n"
+            "Ресолв банит цель в служебной супергруппе, и её профиль становится видимым. "
+            "Дать доступ шлёт этому пользователю инвайт-ссылку в ЛС; как только он зайдёт "
+            "в группу, получит фулл-админку с тайтлом AAS автоматически.</blockquote>"
+        ),
+        "btn_resolve": "Ресолвить",
+        "btn_access": "Дать доступ",
+        "btn_close": "Закрыть",
+        "btn_back": "Назад",
+        "st_group": "<blockquote><b>Подготавливаю служебную группу...</b></blockquote>",
+        "st_ban": "<blockquote><b>Баню цель...</b></blockquote>",
+        "st_invite": "<blockquote><b>Экспортирую инвайт-ссылку...</b></blockquote>",
+        "st_pm": "<blockquote><b>Отправляю ссылку в ЛС...</b></blockquote>",
+        "resolved": (
+            "<blockquote><b>Пользователь резолвнут</b>\n"
+            "{user}\n"
+            "Профиль: <a href='tg://user?id={uid}'>открыть</a>\n"
+            "Забанен в: <b>{group}</b></blockquote>"
+        ),
+        "access_waiting": (
+            "<blockquote><b>Ожидаю вход</b>\n"
+            "Инвайт-ссылка отправлена пользователю {guest} в ЛС\n"
+            "Жду входа в <b>{group}</b>; "
+            "фулл-админка с тайтлом AAS выдастся автоматически.</blockquote>"
+        ),
+        "fail": (
+            "<blockquote><b>Не удалось</b>\n"
+            "Ошибка: <code>{error}</code></blockquote>"
+        ),
+        "pm_invite": (
+            "Ссылка для доступа: {link}\n"
+            "Зайди в группу; фулл-админка выдастся автоматически."
+        ),
+        "pm_granted": "Тебе выдана фулл-админка с тайтлом AAS в группе.",
+        "log_resolved": (
+            "<blockquote><b>Пользователь резолвнут</b></blockquote>\n"
+            "<blockquote>{user}\n"
+            "Забанен в: {group}</blockquote>"
+        ),
+        "log_access": (
+            "<blockquote><b>Доступ выдан</b></blockquote>\n"
+            "<blockquote>Гость: {guest}\n"
+            "Группа: {group}\n"
+            "Цель видна в Недавних действиях</blockquote>"
+        ),
+        "reloaded": (
+            "<blockquote><b>AntiAccessHash перезагружен</b></blockquote>\n"
+            "<blockquote>Версия: <b>{version}</b>\n"
+            "Резолвов: <b>{resolved}</b>\n"
+            "Доступов выдано: <b>{granted}</b>\n"
+            "Всё работает</blockquote>"
+        ),
+        "greeting": (
+            "<blockquote><b>AntiAccessHash готов к работе</b></blockquote>\n"
+            "<blockquote>Версия: <b>{version}</b>\n"
+            "Ответь <code>{prefix}aah</code> на сообщение пользователя и выбери действие.\n"
+            "Всё работает</blockquote>"
+        ),
+    }
+
+    def __init__(self):
+        self._topic = None
+        self._asset_channel = None
+        self._access_target = None
+
+    async def client_ready(self, client, db):
+        self._client = client
+        self._db = db
+        self._asset_channel = db.get("heroku.forums", "channel_id", None)
+        if not self._asset_channel:
+            logger.warning("[AntiAccessHash] heroku.forums channel_id not found in DB, module works without topic logs")
+            return
+        try:
+            self._topic = await utils.asset_forum_topic(
+                self._client,
+                self._db,
+                self._asset_channel,
+                "AntiAccessHash",
+                description="AntiAccessHash log: resolve and access-grant events.",
+                icon_emoji_id=TOPIC_ICON,
+            )
+            await _apply_topic_icon(self._client, self._asset_channel, self._topic, TOPIC_ICON)
+        except Exception as e:
+            logger.error("[AntiAccessHash] Failed to create/get forum topic: %s", e)
+            return
+
+        chat_id = int(f"-100{self._asset_channel}")
+        greeting_key = f"aah_greeted_{self._asset_channel}_{self._topic.id}"
+        already_greeted = self.get(greeting_key, False)
+        stats = self.get("stats", {}) or {}
+        values = {
+            "version": ".".join(map(str, __version__)),
+            "resolved": int(stats.get("resolved", 0)),
+            "granted": int(stats.get("granted", 0)),
+            "prefix": self.get_prefix(),
+        }
+        if already_greeted:
+            await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
+        else:
+            self.set(greeting_key, True)
+            await self._send_with_preview(chat_id, self.strings["greeting"].format(**values), is_greeting=True)
+
+    def _stats(self):
+        return dict(self.get("stats", {}) or {})
+
+    def _bump_stat(self, key):
+        st = self._stats()
+        st[key] = int(st.get(key, 0)) + 1
+        self.set("stats", st)
+
+    def _ulink(self, ent) -> str:
+        uid = getattr(ent, "id", None)
+        first = getattr(ent, "first_name", None) or ""
+        last = getattr(ent, "last_name", None) or ""
+        name = f"{first} {last}".strip() or getattr(ent, "title", None) or str(uid or "?")
+        return f"<a href='tg://user?id={uid}'>{utils.escape_html(name)}</a> <code>{uid}</code>"
+
+    async def _call_with_rights(self, req_builder, rights_cls, rights):
+        rights = dict(rights)
+        last = None
+        for _ in range(4):
+            try:
+                return await self._client(req_builder(rights_cls(**rights)))
+            except TypeError as e:
+                m = re.search(r"keyword argument '(\w+)'", str(e))
+                if m and m.group(1) in rights and m.group(1) != "until_date":
+                    rights.pop(m.group(1))
+                    last = e
+                    continue
+                raise
+        raise last or TypeError("rights kwargs unsupported")
+
+    async def _ensure_group(self):
+        gid = self.get("group_id", None)
+        if gid:
+            try:
+                ent = await self._client.get_entity(int(gid))
+                if getattr(ent, "megagroup", False):
+                    return ent
+            except Exception:
+                pass
+        result = await self._client(CreateChannelRequest(
+            title=GROUP_TITLE,
+            about=GROUP_ABOUT,
+            megagroup=True,
+        ))
+        chat = result.chats[0]
+        self.set("group_id", int(f"-100{chat.id}"))
+        return chat
+
+    async def _ban_in_group(self, chat, uid: int):
+        await self._call_with_rights(
+            lambda r: EditBannedRequest(channel=chat, participant=uid, banned_rights=r),
+            ChatBannedRights,
+            dict(BAN_RIGHTS, until_date=0),
+        )
+
+    async def _grant_admin(self, gid: int, uid: int):
+        await self._call_with_rights(
+            lambda r: EditAdminRequest(channel=gid, user_id=uid, admin_rights=r, rank="AAS"),
+            ChatAdminRights,
+            FULL_ADMIN,
+        )
+
+    @loader.command(
+        ru_doc="Реплай на юзера: резолв профиля через бан в супергруппе",
+        en_doc="Reply to a user: expose their profile via the supergroup ban trick",
+    )
+    async def aah(self, message: Message):
+        """AntiAccessHash: resolve unresolvable user or give access to another account"""
+        reply = await message.get_reply_message()
+        if not reply or not getattr(reply, "sender_id", None):
+            await utils.answer(message, self.strings["no_reply"])
+            return
+        try:
+            target = await reply.get_sender() or await self._client.get_entity(reply.sender_id)
+        except Exception:
+            target = None
+        if not target or not getattr(target, "id", None):
+            await utils.answer(message, self.strings["no_target"])
+            return
+        self._access_target = target.id
+        await self.inline.form(
+            text=self.strings["form"].format(user=self._ulink(target)),
+            message=message,
+            reply_markup=[
+                [{"text": self.strings["btn_resolve"], "callback": self._cb_resolve, "args": (target.id,), "style": "primary"}],
+                [{"text": self.strings["btn_access"], "callback": self._cb_access, "args": (target.id,), "style": "success"}],
+                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+            ],
+        )
+
+    def _back_markup(self):
+        return [[{"text": self.strings["btn_back"], "callback": self._cb_back, "style": "primary"}]]
+
+    async def _cb_back(self, call: InlineCall):
+        uid = self._access_target
+        try:
+            ent = await self._client.get_entity(uid)
+        except Exception:
+            ent = None
+        user_text = self._ulink(ent) if ent else f"<code>{uid}</code>"
+        await call.edit(
+            text=self.strings["form"].format(user=user_text),
+            reply_markup=[
+                [{"text": self.strings["btn_resolve"], "callback": self._cb_resolve, "args": (uid,), "style": "primary"}],
+                [{"text": self.strings["btn_access"], "callback": self._cb_access, "args": (uid,), "style": "success"}],
+                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+            ],
+        )
+
+    async def _cb_close(self, call: InlineCall):
+        await call.delete()
+
+    async def _cb_resolve(self, call: InlineCall, uid: int):
+        await call.edit(text=self.strings["st_group"])
+        try:
+            chat = await self._ensure_group()
+            await call.edit(text=self.strings["st_ban"])
+            await self._ban_in_group(chat, uid)
+            try:
+                target = await self._client.get_entity(uid)
+            except Exception:
+                target = None
+            user_text = self._ulink(target) if target else f"<code>{uid}</code>"
+            self._bump_stat("resolved")
+            group_title = utils.escape_html(getattr(chat, "title", None) or GROUP_TITLE)
+            await self._send_log(self.strings["log_resolved"].format(user=user_text, group=group_title))
+            await call.edit(
+                text=self.strings["resolved"].format(user=user_text, uid=uid, group=group_title),
+                reply_markup=self._back_markup(),
+            )
+        except Exception as e:
+            await call.edit(
+                text=self.strings["fail"].format(error=utils.escape_html(str(e)[:200])),
+                reply_markup=self._back_markup(),
+            )
+
+    async def _cb_access(self, call: InlineCall, uid: int):
+        await call.edit(text=self.strings["st_group"])
+        try:
+            chat = await self._ensure_group()
+            await call.edit(text=self.strings["st_invite"])
+            invite = await self._client(ExportChatInviteRequest(peer=chat))
+            link = invite.link
+            await call.edit(text=self.strings["st_pm"])
+            await self._client.send_message(uid, self.strings["pm_invite"].format(link=link))
+            pending = dict(self.get("pending", {}) or {})
+            pending[str(chat.id)] = {"guest": uid}
+            self.set("pending", pending)
+            group_title = utils.escape_html(getattr(chat, "title", None) or GROUP_TITLE)
+            try:
+                guest = await self._client.get_entity(uid)
+                guest_text = self._ulink(guest)
+            except Exception:
+                guest_text = f"<code>{uid}</code>"
+            await call.edit(
+                text=self.strings["access_waiting"].format(guest=guest_text, group=group_title),
+                reply_markup=self._back_markup(),
+            )
+        except Exception as e:
+            await call.edit(
+                text=self.strings["fail"].format(error=utils.escape_html(str(e)[:200])),
+                reply_markup=self._back_markup(),
+            )
+
+    @loader.raw_handler(UpdateNewChannelMessage)
+    async def aah_join_raw(self, update):
+        try:
+            msg = getattr(update, "message", None)
+            if not isinstance(msg, MessageService) or getattr(msg, "out", False):
+                return
+            pending = dict(self.get("pending", {}) or {})
+            if not pending:
+                return
+            peer = getattr(msg, "peer_id", None)
+            if not isinstance(peer, PeerChannel):
+                return
+            entry = pending.get(str(peer.channel_id))
+            if not entry:
+                return
+            action = getattr(msg, "action", None)
+            joined = None
+            if isinstance(action, MessageActionChatJoinedByLink):
+                frm = getattr(msg, "from_id", None)
+                if isinstance(frm, PeerUser):
+                    joined = frm.user_id
+            elif isinstance(action, MessageActionChatAddUser):
+                users = getattr(action, "users", None) or []
+                joined = users[0] if users else None
+            if not joined or joined != entry.get("guest"):
+                return
+            pending.pop(str(peer.channel_id))
+            self.set("pending", pending)
+            gid = int(f"-100{peer.channel_id}")
+            try:
+                await self._grant_admin(gid, int(joined))
+            except Exception as e:
+                logger.error("[AntiAccessHash] Failed to grant admin: %s", e)
+                await self._send_log(self.strings["fail"].format(error=utils.escape_html(str(e)[:200])))
+                return
+            self._bump_stat("granted")
+            try:
+                await self._client.send_message(int(joined), self.strings["pm_granted"])
+            except Exception:
+                pass
+            try:
+                guest = await self._client.get_entity(int(joined))
+                guest_text = self._ulink(guest)
+            except Exception:
+                guest_text = f"<code>{joined}</code>"
+            group_title = GROUP_TITLE
+            try:
+                chat = await self._client.get_entity(gid)
+                group_title = utils.escape_html(getattr(chat, "title", None) or GROUP_TITLE)
+            except Exception:
+                pass
+            await self._send_log(self.strings["log_access"].format(guest=guest_text, group=group_title))
+        except Exception as e:
+            logger.error("[AntiAccessHash] Raw handler error: %s", e)
+
+    async def _refresh_topic(self):
+        self._topic = await utils.asset_forum_topic(
+            self._client,
+            self._db,
+            self._asset_channel,
+            "AntiAccessHash",
+            description="AntiAccessHash log: resolve and access-grant events.",
+            icon_emoji_id=TOPIC_ICON,
+        )
+        await _apply_topic_icon(self._client, self._asset_channel, self._topic, TOPIC_ICON)
+
+    async def _send_with_preview(self, chat_id, text, is_greeting=False):
+        try:
+            msg_text, entities = await self.inline.bot._parse_message_text(text, "html")
+            msg = await _retry_topic_send(
+                lambda: self.inline.bot.send_message(
+                    chat_id,
+                    msg_text,
+                    parse_mode=None,
+                    entities=entities,
+                    message_thread_id=self._topic.id,
+                ),
+                self._refresh_topic,
+            )
+            if msg:
+                try:
+                    peer = await self.inline.bot.get_input_entity(chat_id)
+                    current_msg = await self.inline.bot.get_messages(chat_id, ids=msg.id)
+                    reply_markup = current_msg.reply_markup if current_msg else None
+                    await self.inline.bot(EditMessageRequest(
+                        peer=peer,
+                        id=msg.id,
+                        message=msg_text,
+                        media=InputMediaWebPage(
+                            url=GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL,
+                            optional=True,
+                            force_large_media=True,
+                        ),
+                        invert_media=True,
+                        reply_markup=reply_markup,
+                        entities=entities,
+                        no_webpage=False,
+                    ))
+                except Exception as e:
+                    logger.error("[AntiAccessHash] Failed to add preview: %s", e)
+        except Exception as e:
+            logger.error("[AntiAccessHash] Failed to send message with preview: %s", e)
+
+    async def _send_log(self, text: str):
+        if not self._topic or not self._asset_channel:
+            return
+        try:
+            await _retry_topic_send(
+                lambda: self.inline.bot.send_message(
+                    int(f"-100{self._asset_channel}"),
+                    text,
+                    parse_mode="HTML",
+                    message_thread_id=self._topic.id,
+                ),
+                self._refresh_topic,
+            )
+        except Exception as e:
+            logger.error("[AntiAccessHash] Failed to send log to topic: %s", e)
