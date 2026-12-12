@@ -25,6 +25,7 @@ import contextlib
 import hashlib
 import urllib.parse
 import urllib.request
+import urllib.error
 import uuid
 import zipfile
 import zlib
@@ -1931,6 +1932,25 @@ class MetaDataDumper(loader.Module):
         "_cfg_auto": "Automatically download portable ExifTool (needs perl)",
         "_cfg_path": "Custom path to exiftool binary or script (empty = auto)",
         "_cfg_raw": "Show raw ExifTool dump page",
+        "sec_provenance": "AI provenance · SynthID / C2PA",
+        "_cfg_openai_key": "OpenAI API key for optional SynthID/C2PA verification. Original supported media is sent to OpenAI; empty = disabled.",
+        "prov_no_key": "Not checked: configure OPENAI_API_KEY to enable OpenAI SynthID/C2PA verification.",
+        "prov_partial": "Not checked: provenance verification requires the complete original file.",
+        "prov_size": "Not checked: the OpenAI API file limit is 50 MiB.",
+        "prov_audio_limit": "Not checked: the OpenAI API audio limit is 60 seconds.",
+        "prov_unsupported": "Not checked: this format is unsupported by the OpenAI verification API (including video).",
+        "prov_http": "Verification unavailable (HTTP {status}); this is not a negative detection result.",
+        "prov_failed": "Verification failed or returned an invalid response; result unknown.",
+        "prov_detected": "detected",
+        "prov_not_detected": "not detected",
+        "prov_validation": "Signature validation",
+        "prov_issuer": "Issuer",
+        "prov_model": "Model",
+        "prov_created": "Generated at",
+        "prov_ai": "Result: AI-generated content.",
+        "prov_pdf": "Result: this PDF was processed by an OpenAI tool; AI authorship is not established.",
+        "prov_unconfirmed": "Result: AI generation is not confirmed by the checked signals.",
+        "prov_caution": "No detected signal does not prove human authorship. This API checks supported OpenAI signals, not every AI provider.",
     }
 
     strings_ru = {
@@ -2011,10 +2031,35 @@ class MetaDataDumper(loader.Module):
         "_cfg_auto": "Автоматически скачивать портативный ExifTool (нужен perl)",
         "_cfg_path": "Свой путь к exiftool (пусто = авто)",
         "_cfg_raw": "Показывать страницу сырого дампа ExifTool",
+        "sec_provenance": "Проверка AI · SynthID / C2PA",
+        "_cfg_openai_key": "Ключ OpenAI для необязательной проверки SynthID/C2PA. Оригинал поддерживаемого медиа отправляется в OpenAI; пусто = отключено.",
+        "prov_no_key": "Не проверено: задайте OPENAI_API_KEY для проверки SynthID/C2PA OpenAI.",
+        "prov_partial": "Не проверено: для проверки происхождения нужен полный исходный файл.",
+        "prov_size": "Не проверено: лимит файла API OpenAI — 50 МиБ.",
+        "prov_audio_limit": "Не проверено: лимит аудио API OpenAI — 60 секунд.",
+        "prov_unsupported": "Не проверено: этот формат, включая видео, не поддерживается API проверки OpenAI.",
+        "prov_http": "Проверка недоступна (HTTP {status}); это не отрицательный результат обнаружения.",
+        "prov_failed": "Проверка не выполнена или ответ API некорректен; результат неизвестен.",
+        "prov_detected": "обнаружен",
+        "prov_not_detected": "не обнаружен",
+        "prov_validation": "Проверка подписи",
+        "prov_issuer": "Издатель",
+        "prov_model": "Модель",
+        "prov_created": "Создано",
+        "prov_ai": "Итог: это AI-контент.",
+        "prov_pdf": "Итог: PDF обработан инструментом OpenAI; генерация его содержимого ИИ не установлена.",
+        "prov_unconfirmed": "Итог: генерация ИИ по проверенным сигналам не подтверждена.",
+        "prov_caution": "Отсутствие сигнала не доказывает, что файл создан без ИИ. API проверяет поддерживаемые сигналы OpenAI, а не все AI-сервисы.",
     }
 
     def __init__(self):
         self.config = loader.ModuleConfig(
+            loader.ConfigValue(
+                "OPENAI_API_KEY",
+                "",
+                lambda: self.strings("_cfg_openai_key"),
+                validator=loader.validators.Hidden(loader.validators.String()),
+            ),
             loader.ConfigValue(
                 "FULL_DOWNLOAD_LIMIT_MB",
                 40,
@@ -3131,7 +3176,8 @@ class MetaDataDumper(loader.Module):
             await self._edit(form, self._s("analyzing"))
             facts, tech, tags, parsers = await asyncio.to_thread(self._analyze_local, path, real_size, partial)
             et = await self._exiftool(path)
-            report = self._build_report(reply, info, kind, title, real_size, facts, tech, tags, parsers, et, partial)
+            provenance = await self._check_provenance(path, title, real_size, partial, info)
+            report = self._build_report(reply, info, kind, title, real_size, facts, tech, tags, parsers, et, partial, provenance=provenance)
         except Exception as e:
             logger.exception("[MDD] dump failed")
             await self._edit(
@@ -3150,8 +3196,119 @@ class MetaDataDumper(loader.Module):
         text, markup = self._page(uid, "summary", 0)
         await self._edit(form, text, markup)
 
-    def _build_report(self, reply, info, kind, title, size, facts, tech, tags, parsers, et, partial):
+    def _provenance_request(self, path, title, mime):
+        boundary = "mdd-" + uuid.uuid4().hex
+        # A fixed safe multipart name avoids header injection from Telegram filenames.
+        prefix = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="file"; filename="media"\r\n'
+            f"Content-Type: {mime}\r\n\r\n"
+        ).encode()
+        with open(path, "rb") as source:
+            data = source.read(50 * 1024 * 1024 + 1)
+        if len(data) > 50 * 1024 * 1024:
+            raise ValueError("File exceeds the verification limit")
+        request = urllib.request.Request(
+            "https://api.openai.com/v1/content_provenance_checks",
+            data=prefix + data + f"\r\n--{boundary}--\r\n".encode(),
+            headers={
+                "Authorization": "Bearer " + self.config["OPENAI_API_KEY"].strip(),
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+            },
+            method="POST",
+        )
+        for attempt in range(2):
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    return json.loads(response.read(1024 * 1024))
+            except urllib.error.HTTPError as error:
+                status = error.code
+                try:
+                    delay = max(1, float(error.headers.get("Retry-After", "1")))
+                except (TypeError, ValueError):
+                    delay = 1
+                error.close()
+                if attempt == 0 and status in (429, 500, 502, 503, 504) and delay <= 60:
+                    time.sleep(delay)
+                    continue
+                return {"http_status": status}
+
+    def _provenance_lines(self, payload, mime):
+        if payload.get("http_status"):
+            return [self._s("prov_http", status=int(payload["http_status"]))]
+        results = payload.get("results")
+        if not isinstance(results, list) or not 1 <= len(results) <= 2:
+            raise ValueError("Invalid verification response")
+        lines = []
+        ai = False
+        processed_pdf = False
+        for result in results:
+            signal = result.get("type")
+            outcome = result.get("outcome")
+            if signal not in ("synthid", "c2pa") or outcome not in ("detected", "not_detected"):
+                raise ValueError("Invalid verification result")
+            detected = outcome == "detected"
+            valid = result.get("validation_state") in ("trusted", "valid")
+            ai = ai or detected and (signal == "synthid" or valid and mime.startswith("image/"))
+            processed_pdf = processed_pdf or signal == "c2pa" and detected and valid and mime == "application/pdf"
+            label = "SynthID" if signal == "synthid" else "C2PA OpenAI"
+            lines.append(f"<b>{label}</b>: {_esc(self.strings['prov_detected' if detected else 'prov_not_detected'])}")
+            for field, name in (("validation_state", "prov_validation"), ("issuer", "prov_issuer"),
+                                ("model", "prov_model"), ("generated_at", "prov_created")):
+                if result.get(field):
+                    lines.append(_kv(self.strings[name], result[field], 200))
+        if ai:
+            lines.insert(0, f"🤖 <b>{_esc(self.strings['prov_ai'])}</b>")
+        else:
+            lines.insert(0, f"<b>{_esc(self.strings['prov_pdf' if processed_pdf else 'prov_unconfirmed'])}</b>")
+            lines.append(_esc(self.strings["prov_caution"]))
+        return lines
+
+    async def _check_provenance(self, path, title, size, partial, info):
+        if not self.config["OPENAI_API_KEY"].strip():
+            return [_esc(self.strings["prov_no_key"])]
+        if partial:
+            return [_esc(self.strings["prov_partial"])]
+        if size > 50 * 1024 * 1024:
+            return [_esc(self.strings["prov_size"])]
+        try:
+            with open(path, "rb") as source:
+                head = source.read(512)
+            if head.startswith(b"\x89PNG\r\n\x1a\n"):
+                mime = "image/png"
+            elif head.startswith(b"\xff\xd8"):
+                mime = "image/jpeg"
+            elif head.startswith((b"GIF87a", b"GIF89a")):
+                mime = "image/gif"
+            elif head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+                mime = "image/webp"
+            elif head.startswith(b"%PDF-"):
+                mime = "application/pdf"
+            elif head.startswith(b"OggS") and b"OpusHead" in head:
+                mime = "audio/ogg"
+            elif head.startswith(b"fLaC"):
+                mime = "audio/flac"
+            elif head.startswith(b"RIFF") and head[8:12] == b"WAVE":
+                mime = "audio/wav"
+            elif head.startswith(b"ID3") or head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+                mime = "audio/mpeg"
+            elif head[:2] in (b"\xff\xf1", b"\xff\xf9"):
+                mime = "audio/aac"
+            else:
+                return [_esc(self.strings["prov_unsupported"])]
+            if mime.startswith("audio/"):
+                for attribute in getattr(info.get("doc"), "attributes", []) or []:
+                    if isinstance(attribute, DocumentAttributeAudio) and attribute.duration > 60:
+                        return [_esc(self.strings["prov_audio_limit"])]
+            payload = await asyncio.to_thread(self._provenance_request, path, title, mime)
+            return self._provenance_lines(payload, mime)
+        except Exception as error:
+            logger.warning("[MDD] provenance check failed (%s)", type(error).__name__)
+            return [_esc(self.strings["prov_failed"])]
+
+    def _build_report(self, reply, info, kind, title, size, facts, tech, tags, parsers, et, partial, provenance=None):
         report = Report(title)
+        report.add("summary", self.strings["sec_provenance"], provenance or [_esc(self.strings["prov_no_key"])], expandable=False)
         media = info["media"]
         doc = info["doc"]
         filename = info["filename"]
