@@ -3258,7 +3258,7 @@ class MetaDataDumper(loader.Module):
                 if result.get(field):
                     lines.append(_kv(self.strings[name], result[field], 200))
         if ai:
-            lines.insert(0, f"🤖 <b>{_esc(self.strings['prov_ai'])}</b>")
+            lines.insert(0, f"<b>{_esc(self.strings['prov_ai'])}</b>")
         else:
             lines.insert(0, f"<b>{_esc(self.strings['prov_pdf' if processed_pdf else 'prov_unconfirmed'])}</b>")
             lines.append(_esc(self.strings["prov_caution"]))
