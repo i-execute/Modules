@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 2)
+__version__ = (1, 3, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -3198,7 +3198,6 @@ class MetaDataDumper(loader.Module):
 
     def _provenance_request(self, path, title, mime):
         boundary = "mdd-" + uuid.uuid4().hex
-        # A fixed safe multipart name avoids header injection from Telegram filenames.
         prefix = (
             f"--{boundary}\r\n"
             'Content-Disposition: form-data; name="file"; filename="media"\r\n'
