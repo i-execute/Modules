@@ -2,19 +2,14 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 0)
+__version__ = (1, 0, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MiniAppDumper/MetaBanner.jpeg
 
 import logging
 
 from telethon.tl.functions.users import GetFullUserRequest
-from telethon.tl.types import (
-    KeyboardButtonUrl,
-    KeyboardButtonWebView,
-    Message,
-    User,
-)
+from telethon.tl.types import Message, User
 
 from .. import loader, utils
 from ..inline.types import InlineCall
@@ -87,12 +82,19 @@ class MiniAppDumper(loader.Module):
             return f"<a href='https://t.me/{username}'>{utils.escape_html(name)}</a> @{username}"
         return f"<b>{utils.escape_html(name)}</b>"
 
+    def _button_url(self, btn) -> str:
+        url = getattr(btn, "url", None)
+        if url:
+            return url
+        inner = getattr(btn, "type", None)
+        return getattr(inner, "url", None) or ""
+
     def _markup_buttons(self, markup) -> list:
         found = []
         for row in getattr(markup, "rows", None) or []:
             for btn in getattr(row, "buttons", None) or []:
-                url = getattr(btn, "url", None)
-                if isinstance(btn, (KeyboardButtonWebView, KeyboardButtonUrl)) and url:
+                url = self._button_url(btn)
+                if url:
                     found.append((getattr(btn, "text", "") or "button", url))
         return found
 
