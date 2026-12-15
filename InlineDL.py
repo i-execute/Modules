@@ -2,12 +2,13 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 3)
+__version__ = (3, 5, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
 import asyncio
 import copy
+import hashlib
 import html as html_lib
 import logging
 import mimetypes
@@ -20,10 +21,15 @@ import sys
 import time
 import tempfile
 from collections import OrderedDict
+from io import BytesIO
 
 
 def _ensure_deps():
-    for mod, pkg in (("yt_dlp", "yt-dlp"), ("imageio_ffmpeg", "imageio-ffmpeg")):
+    for mod, pkg in (
+        ("yt_dlp", "yt-dlp"),
+        ("imageio_ffmpeg", "imageio-ffmpeg"),
+        ("PIL", "Pillow"),
+    ):
         try:
             __import__(mod)
         except ImportError:
@@ -38,6 +44,7 @@ _ensure_deps()
 
 import aiohttp
 import yt_dlp
+from PIL import Image, ImageOps
 
 
 def _patch_instagram():
@@ -78,6 +85,7 @@ from telethon.tl.types import (
     InputBotInlineMessageText,
     InputBotInlineResult,
     InputMediaUploadedDocument,
+    InputMediaUploadedPhoto,
     InputMediaWebPage,
     InputPeerSelf,
     InputWebDocument,
@@ -200,6 +208,38 @@ def _pick_thumb(entry):
 def _sanitize_fn(name, default="video"):
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name or "").strip(". ")
     return name[:120] or default
+
+
+def _save_photo(data, workdir, raw):
+    stem = hashlib.sha256(data).hexdigest()[:24]
+    with Image.open(BytesIO(data)) as image:
+        image_format = image.format
+        if raw:
+            # Use Pillow's detected format, not a title or a remote filename.
+            ext = {"JPEG": ".jpg", "TIFF": ".tiff"}.get(image_format)
+            if ext is None:
+                ext = next(
+                    (suffix for suffix, fmt in Image.registered_extensions().items() if fmt == image_format),
+                    None,
+                )
+            if ext is None:
+                raise ValueError(f"Unsupported image format: {image_format}")
+            mime = Image.MIME.get(image_format) or mimetypes.guess_type(f"image{ext}")[0]
+            path = os.path.join(workdir, stem + ext)
+            with open(path, "wb") as f:
+                f.write(data)
+            return path, mime or "application/octet-stream"
+
+        path = os.path.join(workdir, stem + ".jpg")
+        if image_format == "JPEG":
+            with open(path, "wb") as f:
+                f.write(data)
+        else:
+            photo = ImageOps.exif_transpose(image).convert("RGBA")
+            rgb = Image.new("RGB", photo.size, "white")
+            rgb.paste(photo, mask=photo.getchannel("A"))
+            rgb.save(path, format="JPEG", quality=92)
+        return path, "image/jpeg"
 
 
 def _fmt_speed(b):
@@ -1950,7 +1990,7 @@ class InlineDL(loader.Module):
             raise RuntimeError(self.strings["no_channel"].format(limit=self.config["DIRECT_LIMIT_MB"]))
         return channel
 
-    async def _deliver(self, job, path, attributes, thumb, mime, force_document, caption):
+    async def _deliver(self, job, path, attributes, thumb, mime, force_document, caption, *, photo=False):
         size = os.path.getsize(path)
         s = job["st"]
         s["stage"] = "upload"
@@ -1961,14 +2001,17 @@ class InlineDL(loader.Module):
 
         if size <= int(self.config["DIRECT_LIMIT_MB"]) * MB:
             uploaded = await bot.upload_file(path, part_size_kb=512, progress_callback=callback)
-            thumb_file = await bot.upload_file(thumb) if thumb else None
-            media = InputMediaUploadedDocument(
-                file=uploaded,
-                mime_type=mime,
-                attributes=attributes,
-                thumb=thumb_file,
-                force_file=force_document or None,
-            )
+            if photo:
+                media = InputMediaUploadedPhoto(file=uploaded)
+            else:
+                thumb_file = await bot.upload_file(thumb) if thumb else None
+                media = InputMediaUploadedDocument(
+                    file=uploaded,
+                    mime_type=mime,
+                    attributes=attributes,
+                    thumb=thumb_file,
+                    force_file=force_document or None,
+                )
             peers = [InputPeerSelf()]
             try:
                 peers.append(await bot.get_input_entity(job["user"]))
@@ -1996,7 +2039,7 @@ class InlineDL(loader.Module):
             attributes=attributes,
             thumb=thumb,
             force_document=force_document,
-            supports_streaming=not force_document,
+            supports_streaming=not (force_document or photo),
             mime_type=mime,
             reply_to=topic_id,
             part_size_kb=512,
@@ -2032,7 +2075,6 @@ class InlineDL(loader.Module):
         s = job["st"]
         entry = await self._resolve_entry(job)
         title = job["title"]
-        base = _sanitize_fn(title)
         is_photo = mode == "photo" or (entry and not entry.get("formats") and mode not in ("audio", "ca"))
         if is_photo:
             s["stage"] = "download"
@@ -2040,24 +2082,23 @@ class InlineDL(loader.Module):
             data = await download_image(img_url)
             if not data:
                 raise RuntimeError(self.strings["no_video"])
-            path = os.path.join(job["dir"], f"{base}.jpg")
-            with open(path, "wb") as f:
-                f.write(data)
+            force_document = mode == "raw"
+            path, mime = await asyncio.to_thread(_save_photo, data, job["dir"], force_document)
             s["dl_done"] = True
             s["dl_cur"] = len(data)
             s["dl_total"] = len(data)
             s["ff"] = "skip"
-            attributes = [DocumentAttributeFilename(f"{base}.jpg")]
-            mime = "image/jpeg"
-            force_document = (mode == "raw")
-            thumb = None
-            info = [f"{len(data) / MB:.1f} MB", "JPG"]
+            attributes = [DocumentAttributeFilename(os.path.basename(path))] if force_document else []
+            ext = os.path.splitext(path)[1][1:].upper()
+            info = [f"{os.path.getsize(path) / MB:.1f} MB", ext]
             caption = self.strings["caption"].format(
                 url=utils.escape_html(job["url"]),
                 title=utils.escape_html(title[:200]),
                 info=" | ".join(info + [_fmt_elapsed(time.time() - job["t0"])]),
             )
-            media = await self._deliver(job, path, attributes, thumb, mime, force_document, caption)
+            media = await self._deliver(
+                job, path, attributes, None, mime, force_document, caption, photo=not force_document,
+            )
             s["stage"] = "finish"
             return caption, media, self._after_markup(job)
 
