@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MiniAppDumper/MetaBanner.jpeg
 
@@ -17,7 +17,7 @@ from ..inline.types import InlineCall
 logger = logging.getLogger(__name__)
 
 MAX_BUTTONS = 15
-SCAN_LIMIT = 30
+DEFAULT_SCAN_LIMIT = 30
 
 
 @loader.tds
@@ -43,6 +43,7 @@ class MiniAppDumper(loader.Module):
         "sec_menu": "<blockquote><b>Menu app:</b> {title}\n{url}</blockquote>\n",
         "sec_buttons": "<blockquote><b>Buttons ({count}):</b>\n{items}</blockquote>",
         "btn_close": "Close",
+        "cfg_scan_limit": "Maximum number of recent messages to scan for buttons",
     }
 
     strings_ru = {
@@ -63,7 +64,18 @@ class MiniAppDumper(loader.Module):
         "sec_menu": "<blockquote><b>Меню-апп:</b> {title}\n{url}</blockquote>\n",
         "sec_buttons": "<blockquote><b>Кнопки ({count}):</b>\n{items}</blockquote>",
         "btn_close": "Закрыть",
+        "cfg_scan_limit": "Сколько последних сообщений проверять на наличие кнопок",
     }
+
+    def __init__(self):
+        self.config = loader.ModuleConfig(
+            loader.ConfigValue(
+                "SCAN_LIMIT",
+                DEFAULT_SCAN_LIMIT,
+                lambda: self.strings["cfg_scan_limit"],
+                validator=loader.validators.Integer(minimum=1, maximum=300),
+            ),
+        )
 
     async def client_ready(self, client, db):
         self._client = client
@@ -110,10 +122,10 @@ class MiniAppDumper(loader.Module):
             logger.warning("[MiniAppDumper] GetFullUser failed: %s", e)
         return None
 
-    async def _scan_buttons(self, ent) -> list:
+    async def _scan_buttons(self, ent, limit: int) -> list:
         found = []
         try:
-            async for m in self._client.iter_messages(ent, limit=SCAN_LIMIT):
+            async for m in self._client.iter_messages(ent, limit=limit):
                 for text, url in self._markup_buttons(getattr(m, "reply_markup", None)):
                     if (text, url) not in found:
                         found.append((text, url))
@@ -154,13 +166,15 @@ class MiniAppDumper(loader.Module):
 
         bot_link = self._bot_link(ent)
         menu = await self._menu_button(ent)
+        # Feroku can normalize an empty Integer config value to 0.
+        scan_limit = self.config["SCAN_LIMIT"] or DEFAULT_SCAN_LIMIT
         if not buttons:
-            buttons = await self._scan_buttons(ent)
+            buttons = await self._scan_buttons(ent, scan_limit)
 
         if not menu and not buttons:
             await utils.answer(
                 message,
-                self.strings["no_apps"].format(bot=bot_link, uid=ent.id, scan=SCAN_LIMIT),
+                self.strings["no_apps"].format(bot=bot_link, uid=ent.id, scan=scan_limit),
             )
             return
 
