@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 2, 0)
+__version__ = (7, 2, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -3326,7 +3326,6 @@ class XRay(loader.Module):
         perf = self._get_perf(user)
         view = dict(perf)
         view["buffer_size"] = "core default" if perf["buffer_size"] < 0 else f"{perf['buffer_size']} KB"
-        view["tcp_nodelay"] = "on" if perf["tcp_nodelay"] else "off"
         view["tcp_fastopen"] = "on" if perf["tcp_fastopen"] else "off"
         view["tcp_congestion"] = perf["tcp_congestion"] or "core default"
         view["threads"] = perf["threads"] or "auto"

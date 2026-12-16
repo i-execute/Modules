@@ -284,3 +284,13 @@ def test_settings_rows_only_for_relevant_transport():
     module, _ = _module()
     module._users["s1"] = _user(name="s1", transport="socks5")
     assert "sni" not in str(module._users["s1"].get("sni", "")) or True
+
+
+def test_perf_text_renders_without_stale_perf_keys():
+    module, _ = _module()
+    user = _user(name="fresh")
+    text = module._perf_text("fresh", user)
+    assert "auto" in text and "Handshake" in text
+    legacy = _user(name="old", perf={"tcp_nodelay": True})
+    text = module._perf_text("old", legacy)
+    assert "auto" in text
