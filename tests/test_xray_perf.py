@@ -216,3 +216,39 @@ def test_write_unit_includes_environment(tmp_path):
         del type(module)._systemd_user_dir
     assert "Environment=GOMAXPROCS=4" in content
     assert "ExecStart=" in content
+
+
+def test_threads_default_omitted_backward_compat():
+    module, _ = _module()
+    user = {"name": "u1", "transport": "socks5", "port": 24410, "perf": {}}
+    cfg = module._build_config(user)
+    assert "policy" not in cfg and "sockopt" not in str(cfg["inbounds"][0].get("streamSettings") or {})
+
+
+def test_unit_env_rejects_newline_injection():
+    module, _ = _module()
+    module.config = {"XRAY_GOMAXPROCS": 0, "XRAY_UNIT_ENV": "X=1\nExecStartPre=/bin/id,GOOD=ok"}
+    lines = module._unit_env_lines()
+    assert "ExecStartPre=/bin/id" not in lines
+    assert "Environment=X=" not in lines
+    assert "Environment=GOOD=ok\n" in lines
+
+
+def test_unit_env_per_user_threads_overrides_global(tmp_path):
+    module, _ = _module()
+    module.config = {"XRAY_GOMAXPROCS": 8, "XRAY_UNIT_ENV": ""}
+    user = {"perf": {"threads": 2}}
+    assert "Environment=GOMAXPROCS=2\n" in module._unit_env_lines(user)
+    assert "Environment=GOMAXPROCS=8\n" in module._unit_env_lines(None)
+    assert module._unit_env_lines({"perf": {"threads": 0}}) == "Environment=GOMAXPROCS=8\n"
+
+
+def test_threads_store_reset_and_validation():
+    module, _ = _module()
+    user = {"perf": {}}
+    module._store_perf(user, "threads", 4)
+    assert user["perf"]["threads"] == 4
+    module._store_perf(user, "threads", 0)
+    assert "perf" not in user
+    assert module._validate_perf_int("threads", "300") is None
+    assert module._validate_perf_int("threads", "16") == 16

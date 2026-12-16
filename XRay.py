@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 1, 2)
+__version__ = (7, 1, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -145,6 +145,7 @@ PERF_DEFAULTS = {
     "tcp_congestion": "",
     "domain_strategy": "AsIs",
     "xhttp_mode": "auto",
+    "threads": 0,
 }
 
 PERF_INT_LIMITS = {
@@ -154,7 +155,9 @@ PERF_INT_LIMITS = {
     "downlink_only": (0, 600),
     "buffer_size": (-1, 8192),
     "tcp_keepalive_interval": (0, 7200),
+    "threads": (0, 256),
 }
+PERF_THREADS_PRESETS = (0, 1, 2, 4, 8)
 
 PERF_BOOL_KEYS = ("tcp_nodelay", "tcp_fastopen")
 PERF_CONGESTION_CHOICES = ("", "bbr")
@@ -487,7 +490,8 @@ class XRay(loader.Module):
             "KeepAlive interval: <code>{tcp_keepalive_interval}s</code>\n"
             "TCP congestion: <code>{tcp_congestion}</code>\n"
             "Domain strategy: <code>{domain_strategy}</code>\n"
-            "XHTTP mode: <code>{xhttp_mode}</code>"
+            "XHTTP mode: <code>{xhttp_mode}</code>\n"
+            "Core threads (GOMAXPROCS): <code>{threads}</code>"
             "</blockquote>\n"
             "<blockquote>Values are per-user. Core defaults are used for untouched fields; changing anything marks the user for restart.</blockquote>"
         ),
@@ -499,6 +503,12 @@ class XRay(loader.Module):
         "perf_saved": "Performance updated. Restart the user to apply",
         "perf_reset": "Performance reset to core defaults",
         "btn_perf_reset": "Reset to defaults",
+        "threads_menu": (
+            "<b>Performance: {name}</b>\n"
+            "<blockquote>Core threads (GOMAXPROCS) for this user's xray process: <code>{threads}</code>.\n"
+            "0 means auto (all CPU cores). This is the OS-thread pool of the Go runtime, not connections or streams. Changing it marks the user for restart.</blockquote>"
+        ),
+        "threads_saved": "Core threads set to {value}",
         "btn_congestion": "Congestion",
         "btn_domain_strategy": "Domain strategy",
         "btn_xhttp_mode": "XHTTP mode",
@@ -873,7 +883,8 @@ class XRay(loader.Module):
             "Интервал KeepAlive: <code>{tcp_keepalive_interval}с</code>\n"
             "TCP congestion: <code>{tcp_congestion}</code>\n"
             "Domain strategy: <code>{domain_strategy}</code>\n"
-            "Режим XHTTP: <code>{xhttp_mode}</code>"
+            "Режим XHTTP: <code>{xhttp_mode}</code>\n"
+            "Потоки ядра (GOMAXPROCS): <code>{threads}</code>"
             "</blockquote>\n"
             "<blockquote>Значения индивидуальны для каждого юзера. Нетронутые поля используют дефолты ядра; любое изменение помечает юзера на рестарт.</blockquote>"
         ),
@@ -884,7 +895,13 @@ class XRay(loader.Module):
         "perf_invalid": "Неверное значение: нужно целое в диапазоне {min}..{max}",
         "perf_saved": "Производительность обновлена. Перезапусти юзера для применения",
         "perf_reset": "Производительность сброшена на дефолты ядра",
-        "btn_perf_reset": "Сбросить на дефолты",
+        "btn_perf_reset": "Сбросить по умолчанию",
+        "threads_menu": (
+            "<b>Производительность: {name}</b>\n"
+            "<blockquote>Потоки ядра (GOMAXPROCS) для xray-процесса этого юзера: <code>{threads}</code>.\n"
+            "0 означает авто (все ядра CPU). Это пул OS-потоков Go-рантайма, а не соединения или стримы. Изменение требует рестарта юзера.</blockquote>"
+        ),
+        "threads_saved": "Потоки ядра: {value}",
         "btn_congestion": "Congestion",
         "btn_domain_strategy": "Domain strategy",
         "btn_xhttp_mode": "Режим XHTTP",
@@ -1446,11 +1463,15 @@ class XRay(loader.Module):
         except Exception as e:
             return False, str(e)
 
-    def _unit_env_lines(self) -> str:
+    def _unit_env_lines(self, user: Optional[Dict] = None) -> str:
         pairs = []
-        gmp = int(self.config["XRAY_GOMAXPROCS"] or 0)
-        if gmp > 0:
-            pairs.append(f"GOMAXPROCS={gmp}")
+        threads = self._get_perf(user)["threads"] if user else 0
+        if threads > 0:
+            pairs.append(f"GOMAXPROCS={threads}")
+        else:
+            gmp = int(self.config["XRAY_GOMAXPROCS"] or 0)
+            if gmp > 0:
+                pairs.append(f"GOMAXPROCS={gmp}")
         extra = str(self.config["XRAY_UNIT_ENV"] or "")
         for item in extra.split(","):
             item = item.strip()
@@ -1458,11 +1479,12 @@ class XRay(loader.Module):
                 continue
             key, _, value = item.partition("=")
             key = key.strip()
-            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
-                pairs.append(f"{key}={value.strip()}")
+            value = value.strip()
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) and re.fullmatch(r"[\w @%+=:,./-]*", value):
+                pairs.append(f"{key}={value}")
         return "".join(f"Environment={pair}\n" for pair in pairs)
 
-    def _write_unit(self, unit: str, description: str, command: List[str], log_path: str):
+    def _write_unit(self, unit: str, description: str, command: List[str], log_path: str, user: Optional[Dict] = None):
         os.makedirs(self._systemd_user_dir, mode=0o700, exist_ok=True)
         self._trim_log(log_path)
         quoted = " ".join(subprocess.list2cmdline([part]) for part in command)
@@ -1473,7 +1495,7 @@ class XRay(loader.Module):
             "[Service]\nType=simple\n"
             f"WorkingDirectory={os.path.dirname(log_path)}\n"
             f"ExecStart={quoted}\n"
-            f"{self._unit_env_lines()}"
+            f"{self._unit_env_lines(user)}"
             "Restart=on-failure\nRestartSec=3\n"
             f"StandardOutput=append:{log_path}\nStandardError=append:{log_path}\n\n"
             "[Install]\nWantedBy=default.target\n"
@@ -2289,7 +2311,7 @@ class XRay(loader.Module):
 
         try:
             start_log = os.path.join(user_dir, "start.log")
-            self._write_unit(unit, f"XRay VPN user {name}", [self._xray_path, "run", "-config", config_path], start_log)
+            self._write_unit(unit, f"XRay VPN user {name}", [self._xray_path, "run", "-config", config_path], start_log, user)
             ok, output = await self._start_unit(unit)
             if not ok:
                 return False, output
@@ -3248,6 +3270,7 @@ class XRay(loader.Module):
         view["tcp_nodelay"] = "on" if perf["tcp_nodelay"] else "off"
         view["tcp_fastopen"] = "on" if perf["tcp_fastopen"] else "off"
         view["tcp_congestion"] = perf["tcp_congestion"] or "core default"
+        view["threads"] = perf["threads"] or "auto"
         return self.strings["perf_menu"].format(name=_escape(name), **view)
 
     async def _cb_perf_menu(self, call: InlineCall, name: str):
@@ -3277,6 +3300,7 @@ class XRay(loader.Module):
         markup.append([{"text": f"{self.strings['btn_domain_strategy']}: {perf['domain_strategy']}", "callback": self._cb_perf_ds_menu, "args": (name,), "style": "primary"}])
         if user["transport"] == "xhttp":
             markup.append([{"text": f"{self.strings['btn_xhttp_mode']}: {perf['xhttp_mode']}", "callback": self._cb_perf_mode_menu, "args": (name,), "style": "primary"}])
+        markup.append([{"text": f"threads: {perf['threads'] or 'auto'}", "callback": self._cb_perf_threads_menu, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_perf_reset"], "callback": self._cb_perf_reset, "args": (name,), "style": "danger"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}])
         await call.edit(self._perf_text(name, user), reply_markup=markup)
@@ -3346,6 +3370,41 @@ class XRay(loader.Module):
         self._store_perf(user, key, value)
         await self._mark_restart_required(name)
         await call.answer(self.strings["perf_saved"], show_alert=False)
+        await self._cb_perf_menu(call, name)
+
+    async def _cb_perf_threads_menu(self, call: InlineCall, name: str):
+        user = self._users.get(name)
+        if not user:
+            await call.answer("User not found", show_alert=True)
+            return
+        perf = self._get_perf(user)
+        low, high = PERF_INT_LIMITS["threads"]
+        markup = [[{
+            "text": str(v) if v else "auto",
+            "callback": self._cb_perf_threads_set,
+            "args": (name, v),
+            "style": "primary",
+        } for v in PERF_THREADS_PRESETS]]
+        markup.append([{
+            "text": self.strings["btn_custom_value"],
+            "input": self.strings["perf_input"].format(name=_escape(name), field="threads", min=low, max=high),
+            "handler": self._cb_perf_set_int,
+            "args": (name, "threads"),
+            "style": "primary",
+        }])
+        markup.append([{"text": self.strings["btn_back"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"}])
+        await call.edit(
+            self.strings["threads_menu"].format(name=_escape(name), threads=perf["threads"]),
+            reply_markup=markup,
+        )
+
+    async def _cb_perf_threads_set(self, call: InlineCall, name: str, value: int):
+        user = self._users.get(name)
+        if not user:
+            return
+        self._store_perf(user, "threads", int(value))
+        self._mark_restart_required(name)
+        await call.answer(self.strings["threads_saved"].format(value=value or "auto"), show_alert=True)
         await self._cb_perf_menu(call, name)
 
     async def _cb_perf_reset(self, call: InlineCall, name: str):
