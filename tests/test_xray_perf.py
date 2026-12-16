@@ -27,7 +27,7 @@ def _scope():
         ConfigValue=lambda option, default, doc, validator: SimpleNamespace(
             option=option, default=default, doc=doc, validator=validator
         ),
-        validators=SimpleNamespace(Integer=lambda **bounds: bounds),
+        validators=SimpleNamespace(Integer=lambda **bounds: bounds, String=lambda: None),
     )
     scope = {
         "loader": loader,
@@ -44,6 +44,7 @@ def _scope():
         "InlineCall": SimpleNamespace,
         "Message": SimpleNamespace,
         "utils": SimpleNamespace(escape_html=lambda text: text, answer=AsyncMock()),
+        "subprocess": __import__("subprocess"),
     }
     exec(compile(tree, str(path), "exec"), scope)
     return scope
@@ -186,3 +187,32 @@ def test_get_perf_merges_partial_dict_and_ignores_garbage():
     assert perf["handshake"] == 12
     assert perf["conn_idle"] == 300
     assert "junk" not in perf
+
+
+def test_unit_env_lines_gomaxprocs_and_sanitized_extra():
+    module, _ = _module()
+    module.config = {"XRAY_GOMAXPROCS": 2, "XRAY_UNIT_ENV": "GC_GOGC=50,bad-key=x,NOEQUALS,,_OK=1"}
+    lines = module._unit_env_lines()
+    assert "Environment=GOMAXPROCS=2\n" in lines
+    assert "Environment=GC_GOGC=50\n" in lines
+    assert "Environment=_OK=1\n" in lines
+    assert "bad-key" not in lines
+    assert "NOEQUALS" not in lines
+
+    module.config = {"XRAY_GOMAXPROCS": 0, "XRAY_UNIT_ENV": ""}
+    assert module._unit_env_lines() == ""
+
+
+def test_write_unit_includes_environment(tmp_path):
+    module, scope = _module()
+    module.config = {"XRAY_GOMAXPROCS": 4, "XRAY_UNIT_ENV": ""}
+    unit_dir = tmp_path / "units"
+    module._systemd_user_dir_path = str(unit_dir)
+    type(module)._systemd_user_dir = property(lambda self: self._systemd_user_dir_path)
+    try:
+        module._write_unit("xray-test.service", "desc", ["/bin/true"], str(tmp_path / "log"))
+        content = (unit_dir / "xray-test.service").read_text(encoding="utf-8")
+    finally:
+        del type(module)._systemd_user_dir
+    assert "Environment=GOMAXPROCS=4" in content
+    assert "ExecStart=" in content

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 1, 0)
+__version__ = (7, 1, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -1084,6 +1084,16 @@ class XRay(loader.Module):
     def __init__(self):
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
+                "XRAY_GOMAXPROCS", 0,
+                "GOMAXPROCS for each xray-core process (OS threads for goroutines). 0 = auto (all CPU cores). Requires user restart",
+                validator=loader.validators.Integer(minimum=0, maximum=256),
+            ),
+            loader.ConfigValue(
+                "XRAY_UNIT_ENV", "",
+                "Extra environment variables for xray systemd units, format KEY=VALUE,KEY2=VALUE2 (empty = none). Requires user restart",
+                validator=loader.validators.String(),
+            ),
+            loader.ConfigValue(
                 "MAX_LOG_FILE_SIZE", 50,
                 "Maximum size of each Xray/daemon log file in megabytes",
                 validator=loader.validators.Integer(minimum=11, maximum=2048),
@@ -1436,6 +1446,22 @@ class XRay(loader.Module):
         except Exception as e:
             return False, str(e)
 
+    def _unit_env_lines(self) -> str:
+        pairs = []
+        gmp = int(self.config["XRAY_GOMAXPROCS"] or 0)
+        if gmp > 0:
+            pairs.append(f"GOMAXPROCS={gmp}")
+        extra = str(self.config["XRAY_UNIT_ENV"] or "")
+        for item in extra.split(","):
+            item = item.strip()
+            if not item or "=" not in item:
+                continue
+            key, _, value = item.partition("=")
+            key = key.strip()
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                pairs.append(f"{key}={value.strip()}")
+        return "".join(f"Environment={pair}\n" for pair in pairs)
+
     def _write_unit(self, unit: str, description: str, command: List[str], log_path: str):
         os.makedirs(self._systemd_user_dir, mode=0o700, exist_ok=True)
         self._trim_log(log_path)
@@ -1447,6 +1473,7 @@ class XRay(loader.Module):
             "[Service]\nType=simple\n"
             f"WorkingDirectory={os.path.dirname(log_path)}\n"
             f"ExecStart={quoted}\n"
+            f"{self._unit_env_lines()}"
             "Restart=on-failure\nRestartSec=3\n"
             f"StandardOutput=append:{log_path}\nStandardError=append:{log_path}\n\n"
             "[Install]\nWantedBy=default.target\n"
@@ -2322,19 +2349,24 @@ class XRay(loader.Module):
 
         return True
 
-    def _get_active_connections(self, port: int) -> int:
+    async def _get_active_connections(self, port: int) -> int:
         try:
-            proc = subprocess.run(
-                ["ss", "-Htn", "state", "established", f"sport = :{port}"],
-                capture_output=True,
-                text=True,
-                timeout=5,
+            proc = await asyncio.create_subprocess_exec(
+                "ss", "-Htn", "state", "established", f"sport = :{port}",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
             )
+            try:
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=5)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                return 0
             if proc.returncode != 0:
                 return 0
 
             unique_ips = set()
-            for line in proc.stdout.strip().splitlines():
+            for line in stdout.decode(errors="replace").strip().splitlines():
                 parts = line.split()
                 if len(parts) < 2:
                     continue
@@ -2367,7 +2399,7 @@ class XRay(loader.Module):
             if limit == 0:
                 continue
 
-            active = self._get_active_connections(user["port"])
+            active = await self._get_active_connections(user["port"])
 
             if active > limit:
                 user["autostart"] = False
@@ -2727,7 +2759,7 @@ class XRay(loader.Module):
 
         active = 0
         if is_running:
-            active = self._get_active_connections(user["port"])
+            active = await self._get_active_connections(user["port"])
 
         uptime = await self._get_user_uptime_async(name)
         autostart = user.get("autostart", False)

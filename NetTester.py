@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 8, 0)
+__version__ = (1, 8, 1)
 # meta developer: Execute_forge.t.me
 
 import os
@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 speedtest = None
 
 OOKLA_MAX_SERVERS = 10
+OOKLA_ALL_PARALLEL = 2
+OOKLA_ALL_BUDGET = 420
 SERVERS_PER_PAGE = 5
 
 
@@ -918,25 +920,47 @@ class NetTester(loader.Module):
             return
         total = len(servers)
         results = []
-        failed = 0
-        for i, srv in enumerate(servers, 1):
+        state = {"failed": 0, "running": ""}
+        semaphore = asyncio.Semaphore(OOKLA_ALL_PARALLEL)
+        deadline = loop.time() + OOKLA_ALL_BUDGET
+
+        async def measure(srv):
             label = (srv.get("sponsor") or srv.get("name") or str(srv.get("id") or "?"))[:30]
+            async with semaphore:
+                state["running"] = label
+                try:
+                    res = await asyncio.wait_for(
+                        loop.run_in_executor(None, self._ookla_measure_sync, srv.get("id")), 300
+                    )
+                    results.append(res)
+                except Exception:
+                    state["failed"] += 1
+
+        tasks = [asyncio.ensure_future(measure(srv)) for srv in servers]
+        pending = set(tasks)
+        while pending:
+            done, pending = await asyncio.wait(pending, timeout=5, return_when=asyncio.FIRST_COMPLETED)
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                for t in pending:
+                    t.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
+                state["failed"] += len(pending)
+                pending = set()
+                break
             try:
                 await call.edit(
                     self.strings["ookla_all_stage"].format(
-                        i=i, n=total, server=_escape(label), done=len(results), failed=failed,
+                        i=total - len(pending),
+                        n=total,
+                        server=_escape(state["running"] or "-"),
+                        done=len(results),
+                        failed=state["failed"],
                     ),
                     reply_markup=[],
                 )
             except Exception:
                 pass
-            try:
-                res = await asyncio.wait_for(
-                    loop.run_in_executor(None, self._ookla_measure_sync, srv.get("id")), 300
-                )
-                results.append(res)
-            except Exception:
-                failed += 1
 
         def _avg(vals):
             vals = list(vals)
@@ -961,7 +985,7 @@ class NetTester(loader.Module):
             self.strings["ookla_all_result"].format(
                 done=len(results),
                 n=total,
-                failed=failed,
+                failed=state["failed"],
                 best=best_txt,
                 avg_dl=self._format_mbps(_avg(r["dl"] for r in results)),
                 avg_ul=self._format_mbps(_avg(r["ul"] for r in results)),
