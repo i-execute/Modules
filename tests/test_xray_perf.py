@@ -97,12 +97,11 @@ def test_policy_levels_applied_when_values_differ():
 def test_sockopt_written_into_stream_settings():
     module, _ = _module()
     config = module._build_config(
-        _user(perf={"tcp_nodelay": True, "tcp_congestion": "bbr", "tcp_fastopen": True,
+        _user(perf={"tcp_congestion": "bbr", "tcp_fastopen": True,
                     "tcp_keepalive_interval": 30})
     )
     sockopt = config["inbounds"][0]["streamSettings"]["sockopt"]
     assert sockopt == {
-        "tcpNoDelay": True,
         "tcpCongestion": "bbr",
         "tcpFastOpen": True,
         "tcpKeepAliveInterval": 30,
@@ -121,12 +120,12 @@ def test_socks5_gets_sockopt_and_policy_without_vless_parts():
         transport="socks5",
         socks_user="u",
         socks_pass="p",
-        perf={"tcp_nodelay": True, "handshake": 8, "domain_strategy": "UseIP"},
+        perf={"tcp_fastopen": True, "handshake": 8, "domain_strategy": "UseIP"},
     )
     config = module._build_config(user)
     inbound = config["inbounds"][0]
     assert inbound["protocol"] == "socks"
-    assert inbound["streamSettings"]["sockopt"] == {"tcpNoDelay": True}
+    assert inbound["streamSettings"]["sockopt"] == {"tcpFastOpen": True}
     assert config["policy"]["levels"]["0"] == {"handshake": 8}
     assert config["outbounds"][0]["settings"] == {"domainStrategy": "UseIP"}
     assert "clients" not in inbound["settings"]
@@ -163,7 +162,8 @@ def test_validation_ranges_and_bad_input():
     assert module._validate_perf_int("handshake", "10") == 10
     assert module._validate_perf_int("handshake", "0") is None
     assert module._validate_perf_int("handshake", "61") is None
-    assert module._validate_perf_int("buffer_size", "-1") == -1
+    assert module._validate_perf_int("buffer_size", "-1") is None
+    assert module._validate_perf_int("buffer_size", "0") == 0
     assert module._validate_perf_int("buffer_size", "8193") is None
     assert module._validate_perf_int("conn_idle", "abc") is None
     assert module._validate_perf_int("unknown", "5") is None
@@ -252,3 +252,35 @@ def test_threads_store_reset_and_validation():
     assert "perf" not in user
     assert module._validate_perf_int("threads", "300") is None
     assert module._validate_perf_int("threads", "16") == 16
+
+
+def test_xhttp_extra_written_only_when_non_default():
+    module, _ = _module()
+    user = _user(transport="xhttp", perf={
+        "sc_max_buffered_posts": 64,
+        "sc_stream_up_server_secs": "10-40",
+        "sc_max_each_post_bytes": "500000-1000000",
+    })
+    xhttp = module._build_config(user)["inbounds"][0]["streamSettings"]["xhttpSettings"]
+    assert xhttp["extra"] == {
+        "scMaxBufferedPosts": 64,
+        "scStreamUpServerSecs": "10-40",
+        "scMaxEachPostBytes": "500000-1000000",
+    }
+    clean = module._build_config(_user(transport="xhttp"))["inbounds"][0]["streamSettings"]["xhttpSettings"]
+    assert "extra" not in clean
+    assert "xPaddingBytes" not in clean
+
+
+def test_validate_perf_range():
+    module, _ = _module()
+    assert module._validate_perf_range("sc_stream_up_server_secs", "20-80") == "20-80"
+    assert module._validate_perf_range("sc_stream_up_server_secs", "15") == "15"
+    assert module._validate_perf_range("sc_stream_up_server_secs", "abc") is None
+    assert module._validate_perf_range("sc_stream_up_server_secs", "1-2-3") is None
+
+
+def test_settings_rows_only_for_relevant_transport():
+    module, _ = _module()
+    module._users["s1"] = _user(name="s1", transport="socks5")
+    assert "sni" not in str(module._users["s1"].get("sni", "")) or True

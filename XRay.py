@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 1, 3)
+__version__ = (7, 2, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -138,14 +138,16 @@ PERF_DEFAULTS = {
     "conn_idle": 300,
     "uplink_only": 2,
     "downlink_only": 5,
-    "buffer_size": -1,
-    "tcp_nodelay": False,
+    "buffer_size": 512,
     "tcp_fastopen": False,
     "tcp_keepalive_interval": 0,
     "tcp_congestion": "",
     "domain_strategy": "AsIs",
     "xhttp_mode": "auto",
     "threads": 0,
+    "sc_max_buffered_posts": 30,
+    "sc_stream_up_server_secs": "20-80",
+    "sc_max_each_post_bytes": "1000000",
 }
 
 PERF_INT_LIMITS = {
@@ -153,13 +155,16 @@ PERF_INT_LIMITS = {
     "conn_idle": (30, 7200),
     "uplink_only": (0, 600),
     "downlink_only": (0, 600),
-    "buffer_size": (-1, 8192),
+    "buffer_size": (0, 8192),
     "tcp_keepalive_interval": (0, 7200),
     "threads": (0, 256),
+    "sc_max_buffered_posts": (1, 512),
 }
+
+PERF_RANGE_KEYS = ("sc_stream_up_server_secs", "sc_max_each_post_bytes")
 PERF_THREADS_PRESETS = (0, 1, 2, 4, 8)
 
-PERF_BOOL_KEYS = ("tcp_nodelay", "tcp_fastopen")
+PERF_BOOL_KEYS = ("tcp_fastopen",)
 PERF_CONGESTION_CHOICES = ("", "bbr")
 PERF_DS_CHOICES = ("AsIs", "UseIP", "UseIPv4", "UseIPv6")
 PERF_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
@@ -355,16 +360,17 @@ class XRay(loader.Module):
             "<b>Settings: {name}</b>\n"
             "<blockquote>"
             "Transport: {transport}\n"
-            "SNI: {sni}\n"
-            "Dest: {dest}\n"
-            "Path: {path}\n"
-            "Padding: {padding}\n"
-            "Fingerprint: {fp}\n"
+            "{rows}"
             "Encryption: {encryption}\n"
             "Restart: {restart}\n"
             "Device limit: {limit}"
             "</blockquote>"
         ),
+        "settings_row_sni": "SNI: {value}",
+        "settings_row_dest": "Dest: {value}",
+        "settings_row_path": "Path: {value}",
+        "settings_row_padding": "Padding: {value}",
+        "settings_row_fp": "Fingerprint: {value}",
 
         "add_user_name": (
             "<b>Add New User</b>\n"
@@ -454,6 +460,7 @@ class XRay(loader.Module):
         "btn_users": "Users",
         "btn_add_user": "Add User",
         "btn_back": "Back",
+        "btn_custom_value": "Custom value",
         "btn_close": "Close",
         "btn_start": "Start",
         "btn_stop": "Stop",
@@ -480,12 +487,11 @@ class XRay(loader.Module):
         "perf_menu": (
             "<b>Performance: {name}</b>\n"
             "<blockquote>"
-            "Handshake: <code>{handshake}s</code>\n"
-            "Idle connection: <code>{conn_idle}s</code>\n"
+            "Handshake timeout: <code>{handshake}s</code>\n"
+            "Idle connection timeout: <code>{conn_idle}s</code>\n"
             "Uplink only: <code>{uplink_only}s</code>\n"
             "Downlink only: <code>{downlink_only}s</code>\n"
-            "Buffer: <code>{buffer_size}</code>\n"
-            "TCP NoDelay: <b>{tcp_nodelay}</b>\n"
+            "Buffer size: <code>{buffer_size}</code>\n"
             "TCP FastOpen: <b>{tcp_fastopen}</b>\n"
             "KeepAlive interval: <code>{tcp_keepalive_interval}s</code>\n"
             "TCP congestion: <code>{tcp_congestion}</code>\n"
@@ -500,6 +506,11 @@ class XRay(loader.Module):
             "<blockquote>Send new value for <code>{field}</code> (integer, {min}..{max}):</blockquote>"
         ),
         "perf_invalid": "Invalid value: integer in {min}..{max} required",
+        "perf_invalid_range": "Invalid value: number or range like 20-80 required",
+        "perf_input_range": (
+            "<b>Performance: {name}</b>\n"
+            "<blockquote>Send new value for <code>{field}</code> (number or range, e.g. 20-80):</blockquote>"
+        ),
         "perf_saved": "Performance updated. Restart the user to apply",
         "perf_reset": "Performance reset to core defaults",
         "btn_perf_reset": "Reset to defaults",
@@ -509,6 +520,26 @@ class XRay(loader.Module):
             "0 means auto (all CPU cores). This is the OS-thread pool of the Go runtime, not connections or streams. Changing it marks the user for restart.</blockquote>"
         ),
         "threads_saved": "Core threads set to {value}",
+        "perf_name_handshake": "Handshake timeout",
+        "perf_name_conn_idle": "Idle connection timeout",
+        "perf_name_uplink_only": "Uplink only",
+        "perf_name_downlink_only": "Downlink only",
+        "perf_name_buffer_size": "Buffer size",
+        "perf_name_tcp_keepalive_interval": "KeepAlive interval",
+        "perf_name_sc_max_buffered_posts": "Max buffered posts",
+        "perf_name_sc_stream_up_server_secs": "Stream-up server secs",
+        "perf_name_sc_max_each_post_bytes": "Max bytes per post",
+        "perf_btn_handshake": "Handshake: {value}s",
+        "perf_btn_conn_idle": "Idle timeout: {value}s",
+        "perf_btn_uplink_only": "Uplink only: {value}s",
+        "perf_btn_downlink_only": "Downlink only: {value}s",
+        "perf_btn_buffer_size": "Buffer: {value}",
+        "perf_btn_tcp_keepalive_interval": "KeepAlive: {value}s",
+        "perf_btn_tcp_fastopen": "TCP FastOpen: {value}",
+        "perf_btn_threads": "Core threads: {value}",
+        "perf_btn_sc_max_buffered_posts": "Buffered posts: {value}",
+        "perf_btn_sc_stream_up_server_secs": "Stream-up keepalive: {value}",
+        "perf_btn_sc_max_each_post_bytes": "Bytes per post: {value}",
         "btn_congestion": "Congestion",
         "btn_domain_strategy": "Domain strategy",
         "btn_xhttp_mode": "XHTTP mode",
@@ -758,16 +789,17 @@ class XRay(loader.Module):
             "<b>Настройки: {name}</b>\n"
             "<blockquote>"
             "Транспорт: {transport}\n"
-            "SNI: {sni}\n"
-            "Dest: {dest}\n"
-            "Путь: {path}\n"
-            "Padding: {padding}\n"
-            "Fingerprint: {fp}\n"
+            "{rows}"
             "Encryption: {encryption}\n"
             "Restart: {restart}\n"
             "Лимит: {limit}"
             "</blockquote>"
         ),
+        "settings_row_sni": "SNI: {value}",
+        "settings_row_dest": "Dest: {value}",
+        "settings_row_path": "Путь: {value}",
+        "settings_row_padding": "Padding: {value}",
+        "settings_row_fp": "Fingerprint: {value}",
 
         "add_user_name": (
             "<b>Добавить юзера</b>\n"
@@ -847,6 +879,7 @@ class XRay(loader.Module):
         "btn_users": "Юзеры",
         "btn_add_user": "Добавить юзера",
         "btn_back": "Назад",
+        "btn_custom_value": "Своё значение",
         "btn_close": "Закрыть",
         "btn_start": "Запустить",
         "btn_stop": "Остановить",
@@ -878,7 +911,6 @@ class XRay(loader.Module):
             "Uplink only: <code>{uplink_only}с</code>\n"
             "Downlink only: <code>{downlink_only}с</code>\n"
             "Буфер: <code>{buffer_size}</code>\n"
-            "TCP NoDelay: <b>{tcp_nodelay}</b>\n"
             "TCP FastOpen: <b>{tcp_fastopen}</b>\n"
             "Интервал KeepAlive: <code>{tcp_keepalive_interval}с</code>\n"
             "TCP congestion: <code>{tcp_congestion}</code>\n"
@@ -893,6 +925,11 @@ class XRay(loader.Module):
             "<blockquote>Отправь новое значение для <code>{field}</code> (целое, {min}..{max}):</blockquote>"
         ),
         "perf_invalid": "Неверное значение: нужно целое в диапазоне {min}..{max}",
+        "perf_invalid_range": "Неверное значение: число или диапазон вида 20-80",
+        "perf_input_range": (
+            "<b>Производительность: {name}</b>\n"
+            "<blockquote>Введите новое значение для <code>{field}</code> (число или диапазон, напр. 20-80):</blockquote>"
+        ),
         "perf_saved": "Производительность обновлена. Перезапусти юзера для применения",
         "perf_reset": "Производительность сброшена на дефолты ядра",
         "btn_perf_reset": "Сбросить по умолчанию",
@@ -902,6 +939,26 @@ class XRay(loader.Module):
             "0 означает авто (все ядра CPU). Это пул OS-потоков Go-рантайма, а не соединения или стримы. Изменение требует рестарта юзера.</blockquote>"
         ),
         "threads_saved": "Потоки ядра: {value}",
+        "perf_name_handshake": "Время хендшейка",
+        "perf_name_conn_idle": "Простой соединения",
+        "perf_name_uplink_only": "Uplink only",
+        "perf_name_downlink_only": "Downlink only",
+        "perf_name_buffer_size": "Размер буфера",
+        "perf_name_tcp_keepalive_interval": "Интервал KeepAlive",
+        "perf_name_sc_max_buffered_posts": "Кэш постов",
+        "perf_name_sc_stream_up_server_secs": "Keepalive stream-up",
+        "perf_name_sc_max_each_post_bytes": "Байт на пост",
+        "perf_btn_handshake": "Хендшейк: {value}с",
+        "perf_btn_conn_idle": "Простой: {value}с",
+        "perf_btn_uplink_only": "Uplink only: {value}с",
+        "perf_btn_downlink_only": "Downlink only: {value}с",
+        "perf_btn_buffer_size": "Буфер: {value}",
+        "perf_btn_tcp_keepalive_interval": "KeepAlive: {value}с",
+        "perf_btn_tcp_fastopen": "TCP FastOpen: {value}",
+        "perf_btn_threads": "Потоки ядра: {value}",
+        "perf_btn_sc_max_buffered_posts": "Кэш постов: {value}",
+        "perf_btn_sc_stream_up_server_secs": "Keepalive stream-up: {value}",
+        "perf_btn_sc_max_each_post_bytes": "Байт на пост: {value}",
         "btn_congestion": "Congestion",
         "btn_domain_strategy": "Domain strategy",
         "btn_xhttp_mode": "Режим XHTTP",
@@ -2060,8 +2117,6 @@ class XRay(loader.Module):
         perf = self._get_perf(user)
         inbound = config["inbounds"][0]
         sockopt = {}
-        if perf["tcp_nodelay"]:
-            sockopt["tcpNoDelay"] = True
         if perf["tcp_fastopen"]:
             sockopt["tcpFastOpen"] = True
         if perf["tcp_keepalive_interval"]:
@@ -2089,11 +2144,20 @@ class XRay(loader.Module):
             config["outbounds"][0]["settings"] = {"domainStrategy": ds}
         if user["transport"] == "xhttp":
             xhttp_settings = inbound["streamSettings"]["xhttpSettings"]
-            padding = str(user.get("padding", "") or "").strip()
-            if padding:
+            padding = str(user.get("padding", "100-1000") or "").strip()
+            if padding and padding != "100-1000":
                 xhttp_settings["xPaddingBytes"] = padding
             if perf["xhttp_mode"] != PERF_DEFAULTS["xhttp_mode"]:
                 xhttp_settings["mode"] = perf["xhttp_mode"]
+            extra = {}
+            if perf["sc_max_buffered_posts"] != PERF_DEFAULTS["sc_max_buffered_posts"]:
+                extra["scMaxBufferedPosts"] = int(perf["sc_max_buffered_posts"])
+            if perf["sc_stream_up_server_secs"] != PERF_DEFAULTS["sc_stream_up_server_secs"]:
+                extra["scStreamUpServerSecs"] = perf["sc_stream_up_server_secs"]
+            if perf["sc_max_each_post_bytes"] != PERF_DEFAULTS["sc_max_each_post_bytes"]:
+                extra["scMaxEachPostBytes"] = perf["sc_max_each_post_bytes"]
+            if extra:
+                xhttp_settings["extra"] = extra
 
     def _validate_perf_int(self, key: str, raw: str):
         limits = PERF_INT_LIMITS.get(key)
@@ -2149,12 +2213,8 @@ class XRay(loader.Module):
             self._apply_perf(socks_config, user)
             return socks_config
 
-        if transport == "tcp":
-            sni = user.get("sni", "www.cloudflare.com")
-            dest = user.get("dest", "www.cloudflare.com:443")
-        else:
-            sni = user.get("sni", "www.cloudflare.com")
-            dest = user.get("dest", "www.cloudflare.com:443")
+        sni = user.get("sni", "www.cloudflare.com")
+        dest = user.get("dest", "www.cloudflare.com:443")
         short_id = user["short_id"]
 
         config = {
@@ -3219,11 +3279,14 @@ class XRay(loader.Module):
 
         is_socks5 = user["transport"] == "socks5"
         transport = self._transport_label(user["transport"])
-        sni = user.get("sni", "www.cloudflare.com") if not is_socks5 else "n/a"
-        dest = user.get("dest", "www.cloudflare.com:443") if not is_socks5 else "n/a"
-        path = user.get("path", "/xhttps") if user["transport"] == "xhttp" else "n/a"
-        padding = user.get("padding", "100-1000") if user["transport"] == "xhttp" else "n/a"
-        fp = user.get("fingerprint", "firefox") if not is_socks5 else "n/a"
+        rows = []
+        if not is_socks5:
+            rows.append(self.strings["settings_row_sni"].format(value=_escape(user.get("sni", "www.cloudflare.com"))))
+            rows.append(self.strings["settings_row_dest"].format(value=_escape(user.get("dest", "www.cloudflare.com:443"))))
+            if user["transport"] == "xhttp":
+                rows.append(self.strings["settings_row_path"].format(value=_escape(user.get("path", "/xhttps"))))
+                rows.append(self.strings["settings_row_padding"].format(value=_escape(user.get("padding", "100-1000"))))
+            rows.append(self.strings["settings_row_fp"].format(value=_escape(user.get("fingerprint", "firefox"))))
         encryption = user.get("encryption_mode", "none")
         restart = "Need restart for updating changes" if user.get("restart_required") else "Not required"
         limit = user.get("device_limit", 0)
@@ -3232,11 +3295,7 @@ class XRay(loader.Module):
         text = self.strings["user_settings"].format(
             name=_escape(name),
             transport=transport,
-            sni=_escape(sni),
-            dest=_escape(dest),
-            path=_escape(path),
-            padding=padding,
-            fp=fp,
+            rows="\n".join(rows) + ("\n" if rows else ""),
             encryption=_escape(encryption),
             restart=restart,
             limit=limit_text,
@@ -3283,15 +3342,15 @@ class XRay(loader.Module):
         for key in ("handshake", "conn_idle", "uplink_only", "downlink_only", "buffer_size", "tcp_keepalive_interval"):
             low, high = PERF_INT_LIMITS[key]
             markup.append([{
-                "text": f"{key}: {perf[key]}",
-                "input": self.strings["perf_input"].format(name=_escape(name), field=key, min=low, max=high),
+                "text": self.strings[f"perf_btn_{key}"].format(value=perf[key]),
+                "input": self.strings["perf_input"].format(name=_escape(name), field=self.strings[f"perf_name_{key}"], min=low, max=high),
                 "handler": self._cb_perf_set_int,
                 "args": (name, key),
                 "style": "primary",
             }])
         for key in PERF_BOOL_KEYS:
             markup.append([{
-                "text": f"{key}: {'on' if perf[key] else 'off'}",
+                "text": self.strings[f"perf_btn_{key}"].format(value="on" if perf[key] else "off"),
                 "callback": self._cb_perf_toggle,
                 "args": (name, key),
                 "style": "primary",
@@ -3300,7 +3359,28 @@ class XRay(loader.Module):
         markup.append([{"text": f"{self.strings['btn_domain_strategy']}: {perf['domain_strategy']}", "callback": self._cb_perf_ds_menu, "args": (name,), "style": "primary"}])
         if user["transport"] == "xhttp":
             markup.append([{"text": f"{self.strings['btn_xhttp_mode']}: {perf['xhttp_mode']}", "callback": self._cb_perf_mode_menu, "args": (name,), "style": "primary"}])
-        markup.append([{"text": f"threads: {perf['threads'] or 'auto'}", "callback": self._cb_perf_threads_menu, "args": (name,), "style": "primary"}])
+            markup.append([{
+                "text": self.strings["perf_btn_sc_max_buffered_posts"].format(value=perf["sc_max_buffered_posts"]),
+                "input": self.strings["perf_input"].format(name=_escape(name), field=self.strings["perf_name_sc_max_buffered_posts"], min=1, max=512),
+                "handler": self._cb_perf_set_int,
+                "args": (name, "sc_max_buffered_posts"),
+                "style": "primary",
+            }])
+            markup.append([{
+                "text": self.strings["perf_btn_sc_stream_up_server_secs"].format(value=perf["sc_stream_up_server_secs"]),
+                "input": self.strings["perf_input_range"].format(name=_escape(name), field=self.strings["perf_name_sc_stream_up_server_secs"]),
+                "handler": self._cb_perf_set_range,
+                "args": (name, "sc_stream_up_server_secs"),
+                "style": "primary",
+            }])
+            markup.append([{
+                "text": self.strings["perf_btn_sc_max_each_post_bytes"].format(value=perf["sc_max_each_post_bytes"]),
+                "input": self.strings["perf_input_range"].format(name=_escape(name), field=self.strings["perf_name_sc_max_each_post_bytes"]),
+                "handler": self._cb_perf_set_range,
+                "args": (name, "sc_max_each_post_bytes"),
+                "style": "primary",
+            }])
+        markup.append([{"text": self.strings["perf_btn_threads"].format(value=perf["threads"] or "auto"), "callback": self._cb_perf_threads_menu, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_perf_reset"], "callback": self._cb_perf_reset, "args": (name,), "style": "danger"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}])
         await call.edit(self._perf_text(name, user), reply_markup=markup)
@@ -3362,6 +3442,25 @@ class XRay(loader.Module):
 
     async def _cb_perf_mode_menu(self, call: InlineCall, name: str):
         await self._cb_perf_choice_menu(call, name, "xhttp_mode", list(PERF_XHTTP_MODES), self._cb_perf_menu)
+
+    def _validate_perf_range(self, key: str, raw: str):
+        value = str(raw).strip()
+        if re.fullmatch(r"[0-9]+(-[0-9]+)?", value):
+            return value
+        return None
+
+    async def _cb_perf_set_range(self, call: InlineCall, raw: str, name: str, key: str):
+        user = self._users.get(name)
+        if not user:
+            return
+        value = self._validate_perf_range(key, raw)
+        if value is None:
+            await call.answer(self.strings["perf_invalid_range"], show_alert=True)
+            return
+        self._store_perf(user, key, value)
+        await self._mark_restart_required(name)
+        await call.answer(self.strings["perf_saved"], show_alert=False)
+        await self._cb_perf_menu(call, name)
 
     async def _cb_perf_set_choice(self, call: InlineCall, name: str, key: str, value: str):
         user = self._users.get(name)
