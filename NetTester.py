@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 7, 1)
+__version__ = (1, 8, 0)
 # meta developer: Execute_forge.t.me
 
 import os
@@ -62,6 +62,7 @@ class NetTester(loader.Module):
         "btn_result": "Open result",
         "btn_again": "Repeat",
         "btn_servers": "Servers",
+        "btn_test_all": "Test all servers",
         "btn_left": "<",
         "btn_right": ">",
         
@@ -110,6 +111,18 @@ class NetTester(loader.Module):
             "Download: <code>{dl}</code>\n"
             "Upload: <code>{ul}</code>\n"
             "Generating result link...</blockquote>"
+        ),
+        "ookla_all_stage": (
+            "<b>Ookla Speedtest — all servers</b>\n"
+            "<blockquote>Testing {i}/{n}: <code>{server}</code>\n"
+            "Done: <b>{done}</b> · Failed: <b>{failed}</b></blockquote>"
+        ),
+        "ookla_all_result": (
+            "<b>Ookla Speedtest — summary</b>\n"
+            "<blockquote>Servers: <b>{done}/{n}</b> (failed: <b>{failed}</b>)\n"
+            "Best download: <b>{best}</b>\n"
+            "Average: ↓ <code>{avg_dl}</code> · ↑ <code>{avg_ul}</code> · ping <code>{avg_ping} ms</code></blockquote>\n"
+            "<blockquote expandable>{rows}</blockquote>"
         ),
         "ookla_result": (
             "<b>Ookla Speedtest Results</b>\n"
@@ -194,6 +207,7 @@ class NetTester(loader.Module):
         "btn_result": "Открыть результат",
         "btn_again": "Повторить",
         "btn_servers": "Серверы",
+        "btn_test_all": "Замер на всех серверах",
         "btn_left": "<",
         "btn_right": ">",
         
@@ -242,6 +256,18 @@ class NetTester(loader.Module):
             "Скачивание: <code>{dl}</code>\n"
             "Загрузка: <code>{ul}</code>\n"
             "Генерируем ссылку на результат...</blockquote>"
+        ),
+        "ookla_all_stage": (
+            "<b>Ookla Speedtest — все серверы</b>\n"
+            "<blockquote>Тестирую {i}/{n}: <code>{server}</code>\n"
+            "Готово: <b>{done}</b> · Ошибок: <b>{failed}</b></blockquote>"
+        ),
+        "ookla_all_result": (
+            "<b>Ookla Speedtest — сводка</b>\n"
+            "<blockquote>Серверов: <b>{done}/{n}</b> (ошибок: <b>{failed}</b>)\n"
+            "Лучший даунлоад: <b>{best}</b>\n"
+            "Среднее: ↓ <code>{avg_dl}</code> · ↑ <code>{avg_ul}</code> · пинг <code>{avg_ping} ms</code></blockquote>\n"
+            "<blockquote expandable>{rows}</blockquote>"
         ),
         "ookla_result": (
             "<b>Результаты Ookla Speedtest</b>\n"
@@ -817,6 +843,8 @@ class NetTester(loader.Module):
         page = max(0, min(page, total_pages - 1))
         markup = [[
             {"text": self.strings["btn_auto"], "callback": self._cb_ookla_run, "args": ("auto", 0), "style": "primary"}
+        ], [
+            {"text": self.strings["btn_test_all"], "callback": self._cb_ookla_all, "style": "primary"}
         ]]
         start = page * SERVERS_PER_PAGE
         for i, srv in enumerate(servers[start:start + SERVERS_PER_PAGE]):
@@ -861,6 +889,89 @@ class NetTester(loader.Module):
         await call.edit(
             self.strings["main_menu"],
             reply_markup=self._get_main_markup()
+        )
+
+    def _ookla_measure_sync(self, server_id):
+        self._ookla_ready()
+        st = speedtest.Speedtest(secure=True, timeout=15)
+        groups = st.get_servers([server_id])
+        servers = [s for g in groups.values() for s in g]
+        if not servers:
+            raise RuntimeError("server not found")
+        best = st.get_best_server(servers)
+        dl = st.download()
+        ul = st.upload()
+        return {
+            "name": best.get("name") or best.get("sponsor") or str(server_id),
+            "sponsor": best.get("sponsor") or "",
+            "country": best.get("country") or "",
+            "ping": float(best.get("latency") or 0),
+            "dl": float(dl),
+            "ul": float(ul),
+        }
+
+    async def _cb_ookla_all(self, call: InlineCall):
+        loop = asyncio.get_running_loop()
+        servers = list(self._ookla_servers or [])
+        if not servers:
+            await self._cb_ookla_entry(call)
+            return
+        total = len(servers)
+        results = []
+        failed = 0
+        for i, srv in enumerate(servers, 1):
+            label = (srv.get("sponsor") or srv.get("name") or str(srv.get("id") or "?"))[:30]
+            try:
+                await call.edit(
+                    self.strings["ookla_all_stage"].format(
+                        i=i, n=total, server=_escape(label), done=len(results), failed=failed,
+                    ),
+                    reply_markup=[],
+                )
+            except Exception:
+                pass
+            try:
+                res = await asyncio.wait_for(
+                    loop.run_in_executor(None, self._ookla_measure_sync, srv.get("id")), 300
+                )
+                results.append(res)
+            except Exception:
+                failed += 1
+
+        def _avg(vals):
+            vals = list(vals)
+            return sum(vals) / len(vals) if vals else 0.0
+
+        results.sort(key=lambda r: r["dl"], reverse=True)
+        rows = []
+        for pos, r in enumerate(results, 1):
+            rows.append(
+                f"{pos}. <b>{_escape(r['name'])}</b>"
+                + (f" ({_escape(r['country'])})" if r["country"] else "")
+                + f"\n↓ <code>{self._format_mbps(r['dl'])}</code>"
+                + f" · ↑ <code>{self._format_mbps(r['ul'])}</code>"
+                + f" · <code>{r['ping']:.0f} ms</code>"
+            )
+        best = results[0] if results else None
+        best_txt = (
+            f"{_escape(best['name'])} — ↓ <code>{self._format_mbps(best['dl'])}</code>"
+            if best else "n/a"
+        )
+        await call.edit(
+            self.strings["ookla_all_result"].format(
+                done=len(results),
+                n=total,
+                failed=failed,
+                best=best_txt,
+                avg_dl=self._format_mbps(_avg(r["dl"] for r in results)),
+                avg_ul=self._format_mbps(_avg(r["ul"] for r in results)),
+                avg_ping=f"{_avg(r['ping'] for r in results):.0f}",
+                rows="\n".join(rows) if rows else "n/a",
+            ),
+            reply_markup=[
+                [{"text": self.strings["btn_servers"], "callback": self._cb_ookla_list, "args": (0,), "style": "primary"}],
+                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+            ],
         )
 
     async def _cb_speed_menu(self, call: InlineCall):

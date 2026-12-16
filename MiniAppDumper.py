@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 1, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MiniAppDumper/MetaBanner.jpeg
 
@@ -43,6 +43,10 @@ class MiniAppDumper(loader.Module):
         "sec_menu": "<blockquote><b>Menu app:</b> {title}\n{url}</blockquote>\n",
         "sec_buttons": "<blockquote><b>Buttons ({count}):</b>\n{items}</blockquote>",
         "btn_close": "Close",
+        "loading": (
+            "<blockquote><b>MiniAppDumper</b>\n"
+            "Fetching data...</blockquote>"
+        ),
         "cfg_scan_limit": "Maximum number of recent messages to scan for buttons",
     }
 
@@ -64,6 +68,10 @@ class MiniAppDumper(loader.Module):
         "sec_menu": "<blockquote><b>Меню-апп:</b> {title}\n{url}</blockquote>\n",
         "sec_buttons": "<blockquote><b>Кнопки ({count}):</b>\n{items}</blockquote>",
         "btn_close": "Закрыть",
+        "loading": (
+            "<blockquote><b>MiniAppDumper</b>\n"
+            "Загружаю данные...</blockquote>"
+        ),
         "cfg_scan_limit": "Сколько последних сообщений проверять на наличие кнопок",
     }
 
@@ -141,6 +149,7 @@ class MiniAppDumper(loader.Module):
     )
     async def mad(self, message: Message):
         """Dump direct Mini App URLs and bot ID (bot PM or reply to a button message)"""
+        message = await utils.answer(message, self.strings["loading"])
         reply = await message.get_reply_message()
 
         buttons = []
@@ -166,7 +175,6 @@ class MiniAppDumper(loader.Module):
 
         bot_link = self._bot_link(ent)
         menu = await self._menu_button(ent)
-        # Feroku can normalize an empty Integer config value to 0.
         scan_limit = self.config["SCAN_LIMIT"] or DEFAULT_SCAN_LIMIT
         if not buttons:
             buttons = await self._scan_buttons(ent, scan_limit)

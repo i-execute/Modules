@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 3)
+__version__ = (1, 3, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiLogin/MetaBanner.jpeg
 
@@ -21,7 +21,6 @@ from ..inline.types import InlineCall
 logger = logging.getLogger(__name__)
 
 TELEGRAM_SERVICE_ID = 777000
-LOGIN_KEYWORDS = ("Login code", "Код для входа")
 CODE_RE = re.compile(r"(?<![0-9])([0-9]{5})(?![0-9])")
 
 TOPIC_ICON = 5386654279341747455
@@ -426,8 +425,6 @@ class AntiLogin(loader.Module):
             if not target:
                 return
             text = getattr(message, "raw_text", None) or ""
-            if not any(k in text for k in LOGIN_KEYWORDS):
-                return
             m = CODE_RE.search(text)
             if not m:
                 return

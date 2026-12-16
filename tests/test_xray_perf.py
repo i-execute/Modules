@@ -1,0 +1,188 @@
+import ast
+import asyncio
+import json
+import logging
+import os
+import re
+import time
+import typing
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+
+def _scope():
+    path = Path(__file__).resolve().parents[1] / "XRay.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree.body = [
+        node
+        for node in tree.body
+        if not isinstance(node, (ast.Import, ast.ImportFrom))
+    ]
+    loader = SimpleNamespace(
+        Module=object,
+        tds=lambda cls: cls,
+        command=lambda **_: lambda func: func,
+        ModuleConfig=lambda *values: {},
+        ConfigValue=lambda option, default, doc, validator: SimpleNamespace(
+            option=option, default=default, doc=doc, validator=validator
+        ),
+        validators=SimpleNamespace(Integer=lambda **bounds: bounds),
+    )
+    scope = {
+        "loader": loader,
+        "logging": logging,
+        "os": os,
+        "json": json,
+        "time": time,
+        "re": re,
+        "asyncio": asyncio,
+        "Dict": typing.Dict,
+        "List": typing.List,
+        "Tuple": typing.Tuple,
+        "Optional": typing.Optional,
+        "InlineCall": SimpleNamespace,
+        "Message": SimpleNamespace,
+        "utils": SimpleNamespace(escape_html=lambda text: text, answer=AsyncMock()),
+    }
+    exec(compile(tree, str(path), "exec"), scope)
+    return scope
+
+
+def _module():
+    scope = _scope()
+    module = scope["XRay"]()
+    module._root = "/tmp/xray-test"
+    module._external_ip = "203.0.113.10"
+    module._save_users = lambda: None
+    module._users = {}
+    return module, scope
+
+
+def _user(**overrides):
+    base = {
+        "name": "alice",
+        "transport": "tcp",
+        "port": 443,
+        "uuid": "11111111-2222-3333-4444-555555555555",
+        "short_id": "abcd1234",
+        "private_key": "priv",
+        "public_key": "pub",
+    }
+    base.update(overrides)
+    return base
+
+
+def test_defaults_keep_config_backward_compatible():
+    module, _ = _module()
+    config = module._build_config(_user())
+    inbound = config["inbounds"][0]
+    assert "policy" not in config
+    assert "sockopt" not in json.dumps(config)
+    assert inbound["streamSettings"]["network"] == "tcp"
+    assert inbound["settings"]["clients"][0]["flow"] == "xtls-rprx-vision"
+    assert config["outbounds"][0] == {"protocol": "freedom", "tag": "direct"}
+
+
+def test_policy_levels_applied_when_values_differ():
+    module, _ = _module()
+    config = module._build_config(
+        _user(perf={"handshake": 10, "buffer_size": 1024, "conn_idle": 60})
+    )
+    level = config["policy"]["levels"]["0"]
+    assert level == {"handshake": 10, "bufferSize": 1024, "connIdle": 60}
+
+
+def test_sockopt_written_into_stream_settings():
+    module, _ = _module()
+    config = module._build_config(
+        _user(perf={"tcp_nodelay": True, "tcp_congestion": "bbr", "tcp_fastopen": True,
+                    "tcp_keepalive_interval": 30})
+    )
+    sockopt = config["inbounds"][0]["streamSettings"]["sockopt"]
+    assert sockopt == {
+        "tcpNoDelay": True,
+        "tcpCongestion": "bbr",
+        "tcpFastOpen": True,
+        "tcpKeepAliveInterval": 30,
+    }
+
+
+def test_domain_strategy_goes_to_freedom_outbound():
+    module, _ = _module()
+    config = module._build_config(_user(perf={"domain_strategy": "UseIPv4"}))
+    assert config["outbounds"][0]["settings"] == {"domainStrategy": "UseIPv4"}
+
+
+def test_socks5_gets_sockopt_and_policy_without_vless_parts():
+    module, _ = _module()
+    user = _user(
+        transport="socks5",
+        socks_user="u",
+        socks_pass="p",
+        perf={"tcp_nodelay": True, "handshake": 8, "domain_strategy": "UseIP"},
+    )
+    config = module._build_config(user)
+    inbound = config["inbounds"][0]
+    assert inbound["protocol"] == "socks"
+    assert inbound["streamSettings"]["sockopt"] == {"tcpNoDelay": True}
+    assert config["policy"]["levels"]["0"] == {"handshake": 8}
+    assert config["outbounds"][0]["settings"] == {"domainStrategy": "UseIP"}
+    assert "clients" not in inbound["settings"]
+
+
+def test_xhttp_mode_and_padding_wiring():
+    module, _ = _module()
+    config = module._build_config(_user(transport="xhttp", path="/xhttps"))
+    settings = config["inbounds"][0]["streamSettings"]["xhttpSettings"]
+    assert "mode" not in settings
+    assert "xPaddingBytes" not in settings
+
+    config = module._build_config(
+        _user(transport="xhttp", path="/xhttps", padding="200-900",
+              perf={"xhttp_mode": "stream-one"})
+    )
+    settings = config["inbounds"][0]["streamSettings"]["xhttpSettings"]
+    assert settings["xPaddingBytes"] == "200-900"
+    assert settings["mode"] == "stream-one"
+
+
+def test_xhttp_link_carries_mode_only_when_set():
+    module, _ = _module()
+    plain = module._build_vless_link(_user(transport="xhttp", path="/xhttps"))
+    assert "mode=" not in plain
+    tuned = module._build_vless_link(
+        _user(transport="xhttp", path="/xhttps", perf={"xhttp_mode": "packet-up"})
+    )
+    assert "mode=packet-up" in tuned
+
+
+def test_validation_ranges_and_bad_input():
+    module, scope = _module()
+    assert module._validate_perf_int("handshake", "10") == 10
+    assert module._validate_perf_int("handshake", "0") is None
+    assert module._validate_perf_int("handshake", "61") is None
+    assert module._validate_perf_int("buffer_size", "-1") == -1
+    assert module._validate_perf_int("buffer_size", "8193") is None
+    assert module._validate_perf_int("conn_idle", "abc") is None
+    assert module._validate_perf_int("unknown", "5") is None
+
+
+def test_store_perf_drops_defaults_and_cleans_up():
+    module, _ = _module()
+    user = _user()
+    module._users["alice"] = user
+    module._store_perf(user, "handshake", 10)
+    assert user["perf"] == {"handshake": 10}
+    module._store_perf(user, "handshake", 4)
+    assert "perf" not in user
+    config = module._build_config(user)
+    assert "policy" not in config
+
+
+def test_get_perf_merges_partial_dict_and_ignores_garbage():
+    module, _ = _module()
+    perf = module._get_perf(_user(perf={"handshake": 12, "junk": "x"}))
+    assert perf["handshake"] == 12
+    assert perf["conn_idle"] == 300
+    assert "junk" not in perf

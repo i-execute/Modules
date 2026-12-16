@@ -8,6 +8,10 @@ from unittest.mock import AsyncMock
 import pytest
 
 
+async def _answer_stub(message, text):
+    return message
+
+
 def _module():
     path = Path(__file__).resolve().parents[1] / "MiniAppDumper.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -28,9 +32,10 @@ def _module():
         "User": SimpleNamespace,
         "Message": SimpleNamespace,
         "InlineCall": SimpleNamespace,
-        "utils": SimpleNamespace(answer=AsyncMock(), escape_html=lambda text: text),
+        "utils": SimpleNamespace(answer=AsyncMock(side_effect=_answer_stub), escape_html=lambda text: text),
     }
     exec(compile(tree, str(path), "exec"), scope)
+    scope["loading_text"] = scope["MiniAppDumper"].strings["loading"]
     return scope
 
 
@@ -70,8 +75,9 @@ def test_scan_limit_controls_history_and_empty_result(setting, expected):
     module._menu_button = AsyncMock(return_value=None)
     asyncio.run(module.mad(message))
     assert limits == [expected]
-    scope["utils"].answer.assert_awaited_once()
-    assert f"last {expected} messages" in scope["utils"].answer.await_args.args[1]
+    assert scope["utils"].answer.await_count == 2
+    assert scope["utils"].answer.await_args_list[0].args[1] == scope["loading_text"]
+    assert f"last {expected} messages" in scope["utils"].answer.await_args_list[1].args[1]
 
 
 def test_reply_with_url_does_not_scan_history():

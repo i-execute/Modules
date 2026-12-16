@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 0, 2)
+__version__ = (7, 1, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -132,6 +132,35 @@ XRAY_MIN_VERSION = (26, 10, 31)
 XRAY_MIN_TAG = "v26.10.31"
 XRAY_MIN_ADVISORY = "CVE-2026-98432"
 RELEASE_HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "api.github.com")
+
+PERF_DEFAULTS = {
+    "handshake": 4,
+    "conn_idle": 300,
+    "uplink_only": 2,
+    "downlink_only": 5,
+    "buffer_size": -1,
+    "tcp_nodelay": False,
+    "tcp_fastopen": False,
+    "tcp_keepalive_interval": 0,
+    "tcp_congestion": "",
+    "domain_strategy": "AsIs",
+    "xhttp_mode": "auto",
+}
+
+PERF_INT_LIMITS = {
+    "handshake": (1, 60),
+    "conn_idle": (30, 7200),
+    "uplink_only": (0, 600),
+    "downlink_only": (0, 600),
+    "buffer_size": (-1, 8192),
+    "tcp_keepalive_interval": (0, 7200),
+}
+
+PERF_BOOL_KEYS = ("tcp_nodelay", "tcp_fastopen")
+PERF_CONGESTION_CHOICES = ("", "bbr")
+PERF_DS_CHOICES = ("AsIs", "UseIP", "UseIPv4", "UseIPv6")
+PERF_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
+
 
 def _escape(text):
     if not text:
@@ -444,6 +473,35 @@ class XRay(loader.Module):
         "log_socks_blocked": "<b>blocked</b>",
         "socks5_sent_fw": "<b>SOCKS5: {name}</b>\n<blockquote>Host: {ip}\nPort: {port}\nLogin: none needed\n\nURL: <code>socks5://{ip}:{port}</code>\nWhitelist: {ips}</blockquote>",
         "btn_settings": "Settings",
+        "btn_perf": "Performance",
+        "perf_menu": (
+            "<b>Performance: {name}</b>\n"
+            "<blockquote>"
+            "Handshake: <code>{handshake}s</code>\n"
+            "Idle connection: <code>{conn_idle}s</code>\n"
+            "Uplink only: <code>{uplink_only}s</code>\n"
+            "Downlink only: <code>{downlink_only}s</code>\n"
+            "Buffer: <code>{buffer_size}</code>\n"
+            "TCP NoDelay: <b>{tcp_nodelay}</b>\n"
+            "TCP FastOpen: <b>{tcp_fastopen}</b>\n"
+            "KeepAlive interval: <code>{tcp_keepalive_interval}s</code>\n"
+            "TCP congestion: <code>{tcp_congestion}</code>\n"
+            "Domain strategy: <code>{domain_strategy}</code>\n"
+            "XHTTP mode: <code>{xhttp_mode}</code>"
+            "</blockquote>\n"
+            "<blockquote>Values are per-user. Core defaults are used for untouched fields; changing anything marks the user for restart.</blockquote>"
+        ),
+        "perf_input": (
+            "<b>Performance: {name}</b>\n"
+            "<blockquote>Send new value for <code>{field}</code> (integer, {min}..{max}):</blockquote>"
+        ),
+        "perf_invalid": "Invalid value: integer in {min}..{max} required",
+        "perf_saved": "Performance updated. Restart the user to apply",
+        "perf_reset": "Performance reset to core defaults",
+        "btn_perf_reset": "Reset to defaults",
+        "btn_congestion": "Congestion",
+        "btn_domain_strategy": "Domain strategy",
+        "btn_xhttp_mode": "XHTTP mode",
         "btn_delete": "Delete User",
         "btn_xhttp": "XHTTP",
         "btn_raw": "RAW",
@@ -801,6 +859,35 @@ class XRay(loader.Module):
         "log_socks_blocked": "<b>отброшен</b>",
         "socks5_sent_fw": "<b>SOCKS5: {name}</b>\n<blockquote>Хост: {ip}\nПорт: {port}\nЛогин: не нужен\n\nURL: <code>socks5://{ip}:{port}</code>\nБелый список: {ips}</blockquote>",
         "btn_settings": "Настройки",
+        "btn_perf": "Производительность",
+        "perf_menu": (
+            "<b>Производительность: {name}</b>\n"
+            "<blockquote>"
+            "Рукопожатие: <code>{handshake}с</code>\n"
+            "Простой соединения: <code>{conn_idle}с</code>\n"
+            "Uplink only: <code>{uplink_only}с</code>\n"
+            "Downlink only: <code>{downlink_only}с</code>\n"
+            "Буфер: <code>{buffer_size}</code>\n"
+            "TCP NoDelay: <b>{tcp_nodelay}</b>\n"
+            "TCP FastOpen: <b>{tcp_fastopen}</b>\n"
+            "Интервал KeepAlive: <code>{tcp_keepalive_interval}с</code>\n"
+            "TCP congestion: <code>{tcp_congestion}</code>\n"
+            "Domain strategy: <code>{domain_strategy}</code>\n"
+            "Режим XHTTP: <code>{xhttp_mode}</code>"
+            "</blockquote>\n"
+            "<blockquote>Значения индивидуальны для каждого юзера. Нетронутые поля используют дефолты ядра; любое изменение помечает юзера на рестарт.</blockquote>"
+        ),
+        "perf_input": (
+            "<b>Производительность: {name}</b>\n"
+            "<blockquote>Отправь новое значение для <code>{field}</code> (целое, {min}..{max}):</blockquote>"
+        ),
+        "perf_invalid": "Неверное значение: нужно целое в диапазоне {min}..{max}",
+        "perf_saved": "Производительность обновлена. Перезапусти юзера для применения",
+        "perf_reset": "Производительность сброшена на дефолты ядра",
+        "btn_perf_reset": "Сбросить на дефолты",
+        "btn_congestion": "Congestion",
+        "btn_domain_strategy": "Domain strategy",
+        "btn_xhttp_mode": "Режим XHTTP",
         "btn_delete": "Удалить",
         "btn_xhttp": "XHTTP",
         "btn_raw": "RAW",
@@ -1911,6 +1998,67 @@ class XRay(loader.Module):
         except Exception:
             return False
 
+    def _get_perf(self, user: Dict) -> Dict:
+        perf = dict(PERF_DEFAULTS)
+        stored = user.get("perf")
+        if isinstance(stored, dict):
+            for key in PERF_DEFAULTS:
+                if key in stored:
+                    perf[key] = stored[key]
+        return perf
+
+    def _apply_perf(self, config: Dict, user: Dict) -> None:
+        perf = self._get_perf(user)
+        inbound = config["inbounds"][0]
+        sockopt = {}
+        if perf["tcp_nodelay"]:
+            sockopt["tcpNoDelay"] = True
+        if perf["tcp_fastopen"]:
+            sockopt["tcpFastOpen"] = True
+        if perf["tcp_keepalive_interval"]:
+            sockopt["tcpKeepAliveInterval"] = int(perf["tcp_keepalive_interval"])
+        if perf["tcp_congestion"]:
+            sockopt["tcpCongestion"] = perf["tcp_congestion"]
+        if sockopt:
+            stream = inbound.setdefault("streamSettings", {})
+            stream["sockopt"] = sockopt
+        level = {}
+        if perf["handshake"] != PERF_DEFAULTS["handshake"]:
+            level["handshake"] = int(perf["handshake"])
+        if perf["conn_idle"] != PERF_DEFAULTS["conn_idle"]:
+            level["connIdle"] = int(perf["conn_idle"])
+        if perf["uplink_only"] != PERF_DEFAULTS["uplink_only"]:
+            level["uplinkOnly"] = int(perf["uplink_only"])
+        if perf["downlink_only"] != PERF_DEFAULTS["downlink_only"]:
+            level["downlinkOnly"] = int(perf["downlink_only"])
+        if perf["buffer_size"] != PERF_DEFAULTS["buffer_size"]:
+            level["bufferSize"] = int(perf["buffer_size"])
+        if level:
+            config["policy"] = {"levels": {"0": level}}
+        ds = perf["domain_strategy"]
+        if ds and ds != PERF_DEFAULTS["domain_strategy"]:
+            config["outbounds"][0]["settings"] = {"domainStrategy": ds}
+        if user["transport"] == "xhttp":
+            xhttp_settings = inbound["streamSettings"]["xhttpSettings"]
+            padding = str(user.get("padding", "") or "").strip()
+            if padding:
+                xhttp_settings["xPaddingBytes"] = padding
+            if perf["xhttp_mode"] != PERF_DEFAULTS["xhttp_mode"]:
+                xhttp_settings["mode"] = perf["xhttp_mode"]
+
+    def _validate_perf_int(self, key: str, raw: str):
+        limits = PERF_INT_LIMITS.get(key)
+        if limits is None:
+            return None
+        try:
+            value = int(str(raw).strip())
+        except (TypeError, ValueError):
+            return None
+        low, high = limits
+        if not low <= value <= high:
+            return None
+        return value
+
     def _build_config(self, user: Dict) -> Dict:
         transport = user["transport"]
 
@@ -1949,6 +2097,7 @@ class XRay(loader.Module):
                     {"protocol": "freedom", "tag": "direct"},
                 ],
             }
+            self._apply_perf(socks_config, user)
             return socks_config
 
         if transport == "tcp":
@@ -2023,6 +2172,7 @@ class XRay(loader.Module):
                 },
             }
 
+        self._apply_perf(config, user)
         return config
 
     def _build_vless_link(self, user: Dict) -> str:
@@ -2041,7 +2191,7 @@ class XRay(loader.Module):
             sni = user.get("sni", "www.cloudflare.com")
             path = user.get("path", "/xhttps")
 
-            params = urllib.parse.urlencode({
+            query = {
                 "type": "xhttp",
                 "encryption": user.get("vless_encryption", "none"),
                 "security": "reality",
@@ -2051,7 +2201,11 @@ class XRay(loader.Module):
                 "sni": sni,
                 "sid": short_id,
                 "spx": "/",
-            })
+            }
+            perf = self._get_perf(user)
+            if perf["xhttp_mode"] != PERF_DEFAULTS["xhttp_mode"]:
+                query["mode"] = perf["xhttp_mode"]
+            params = urllib.parse.urlencode(query)
             return f"vless://{uuid_str}@{ip}:{port}?{params}#{urllib.parse.quote(name, safe='')}"
         else:
             sni = user.get("sni", "www.cloudflare.com")
@@ -3049,10 +3203,128 @@ class XRay(loader.Module):
 
             markup.append([{"text": self.strings["btn_set_fp"], "callback": self._cb_fp_menu, "args": (name,), "style": "primary"}])
 
+        markup.append([{"text": self.strings["btn_perf"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_set_limit"], "input": self.strings["input_limit"], "handler": self._cb_set_limit, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}])
 
         await call.edit(text, reply_markup=markup)
+
+    def _perf_text(self, name: str, user: Dict) -> str:
+        perf = self._get_perf(user)
+        view = dict(perf)
+        view["buffer_size"] = "core default" if perf["buffer_size"] < 0 else f"{perf['buffer_size']} KB"
+        view["tcp_nodelay"] = "on" if perf["tcp_nodelay"] else "off"
+        view["tcp_fastopen"] = "on" if perf["tcp_fastopen"] else "off"
+        view["tcp_congestion"] = perf["tcp_congestion"] or "core default"
+        return self.strings["perf_menu"].format(name=_escape(name), **view)
+
+    async def _cb_perf_menu(self, call: InlineCall, name: str):
+        user = self._users.get(name)
+        if not user:
+            await call.answer("User not found", show_alert=True)
+            return
+        perf = self._get_perf(user)
+        markup = []
+        for key in ("handshake", "conn_idle", "uplink_only", "downlink_only", "buffer_size", "tcp_keepalive_interval"):
+            low, high = PERF_INT_LIMITS[key]
+            markup.append([{
+                "text": f"{key}: {perf[key]}",
+                "input": self.strings["perf_input"].format(name=_escape(name), field=key, min=low, max=high),
+                "handler": self._cb_perf_set_int,
+                "args": (name, key),
+                "style": "primary",
+            }])
+        for key in PERF_BOOL_KEYS:
+            markup.append([{
+                "text": f"{key}: {'on' if perf[key] else 'off'}",
+                "callback": self._cb_perf_toggle,
+                "args": (name, key),
+                "style": "primary",
+            }])
+        markup.append([{"text": f"{self.strings['btn_congestion']}: {perf['tcp_congestion'] or 'default'}", "callback": self._cb_perf_congestion_menu, "args": (name,), "style": "primary"}])
+        markup.append([{"text": f"{self.strings['btn_domain_strategy']}: {perf['domain_strategy']}", "callback": self._cb_perf_ds_menu, "args": (name,), "style": "primary"}])
+        if user["transport"] == "xhttp":
+            markup.append([{"text": f"{self.strings['btn_xhttp_mode']}: {perf['xhttp_mode']}", "callback": self._cb_perf_mode_menu, "args": (name,), "style": "primary"}])
+        markup.append([{"text": self.strings["btn_perf_reset"], "callback": self._cb_perf_reset, "args": (name,), "style": "danger"}])
+        markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}])
+        await call.edit(self._perf_text(name, user), reply_markup=markup)
+
+    def _store_perf(self, user: Dict, key: str, value) -> None:
+        perf = dict(user.get("perf") or {})
+        defaults = PERF_DEFAULTS[key]
+        if value == defaults:
+            perf.pop(key, None)
+        else:
+            perf[key] = value
+        if perf:
+            user["perf"] = perf
+        else:
+            user.pop("perf", None)
+        self._save_users()
+
+    async def _cb_perf_set_int(self, call: InlineCall, raw: str, name: str, key: str):
+        user = self._users.get(name)
+        if not user:
+            return
+        value = self._validate_perf_int(key, raw)
+        if value is None:
+            low, high = PERF_INT_LIMITS[key]
+            await call.answer(self.strings["perf_invalid"].format(min=low, max=high), show_alert=True)
+            return
+        self._store_perf(user, key, value)
+        await self._mark_restart_required(name)
+        await call.answer(self.strings["perf_saved"], show_alert=False)
+        await self._cb_perf_menu(call, name)
+
+    async def _cb_perf_toggle(self, call: InlineCall, name: str, key: str):
+        user = self._users.get(name)
+        if not user or key not in PERF_BOOL_KEYS:
+            return
+        current = self._get_perf(user)[key]
+        self._store_perf(user, key, not current)
+        await self._mark_restart_required(name)
+        await self._cb_perf_menu(call, name)
+
+    async def _cb_perf_choice_menu(self, call: InlineCall, name: str, key: str, choices: list, back_cb):
+        user = self._users.get(name)
+        if not user:
+            return
+        current = self._get_perf(user)[key]
+        markup = []
+        for value in choices:
+            label = value or "default"
+            text = f"[ {label} ]" if value == current else label
+            markup.append([{"text": text, "callback": self._cb_perf_set_choice, "args": (name, key, value), "style": "primary"}])
+        markup.append([{"text": self.strings["btn_back"], "callback": back_cb, "args": (name,), "style": "primary"}])
+        await call.edit(self._perf_text(name, user), reply_markup=markup)
+
+    async def _cb_perf_congestion_menu(self, call: InlineCall, name: str):
+        await self._cb_perf_choice_menu(call, name, "tcp_congestion", list(PERF_CONGESTION_CHOICES), self._cb_perf_menu)
+
+    async def _cb_perf_ds_menu(self, call: InlineCall, name: str):
+        await self._cb_perf_choice_menu(call, name, "domain_strategy", list(PERF_DS_CHOICES), self._cb_perf_menu)
+
+    async def _cb_perf_mode_menu(self, call: InlineCall, name: str):
+        await self._cb_perf_choice_menu(call, name, "xhttp_mode", list(PERF_XHTTP_MODES), self._cb_perf_menu)
+
+    async def _cb_perf_set_choice(self, call: InlineCall, name: str, key: str, value: str):
+        user = self._users.get(name)
+        if not user:
+            return
+        self._store_perf(user, key, value)
+        await self._mark_restart_required(name)
+        await call.answer(self.strings["perf_saved"], show_alert=False)
+        await self._cb_perf_menu(call, name)
+
+    async def _cb_perf_reset(self, call: InlineCall, name: str):
+        user = self._users.get(name)
+        if not user:
+            return
+        user.pop("perf", None)
+        self._save_users()
+        await self._mark_restart_required(name)
+        await call.answer(self.strings["perf_reset"], show_alert=False)
+        await self._cb_perf_menu(call, name)
 
     async def _cb_encryption_menu(self, call: InlineCall, name: str):
         user = self._users.get(name)

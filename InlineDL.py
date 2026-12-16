@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 4)
+__version__ = (3, 5, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -215,7 +215,6 @@ def _save_photo(data, workdir, raw):
     with Image.open(BytesIO(data)) as image:
         image_format = image.format
         if raw:
-            # Use Pillow's detected format, not a title or a remote filename.
             ext = {"JPEG": ".jpg", "TIFF": ".tiff"}.get(image_format)
             if ext is None:
                 ext = next(
