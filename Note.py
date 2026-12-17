@@ -2,23 +2,26 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 4)
+__version__ = (5, 0, 0)
 # meta developer: Execute_forge.t.me
 
+from copy import deepcopy
 import logging
 import asyncio
 from telethon import errors
 from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
-from telethon.tl.types import MessageMediaWebPage, DocumentAttributeVideo, DocumentAttributeAudio, InputMediaWebPage
+from telethon.tl.types import (
+    MessageMediaWebPage,
+    DocumentAttributeVideo,
+    DocumentAttributeAudio,
+    InputMediaWebPage,
+)
 from .. import loader, utils
-from ..inline.types import InlineCall
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_FOLDER = "global"
-FOLDERS_PER_PAGE = 5
-NOTES_PER_PAGE = 5
-SELECT_PER_PAGE = 5
+PAGE_SIZE = 6
 
 
 async def _retry_topic_send(send, refresh):
@@ -33,7 +36,9 @@ async def _apply_topic_icon(client, peer, topic, icon_id):
     if getattr(topic, "icon_emoji_id", None) == icon_id:
         return
     try:
-        await client(EditForumTopicRequest(peer=peer, topic_id=topic.id, icon_emoji_id=icon_id))
+        await client(
+            EditForumTopicRequest(peer=peer, topic_id=topic.id, icon_emoji_id=icon_id)
+        )
     except Exception:
         pass
 
@@ -59,60 +64,66 @@ class Note(loader.Module):
         "no": "disabled",
         "reloaded": "<blockquote><b>Note reloaded</b></blockquote>\n<blockquote>Version: <b>{version}</b>\nSaved notes: <b>{notes}</b>\nPremium features: <b>{premium}</b>\nEverything works</blockquote>",
         "greeting": "<blockquote><b>Note is ready</b></blockquote>\n<blockquote>Version: <b>{version}</b>\nSaved notes: <b>{notes}</b>\nPremium features: <b>{premium}</b>\nUse <code>{prefix}note</code> to open the inline manager.\nEverything works</blockquote>",
-        "help": (
-            "<b>Note module</b>\n"
-            "<blockquote><code>{prefix}note</code> - open manager (no reply) or save menu (with reply)\n"
-            "<code>{prefix}note create <name></code> - save replied media into '{folder}'\n"
-            "<code>{prefix}note folder <name></code> - create folder\n"
-            "<code>{prefix}note <name></code> - post note</blockquote>"
-        ),
-        "created": "<b>Note</b> <code>{name}</code> <b>saved to</b> <code>{folder}</code>",
-        "added": "<b>Media added to note</b> <code>{name}</code>",
-        "no_media": "<b>Error:</b> reply to a message with media",
-        "no_reply": "<b>Error:</b> reply to a message",
-        "name_required": "<b>Error:</b> specify a name",
-        "exists": "<b>Error:</b> note <code>{name}</code> already exists in <code>{folder}</code>",
-        "not_found": "<b>Error:</b> note <code>{name}</code> not found",
-        "removed": "<b>Note</b> <code>{name}</code> <b>removed</b>",
-        "no_notes": "<b>No notes saved yet</b>",
-        "storage_error": "<b>Error interacting with storage. Please try again</b>",
-        "folder_created": "<b>Folder</b> <code>{name}</code> <b>created</b>",
-        "folder_exists": "<b>Error:</b> folder <code>{name}</code> already exists",
-        "main_menu": "<b>Note</b>\n<blockquote>Folders: <b>{folders}</b>\nNotes: <b>{notes}</b></blockquote>",
-        "save_menu": "<b>Save replied media</b>\n<blockquote>Pick a folder or create a new one</blockquote>",
-        "select_folder": "<b>Select folder</b> <i>(page {page}/{total_pages})</i>",
-        "folders_list": "<b>Folders</b> <i>(page {page}/{total_pages})</i>",
-        "folder_menu": "<b>Folder</b> <code>{folder}</code>\n<blockquote>Notes: <b>{count}</b>\n<i>Tap a note to open its menu</i></blockquote>",
-        "note_menu": "<b>Note</b> <code>{name}</code>\n<blockquote>Folder: <code>{folder}</code>\nMedia groups: <b>{groups}</b></blockquote>",
-        "btn_folders": "Folders",
-        "btn_new_folder": "New folder",
-        "btn_check": "Check storage",
-        "btn_close": "Close",
-        "btn_back": "Back",
-        "btn_left": "<",
-        "btn_right": ">",
-        "btn_pick_folder": "Select folder",
-        "btn_note_send": "Send here",
-        "btn_note_add_media": "Add media",
-        "btn_note_rename": "Rename",
-        "btn_note_add_to_folder": "Add to folder",
-        "btn_note_delete": "Delete note",
-        "btn_folder_delete": "Delete folder",
-        "btn_folder_rename": "Rename folder",
-        "prompt_folder": "Enter new folder name",
-        "prompt_note": "Enter note name",
-        "prompt_rename": "Enter new name",
-        "renamed": "<b>Renamed to</b> <code>{name}</b>",
-        "folder_deleted": "<b>Folder</b> <code>{folder}</code> <b>deleted with all its notes</b>",
-        "folder_protected": "<b>Folder</b> <code>{folder}</code> <b>is default and cannot be deleted</b>",
-        "note_sent": "<b>Note</b> <code>{name}</code> <b>sent</b>",
-        "note_linked": "<b>Note</b> <code>{name}</code> <b>linked to</b> <code>{folder}</code>",
-        "already_linked": "<b>Note</b> <code>{name}</code> <b>is already in</b> <code>{folder}</code>",
-        "check_start": "<b>Checking {count} note(s)...</b>\n<blockquote><i>Every note is sent to Saved Messages, then deleted there. Broken ones are reported</i></blockquote>",
-        "check_result_ok": "<b>Check finished</b>\n<blockquote>Checked: <b>{checked}</b>\nBroken: <b>0</b>\nStorage is consistent</blockquote>",
-        "check_result_bad": "<b>Check finished</b>\n<blockquote>Checked: <b>{checked}</b>\nBroken: <b>{broken}</b>\n{bad_list}</blockquote>",
-        "btn_check_cleanup": "Remove broken from DB",
-        "check_cleaned": "<b>Removed {count} broken note(s) from DB</b>\n<blockquote>{bad_list}</blockquote>",
+        "home": "Albums",
+        "summary": "Albums: {count} · Folders: {folders}",
+        "hint": "Reply to media with <code>{prefix}note</code> to create or extend an album.",
+        "quick": "Send by name: <code>{prefix}note {name}</code>",
+        "save": "Save media",
+        "single": "One file selected",
+        "group": "Telegram album selected",
+        "new": "New album",
+        "existing": "Add to existing",
+        "choose": "Choose an album",
+        "choose_folder": "Choose a folder",
+        "new_folder": "New folder",
+        "folder": "Folder: {folder}",
+        "folders": "Folders",
+        "working": "Processing…",
+        "empty": "Nothing here yet",
+        "back": "Back",
+        "close": "Close",
+        "cancel": "Cancel",
+        "left": "Previous",
+        "right": "Next",
+        "page": "Page {page} of {total}",
+        "rename": "Rename",
+        "copy": "Copy to folder",
+        "delete": "Delete",
+        "delete_folder": "Delete folder",
+        "delete_album": "Delete album",
+        "delete_group": "Delete group",
+        "delete_file": "Delete file",
+        "last": "This will also remove the empty album.",
+        "confirm": "Confirm deletion",
+        "add": "Add media",
+        "append": "Append to album",
+        "order": "Each addition is sent in order. Telegram albums stay grouped.",
+        "send": "Send album",
+        "preview": "Send this group",
+        "file_send": "Send this file",
+        "details": "Groups: {groups} · Files: {files}",
+        "item": "Group {index} · Files: {count}",
+        "file": "File {index}",
+        "album_name": "Album name",
+        "folder_name": "Folder name",
+        "invalid": "Enter 1 to 64 characters on one line.",
+        "exists": "This name is already in use.",
+        "missing": "Album not found",
+        "expired": "Menu expired. Open it again.",
+        "changed": "The list changed. Please select again.",
+        "busy": "Please wait",
+        "error": "Could not complete the operation. Check storage and try again.",
+        "no_media": "Reply to a file or a Telegram album.",
+        "saved": "Saved",
+        "sent": "Sent",
+        "removed": "Deleted",
+        "cleanup": "Removed from the list. Storage cleanup failed.",
+        "check": "Check storage",
+        "checked": "Checked: {count} · Missing files in: {broken}",
+        "broken": "Some files are missing. Check the album before sending.",
+        "clean": "Remove empty albums",
+        "clean_count": "Albums with no available files: {count}",
+        "duplicate": "Multiple matches. Choose an album.",
     }
 
     strings_ru = {
@@ -120,60 +131,66 @@ class Note(loader.Module):
         "no": "выключены",
         "reloaded": "<blockquote><b>Note перезагружен</b></blockquote>\n<blockquote>Версия: <b>{version}</b>\nСохранено заметок: <b>{notes}</b>\nФункции Premium: <b>{premium}</b>\nВсё работает</blockquote>",
         "greeting": "<blockquote><b>Note готов к работе</b></blockquote>\n<blockquote>Версия: <b>{version}</b>\nСохранено заметок: <b>{notes}</b>\nФункции Premium: <b>{premium}</b>\nИспользуйте <code>{prefix}note</code>, чтобы открыть инлайн-менеджер.\nВсё работает</blockquote>",
-        "help": (
-            "<b>Модуль Note</b>\n"
-            "<blockquote><code>{prefix}note</code> - менеджер (без реплая) или сохранение (с реплаем)\n"
-            "<code>{prefix}note create <имя></code> - сохранить медиа из реплая в папку «{folder}»\n"
-            "<code>{prefix}note folder <имя></code> - создать папку\n"
-            "<code>{prefix}note <имя></code> - отправить заметку</blockquote>"
-        ),
-        "created": "<b>Заметка</b> <code>{name}</code> <b>сохранена в</b> <code>{folder}</code>",
-        "added": "<b>Медиа добавлено в заметку</b> <code>{name}</code>",
-        "no_media": "<b>Ошибка:</b> ответьте на сообщение с медиа",
-        "no_reply": "<b>Ошибка:</b> ответьте на сообщение",
-        "name_required": "<b>Ошибка:</b> укажите название",
-        "exists": "<b>Ошибка:</b> заметка <code>{name}</code> уже существует в <code>{folder}</code>",
-        "not_found": "<b>Ошибка:</b> заметка <code>{name}</code> не найдена",
-        "removed": "<b>Заметка</b> <code>{name}</code> <b>удалена</b>",
-        "no_notes": "<b>У вас пока нет сохраненных заметок</b>",
-        "storage_error": "<b>Ошибка взаимодействия с хранилищем. Попробуйте снова</b>",
-        "folder_created": "<b>Папка</b> <code>{name}</code> <b>создана</b>",
-        "folder_exists": "<b>Ошибка:</b> папка <code>{name}</code> уже существует",
-        "main_menu": "<b>Note</b>\n<blockquote>Папок: <b>{folders}</b>\nЗаметок: <b>{notes}</b></blockquote>",
-        "save_menu": "<b>Сохранение медиа из реплая</b>\n<blockquote>Выберите папку или создайте новую</blockquote>",
-        "select_folder": "<b>Выбор папки</b> <i>(стр. {page}/{total_pages})</i>",
-        "folders_list": "<b>Папки</b> <i>(стр. {page}/{total_pages})</i>",
-        "folder_menu": "<b>Папка</b> <code>{folder}</code>\n<blockquote>Заметок: <b>{count}</b>\n<i>Нажмите на заметку, чтобы открыть меню</i></blockquote>",
-        "note_menu": "<b>Заметка</b> <code>{name}</code>\n<blockquote>Папка: <code>{folder}</code>\nГрупп медиа: <b>{groups}</b></blockquote>",
-        "btn_folders": "Папки",
-        "btn_new_folder": "Новая папка",
-        "btn_check": "Проверка хранилища",
-        "btn_close": "Закрыть",
-        "btn_back": "Назад",
-        "btn_left": "<",
-        "btn_right": ">",
-        "btn_pick_folder": "Выбрать папку",
-        "btn_note_send": "Отправить сюда",
-        "btn_note_add_media": "Добавить медиа",
-        "btn_note_rename": "Переименовать",
-        "btn_note_add_to_folder": "Добавить в папку",
-        "btn_note_delete": "Удалить заметку",
-        "btn_folder_delete": "Удалить папку",
-        "btn_folder_rename": "Переименовать папку",
-        "prompt_folder": "Введите название новой папки",
-        "prompt_note": "Введите название заметки",
-        "prompt_rename": "Введите новое название",
-        "renamed": "<b>Переименовано в</b> <code>{name}</code>",
-        "folder_deleted": "<b>Папка</b> <code>{folder}</code> <b>удалена со всеми заметками</b>",
-        "folder_protected": "<b>Папку</b> <code>{folder}</code> <b>(по умолчанию) нельзя удалить</b>",
-        "note_sent": "<b>Заметка</b> <code>{name}</code> <b>отправлена</b>",
-        "note_linked": "<b>Заметка</b> <code>{name}</code> <b>добавлена в</b> <code>{folder}</code>",
-        "already_linked": "<b>Заметка</b> <code>{name}</code> <b>уже есть в</b> <code>{folder}</code>",
-        "check_start": "<b>Проверка {count} заметок...</b>\n<blockquote><i>Каждая заметка отправляется в Избранное и удаляется оттуда. Повреждённые будут показаны</i></blockquote>",
-        "check_result_ok": "<b>Проверка завершена</b>\n<blockquote>Проверено: <b>{checked}</b>\nПовреждено: <b>0</b>\nХранилище в порядке</blockquote>",
-        "check_result_bad": "<b>Проверка завершена</b>\n<blockquote>Проверено: <b>{checked}</b>\nПовреждено: <b>{broken}</b>\n{bad_list}</blockquote>",
-        "btn_check_cleanup": "Удалить повреждённые из БД",
-        "check_cleaned": "<b>Удалено повреждённых заметок: {count}</b>\n<blockquote>{bad_list}</blockquote>",
+        "home": "Альбомы",
+        "summary": "Альбомов: {count} · Папок: {folders}",
+        "hint": "Ответьте на медиа командой <code>{prefix}note</code>, чтобы создать или дополнить альбом.",
+        "quick": "Отправить по имени: <code>{prefix}note {name}</code>",
+        "save": "Сохранить медиа",
+        "single": "Выбран один файл",
+        "group": "Выбран альбом Telegram",
+        "new": "Новый альбом",
+        "existing": "Добавить в существующий",
+        "choose": "Выберите альбом",
+        "choose_folder": "Выберите папку",
+        "new_folder": "Новая папка",
+        "folder": "Папка: {folder}",
+        "folders": "Папки",
+        "working": "Обработка…",
+        "empty": "Здесь пока пусто",
+        "back": "Назад",
+        "close": "Закрыть",
+        "cancel": "Отмена",
+        "left": "Назад по списку",
+        "right": "Далее",
+        "page": "Страница {page} из {total}",
+        "rename": "Переименовать",
+        "copy": "Копировать в папку",
+        "delete": "Удалить",
+        "delete_folder": "Удалить папку",
+        "delete_album": "Удалить альбом",
+        "delete_group": "Удалить группу",
+        "delete_file": "Удалить файл",
+        "last": "Пустой альбом тоже будет удалён.",
+        "confirm": "Подтвердите удаление",
+        "add": "Добавить медиа",
+        "append": "Добавить в конец",
+        "order": "Медиа отправляются по очереди. Альбомы Telegram сохраняются группами.",
+        "send": "Отправить альбом",
+        "preview": "Отправить эту группу",
+        "file_send": "Отправить этот файл",
+        "details": "Групп: {groups} · Файлов: {files}",
+        "item": "Группа {index} · Файлов: {count}",
+        "file": "Файл {index}",
+        "album_name": "Название альбома",
+        "folder_name": "Название папки",
+        "invalid": "Введите от 1 до 64 символов в одну строку.",
+        "exists": "Это имя уже занято.",
+        "missing": "Альбом не найден",
+        "expired": "Меню устарело. Откройте его заново.",
+        "changed": "Список изменился. Выберите заново.",
+        "busy": "Подождите",
+        "error": "Не удалось выполнить действие. Проверьте хранилище и повторите попытку.",
+        "no_media": "Ответьте на файл или альбом Telegram.",
+        "saved": "Сохранено",
+        "sent": "Отправлено",
+        "removed": "Удалено",
+        "cleanup": "Удалено из списка. Очистить хранилище не удалось.",
+        "check": "Проверить хранилище",
+        "checked": "Проверено: {count} · Альбомов с потерянными файлами: {broken}",
+        "broken": "Часть файлов отсутствует. Проверьте альбом перед отправкой.",
+        "clean": "Удалить пустые альбомы",
+        "clean_count": "Альбомов без доступных файлов: {count}",
+        "duplicate": "Несколько совпадений. Выберите альбом.",
     }
 
     def __init__(self):
@@ -184,23 +201,14 @@ class Note(loader.Module):
         self._storage_topic = None
         self._asset_channel = None
         self._premium = None
-        self._pending: dict = {}
-        self._session: dict = {}
+        self._menus = {}
+        self._revision = 0
 
     async def _get_premium_status(self):
         if self._premium is None:
             me = await self._client.get_me()
             self._premium = getattr(me, "premium", False)
         return self._premium
-
-    def _get_str(self, key):
-        return self.strings(key)
-
-    def _alert(self, text: str) -> str:
-        try:
-            return utils.escape_html(re_sub_tags(text))
-        except Exception:
-            return re_sub_tags(text)
 
     def _migrated(self) -> bool:
         try:
@@ -211,8 +219,15 @@ class Note(loader.Module):
             folders = self.config["FOLDERS"]
             if not isinstance(folders, dict):
                 folders = {}
-            folders.setdefault(DEFAULT_FOLDER, {}).update(legacy)
-            self._save_folders()
+            notes = folders.setdefault(DEFAULT_FOLDER, {})
+            for name, groups in legacy.items():
+                target = name
+                index = 2
+                while target in notes and notes[target] != groups:
+                    target = f"{name} ({index})"
+                    index += 1
+                notes[target] = groups
+            self.config["FOLDERS"] = folders
             self.config["NOTES"] = {}
             return True
         return False
@@ -229,18 +244,10 @@ class Note(loader.Module):
 
     def _save_folders(self):
         self.config["FOLDERS"] = self._folders()
+        self._revision += 1
 
     def _total_notes(self) -> int:
         return sum(len(v) for v in self._folders().values())
-
-    def _find_note(self, name: str):
-        for folder, notes in self._folders().items():
-            if isinstance(notes, dict) and name in notes:
-                return folder, notes[name]
-        return None, None
-
-    def _find_note_all(self, name: str):
-        return [f for f, notes in self._folders().items() if isinstance(notes, dict) and name in notes]
 
     async def client_ready(self):
         await self._get_premium_status()
@@ -260,7 +267,9 @@ class Note(loader.Module):
                 description="Media storage for Note module.",
                 icon_emoji_id=E_STORAGE,
             )
-            await _apply_topic_icon(self._client, self._asset_channel, self._storage_topic, E_STORAGE)
+            await _apply_topic_icon(
+                self._client, self._asset_channel, self._storage_topic, E_STORAGE
+            )
         except Exception as e:
             logger.error(f"[Note] Failed to create/get storage topic: {e}")
             return
@@ -268,6 +277,7 @@ class Note(loader.Module):
         if self._migrated():
             logger.info("[Note] Migrated legacy NOTES config into FOLDERS")
 
+        self._folders().setdefault(DEFAULT_FOLDER, {})
         chat_id = int(f"-100{self._asset_channel}")
         greeting_key = f"note_greeted_{self._asset_channel}_{self._storage_topic.id}"
         already_greeted = self.get(greeting_key, False)
@@ -278,7 +288,9 @@ class Note(loader.Module):
             "prefix": self.get_prefix(),
         }
         if already_greeted:
-            await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
+            await self._send_with_preview(
+                chat_id, self.strings["reloaded"].format(**values)
+            )
         else:
             self.set(greeting_key, True)
             await self._send_with_preview(
@@ -296,7 +308,9 @@ class Note(loader.Module):
             description="Media storage for Note module.",
             icon_emoji_id=E_STORAGE,
         )
-        await _apply_topic_icon(self._client, self._asset_channel, self._storage_topic, E_STORAGE)
+        await _apply_topic_icon(
+            self._client, self._asset_channel, self._storage_topic, E_STORAGE
+        )
 
     async def _send_with_preview(self, chat_id, text, is_greeting=False):
         try:
@@ -314,22 +328,30 @@ class Note(loader.Module):
             if msg:
                 try:
                     peer = await self.inline.bot.get_input_entity(chat_id)
-                    current_msg = await self.inline.bot.get_messages(chat_id, ids=msg.id)
+                    current_msg = await self.inline.bot.get_messages(
+                        chat_id, ids=msg.id
+                    )
                     reply_markup = current_msg.reply_markup if current_msg else None
-                    await self.inline.bot(EditMessageRequest(
-                        peer=peer,
-                        id=msg.id,
-                        message=msg_text,
-                        media=InputMediaWebPage(
-                            url=GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL,
-                            optional=True,
-                            force_large_media=True,
-                        ),
-                        invert_media=True,
-                        reply_markup=reply_markup,
-                        entities=entities,
-                        no_webpage=False,
-                    ))
+                    await self.inline.bot(
+                        EditMessageRequest(
+                            peer=peer,
+                            id=msg.id,
+                            message=msg_text,
+                            media=InputMediaWebPage(
+                                url=(
+                                    GREETING_MEDIA_URL
+                                    if is_greeting
+                                    else RELOADING_MEDIA_URL
+                                ),
+                                optional=True,
+                                force_large_media=True,
+                            ),
+                            invert_media=True,
+                            reply_markup=reply_markup,
+                            entities=entities,
+                            no_webpage=False,
+                        )
+                    )
                 except Exception as e:
                     logger.error(f"[Note] Failed to add preview: {e}")
         except Exception as e:
@@ -347,7 +369,9 @@ class Note(loader.Module):
     async def _get_album_messages(self, chat_id, message_id, grouped_id):
         album_messages = []
         search_range = 30
-        async for msg in self._client.iter_messages(chat_id, max_id=message_id + 15, limit=search_range):
+        async for msg in self._client.iter_messages(
+            chat_id, max_id=message_id + 15, limit=search_range
+        ):
             if msg.grouped_id == grouped_id:
                 album_messages.append(msg)
         return sorted(album_messages, key=lambda m: m.id)
@@ -355,10 +379,12 @@ class Note(loader.Module):
     def _is_albumable(self, media):
         if not media:
             return False
-        if hasattr(media, 'document'):
+        if getattr(media, "document", None):
             for attr in media.document.attributes:
                 if isinstance(attr, (DocumentAttributeVideo, DocumentAttributeAudio)):
-                    if getattr(attr, 'round_message', False) or getattr(attr, 'voice', False):
+                    if getattr(attr, "round_message", False) or getattr(
+                        attr, "voice", False
+                    ):
                         return False
         return True
 
@@ -368,30 +394,49 @@ class Note(loader.Module):
 
         media_list = []
         if reply.grouped_id:
-            album = await self._get_album_messages(reply.chat_id, reply.id, reply.grouped_id)
-            media_list = [m.media for m in album if m.media]
+            album = await self._get_album_messages(
+                reply.chat_id, reply.id, reply.grouped_id
+            )
+            if not any(m.id == reply.id for m in album) or not all(
+                self._valid_media(m) for m in album
+            ):
+                raise ValueError("Incomplete album")
+            media_list = [m.media for m in album]
         else:
             media_list = [reply.media]
 
+        if not media_list:
+            raise ValueError("Empty media group")
         stored_ids = []
-        if any(not self._is_albumable(m) for m in media_list) or len(media_list) == 1:
-            for m in media_list:
-                s = await self._send_with_flood_wait(
+        try:
+            if (
+                any(not self._is_albumable(m) for m in media_list)
+                or len(media_list) == 1
+            ):
+                for m in media_list:
+                    s = await self._send_with_flood_wait(
+                        self._client.send_file,
+                        storage_chat_id,
+                        m,
+                        reply_to=topic_id,
+                    )
+                    stored_ids.append(s.id)
+            else:
+                stored = await self._send_with_flood_wait(
                     self._client.send_file,
                     storage_chat_id,
-                    m,
+                    media_list,
                     reply_to=topic_id,
                 )
-                stored_ids.append(s.id)
-        else:
-            stored = await self._send_with_flood_wait(
-                self._client.send_file,
-                storage_chat_id,
-                media_list,
-                reply_to=topic_id,
-            )
-            stored_ids = [s.id for s in stored] if isinstance(stored, list) else [stored.id]
+                stored_ids = (
+                    [s.id for s in stored] if isinstance(stored, list) else [stored.id]
+                )
 
+            if len(stored_ids) != len(media_list):
+                raise ValueError("Incomplete storage upload")
+        except Exception:
+            await self._cleanup(stored_ids)
+            raise
         return stored_ids
 
     async def _is_forum_chat(self, message):
@@ -399,18 +444,18 @@ class Note(loader.Module):
             return False
         try:
             chat = await message.get_chat()
-            return getattr(chat, 'forum', False)
+            return getattr(chat, "forum", False)
         except Exception:
             return False
 
     def _get_topic_id(self, message):
-        reply_to = getattr(message, 'reply_to', None)
+        reply_to = getattr(message, "reply_to", None)
         if reply_to:
-            top_id = getattr(reply_to, 'reply_to_top_id', None)
+            top_id = getattr(reply_to, "reply_to_top_id", None)
             if top_id:
                 return top_id
-            msg_id = getattr(reply_to, 'reply_to_msg_id', None)
-            if msg_id and getattr(reply_to, 'forum_topic', False):
+            msg_id = getattr(reply_to, "reply_to_msg_id", None)
+            if msg_id and getattr(reply_to, "forum_topic", False):
                 return msg_id
         return None
 
@@ -449,37 +494,24 @@ class Note(loader.Module):
             revoke=True,
         )
 
-    async def _send_note_to(self, name, groups, message=None, chat_id=None, reply_id=None, topic_id=None, is_forum=False):
-        if message is not None:
-            try:
-                reply = await message.get_reply_message()
-            except Exception:
-                reply = None
-            is_forum = await self._is_forum_chat(message)
-            topic_id = self._get_topic_id(message) if is_forum else None
-            if chat_id is None:
-                chat_id = getattr(message, "chat_id", None) or getattr(
-                    getattr(message, "chat", None), "id", None
-                )
-            reply_id = reply.id if reply else None
-
-        sent_any = False
-        is_first_group = True
+    async def _send_note_to(
+        self, groups, chat_id, reply_id=None, topic_id=None, is_forum=False
+    ):
+        batches = []
         for group in groups:
-            msg_ids = group if isinstance(group, list) else [group]
-
-            fetched = await self._get_messages_from_storage(msg_ids)
-            if not fetched:
-                continue
-
-            if isinstance(fetched, list):
-                media_to_send = [m.media for m in fetched if m and m.media]
-            else:
-                media_to_send = [fetched.media] if fetched and fetched.media else []
-
-            if not media_to_send:
-                continue
-
+            ids = self._collect_ids_from_note([group])
+            if not ids:
+                return False
+            messages = await self._get_messages_from_storage(ids)
+            if (
+                not messages
+                or len(messages) != len(ids)
+                or not all(self._valid_media(m) for m in messages)
+            ):
+                return False
+            batches.append([m.media for m in messages])
+        for number, media_to_send in enumerate(batches):
+            is_first_group = number == 0
             if is_forum:
                 if is_first_group and reply_id:
                     reply_to = reply_id
@@ -490,724 +522,571 @@ class Note(loader.Module):
             else:
                 reply_to = reply_id if is_first_group else None
 
-            if any(not self._is_albumable(m) for m in media_to_send) or len(media_to_send) == 1:
+            if (
+                any(not self._is_albumable(m) for m in media_to_send)
+                or len(media_to_send) == 1
+            ):
                 for idx, m in enumerate(media_to_send):
-                    r = reply_to if idx == 0 else (topic_id if is_forum and topic_id else None)
-                    await self._client.send_file(chat_id, m, reply_to=r)
+                    r = (
+                        reply_to
+                        if idx == 0
+                        else (topic_id if is_forum and topic_id else None)
+                    )
+                    await self._send_with_flood_wait(
+                        self._client.send_file, chat_id, m, reply_to=r
+                    )
             else:
-                await self._client.send_file(chat_id, media_to_send, reply_to=reply_to)
+                await self._send_with_flood_wait(
+                    self._client.send_file, chat_id, media_to_send, reply_to=reply_to
+                )
 
-            sent_any = True
-            is_first_group = False
-        return sent_any
+        return bool(batches)
 
-    async def _grab_reply_media(self, message):
-        reply = None
-        try:
-            reply = await message.get_reply_message()
-        except Exception:
-            reply = None
-        if not reply or not reply.media or isinstance(reply.media, MessageMediaWebPage):
-            return None
-        return {
-            "chat_id": reply.chat_id,
-            "message_id": reply.id,
-            "grouped_id": reply.grouped_id,
-        }
-
-    def _new_pending(self, data: dict) -> str:
-        token = utils.rand(12)
-        while len(self._pending) >= 50:
-            self._pending.pop(next(iter(self._pending)))
-        self._pending[token] = data
-        return token
-
-    def _fmt_main(self) -> str:
-        return self.strings["main_menu"].format(
-            folders=len(self._folders()),
-            notes=self._total_notes(),
-        )
-
-    def _markup_main(self) -> list:
-        return [
-            [{"text": self.strings["btn_folders"], "callback": self._cb_folders, "args": (0,), "style": "primary"}],
-            [{"text": self.strings["btn_check"], "callback": self._cb_check_start, "style": "success"}],
-            [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
-        ]
-
-    async def _cb_close(self, call: InlineCall):
-        await call.delete()
-
-    async def _cb_main(self, call: InlineCall):
-        await call.edit(self._fmt_main(), reply_markup=self._markup_main())
-
-    async def _show_folders(self, call: InlineCall, page: int):
-        folders = sorted(self._folders().keys())
-        total = len(folders)
-        total_pages = max(1, (total + FOLDERS_PER_PAGE - 1) // FOLDERS_PER_PAGE)
-        page = max(0, min(page, total_pages - 1))
-        start = page * FOLDERS_PER_PAGE
-        chunk = folders[start:start + FOLDERS_PER_PAGE]
-
-        rows = []
-        for folder in chunk:
-            count = len(self._folders().get(folder, {}))
-            rows.append([{"text": f"{folder} ({count})", "callback": self._cb_folder_menu, "args": (folder, 0), "style": "primary"}])
-
-        nav_row = []
-        if page > 0:
-            nav_row.append({"text": self.strings["btn_left"], "callback": self._cb_folders, "args": (page - 1,), "style": "primary"})
-        if page < total_pages - 1:
-            nav_row.append({"text": self.strings["btn_right"], "callback": self._cb_folders, "args": (page + 1,), "style": "primary"})
-        if nav_row:
-            rows.append(nav_row)
-
-        rows.append([{"text": self.strings["btn_new_folder"], "callback": self._cb_new_folder_start, "style": "primary"}])
-        rows.append([{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}])
-
-        await call.edit(
-            self.strings["folders_list"].format(page=page + 1, total_pages=total_pages),
-            reply_markup=rows,
-        )
-
-    async def _cb_folders(self, call: InlineCall, page: int = 0):
-        await self._show_folders(call, page)
-
-    async def _show_folder_menu(self, call: InlineCall, folder: str, page: int):
-        notes = sorted(self._folders().get(folder, {}).keys())
-        total = len(notes)
-        total_pages = max(1, (total + NOTES_PER_PAGE - 1) // NOTES_PER_PAGE)
-        page = max(0, min(page, total_pages - 1))
-        start = page * NOTES_PER_PAGE
-        chunk = notes[start:start + NOTES_PER_PAGE]
-
-        rows = []
-        for name in chunk:
-            rows.append([{"text": name, "callback": self._cb_note_menu, "args": (folder, name), "style": "primary"}])
-
-        nav_row = []
-        if page > 0:
-            nav_row.append({"text": self.strings["btn_left"], "callback": self._cb_folder_menu, "args": (folder, page - 1), "style": "primary"})
-        if page < total_pages - 1:
-            nav_row.append({"text": self.strings["btn_right"], "callback": self._cb_folder_menu, "args": (folder, page + 1), "style": "primary"})
-        if nav_row:
-            rows.append(nav_row)
-
-        if folder != DEFAULT_FOLDER:
-            rows.append([
-                {"text": self.strings["btn_folder_rename"], "callback": self._cb_folder_rename_start, "args": (folder,), "style": "primary"},
-                {"text": self.strings["btn_folder_delete"], "callback": self._cb_folder_delete, "args": (folder,), "style": "danger"},
-            ])
-        rows.append([{"text": self.strings["btn_back"], "callback": self._cb_folders, "args": (0,), "style": "danger"}])
-
-        await call.edit(
-            self.strings["folder_menu"].format(folder=_escape(folder), count=total),
-            reply_markup=rows,
-        )
-
-    async def _cb_folder_menu(self, call: InlineCall, folder: str, page: int = 0):
-        await self._show_folder_menu(call, folder, page)
-
-    async def _cb_folder_rename_start(self, call: InlineCall, folder: str):
-        if folder == DEFAULT_FOLDER:
-            await call.answer(re_sub_tags(self.strings["folder_protected"].format(folder=folder)), show_alert=True)
-            return
-        await call.edit(
-            self.strings["folder_menu"].format(folder=_escape(folder), count=len(self._folders().get(folder, {}))),
-            reply_markup=[
-                [{"text": self.strings["btn_folder_rename"], "input": self.strings["prompt_rename"], "handler": self._ih_folder_rename, "args": (folder,), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_folder_menu, "args": (folder, 0), "style": "danger"}],
-            ],
-        )
-
-    async def _ih_folder_rename(self, call: InlineCall, new_name: str, folder: str):
-        new_name = new_name.strip()
-        folders = self._folders()
-        if not new_name or folder not in folders:
-            await call.answer()
-            return
-        if new_name in folders and new_name != folder:
-            await call.edit(
-                self.strings["folder_exists"].format(name=_escape(new_name)),
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_folder_menu, "args": (folder, 0), "style": "danger"}]],
-            )
-            return
-        if new_name != folder:
-            folders[new_name] = folders.pop(folder)
-            self._save_folders()
-        await call.edit(
-            self.strings["renamed"].format(name=_escape(new_name)),
-            reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_folder_menu, "args": (new_name, 0), "style": "danger"}]],
-        )
-
-    async def _cb_folder_delete(self, call: InlineCall, folder: str):
-        folders = self._folders()
-        if folder == DEFAULT_FOLDER:
-            await call.answer(re_sub_tags(self.strings["folder_protected"].format(folder=folder)), show_alert=True)
-            return
-        notes = folders.get(folder, {})
-        all_ids = []
-        for name, groups in notes.items():
-            all_ids.extend(self._collect_ids_from_note(groups))
-        try:
-            await self._delete_messages_from_storage(all_ids)
-        except Exception as e:
-            logger.warning(f"[Note] folder delete storage cleanup error: {e}")
-        folders.pop(folder, None)
-        self._save_folders()
-        await call.edit(
-            self.strings["folder_deleted"].format(folder=_escape(folder)),
-            reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_folders, "args": (0,), "style": "danger"}]],
-        )
-
-    async def _cb_new_folder_start(self, call: InlineCall):
-        await call.edit(
-            self.strings["btn_new_folder"],
-            reply_markup=[
-                [{"text": self.strings["btn_new_folder"], "input": self.strings["prompt_folder"], "handler": self._ih_new_folder, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_folders, "args": (0,), "style": "danger"}],
-            ],
-        )
-
-    async def _ih_new_folder(self, call: InlineCall, name: str):
-        name = name.strip()
-        if not name:
-            await call.answer()
-            return
-        folders = self._folders()
-        if name in folders:
-            await call.edit(
-                self.strings["folder_exists"].format(name=_escape(name)),
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_folders, "args": (0,), "style": "danger"}]],
-            )
-            return
-        folders[name] = {}
-        self._save_folders()
-        await call.edit(
-            self.strings["folder_created"].format(name=_escape(name)),
-            reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_folders, "args": (0,), "style": "danger"}]],
-        )
-
-    async def _show_save_menu(self, call: InlineCall, page: int = 0):
-        if not self._session.get("reply_media"):
-            await self._cb_main(call)
-            return
-        rows = [
-            [{"text": self.strings["btn_pick_folder"], "callback": self._cb_save_pick_folder, "args": (0,), "style": "primary"}],
-            [{"text": self.strings["btn_new_folder"], "callback": self._cb_save_new_folder_start, "style": "primary"}],
-            [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
-        ]
-        await call.edit(self.strings["save_menu"], reply_markup=rows)
-
-    async def _cb_save_menu(self, call: InlineCall, page: int = 0):
-        await self._show_save_menu(call, page)
-
-    async def _show_save_folder_select(self, call: InlineCall, page: int):
-        if not self._session.get("reply_media"):
-            await self._cb_main(call)
-            return
-        folders = sorted(self._folders().keys())
-        total = len(folders)
-        total_pages = max(1, (total + SELECT_PER_PAGE - 1) // SELECT_PER_PAGE)
-        page = max(0, min(page, total_pages - 1))
-        start = page * SELECT_PER_PAGE
-        chunk = folders[start:start + SELECT_PER_PAGE]
-
-        rows = []
-        for folder in chunk:
-            count = len(self._folders().get(folder, {}))
-            rows.append([{"text": f"{folder} ({count})", "callback": self._cb_save_folder_selected, "args": (folder,), "style": "primary"}])
-
-        nav_row = []
-        if page > 0:
-            nav_row.append({"text": self.strings["btn_left"], "callback": self._cb_save_pick_folder, "args": (page - 1,), "style": "primary"})
-        if page < total_pages - 1:
-            nav_row.append({"text": self.strings["btn_right"], "callback": self._cb_save_pick_folder, "args": (page + 1,), "style": "primary"})
-        if nav_row:
-            rows.append(nav_row)
-
-        rows.append([{"text": self.strings["btn_new_folder"], "callback": self._cb_save_new_folder_start, "style": "primary"}])
-        rows.append([{"text": self.strings["btn_back"], "callback": self._cb_save_menu, "args": (0,), "style": "danger"}])
-
-        await call.edit(
-            self.strings["select_folder"].format(page=page + 1, total_pages=total_pages),
-            reply_markup=rows,
-        )
-
-    async def _cb_save_pick_folder(self, call: InlineCall, page: int = 0):
-        await self._show_save_folder_select(call, page)
-
-    async def _cb_save_folder_selected(self, call: InlineCall, folder: str):
-        media = self._session.get("reply_media")
-        if not media:
-            await self._cb_main(call)
-            return
-        token = self._new_pending({"kind": "create", "folder": folder, **media})
-        await call.edit(
-            self.strings["save_menu"],
-            reply_markup=[
-                [{"text": self.strings["prompt_note"], "input": self.strings["prompt_note"], "handler": self._ih_create_note, "args": (token,), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_save_pick_folder, "args": (0,), "style": "danger"}],
-            ],
-        )
-
-    async def _cb_save_new_folder_start(self, call: InlineCall):
-        if not self._session.get("reply_media"):
-            await self._cb_main(call)
-            return
-        await call.edit(
-            self.strings["btn_new_folder"],
-            reply_markup=[
-                [{"text": self.strings["btn_new_folder"], "input": self.strings["prompt_folder"], "handler": self._ih_save_new_folder, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_save_menu, "args": (0,), "style": "danger"}],
-            ],
-        )
-
-    async def _ih_save_new_folder(self, call: InlineCall, name: str):
-        name = name.strip()
-        if not name:
-            await call.answer()
-            return
-        if not self._session.get("reply_media"):
-            await self._cb_main(call)
-            return
-        folders = self._folders()
-        if name in folders:
-            await call.edit(
-                self.strings["folder_exists"].format(name=_escape(name)),
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_save_menu, "args": (0,), "style": "danger"}]],
-            )
-            return
-        folders[name] = {}
-        self._save_folders()
-        await self._cb_save_folder_selected(call, name)
-
-    async def _ih_create_note(self, call: InlineCall, name: str, pending_id: str):
-        name = name.strip()
-        pending = self._pending.pop(pending_id, None)
-        if not pending or not name:
-            await call.answer()
-            return
-        folder = pending["folder"]
-        folders = self._folders()
-        notes = folders.setdefault(folder, {})
-        if name in notes:
-            await call.edit(
-                self.strings["exists"].format(name=_escape(name), folder=_escape(folder)),
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_save_pick_folder, "args": (0,), "style": "danger"}]],
-            )
-            return
-        try:
-            reply = await self._client.get_messages(pending["chat_id"], ids=pending["message_id"])
-        except Exception:
-            reply = None
-        if not reply or not reply.media or isinstance(reply.media, MessageMediaWebPage):
-            await call.edit(
-                self.strings["no_media"],
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_save_menu, "args": (0,), "style": "danger"}]],
-            )
-            return
-        try:
-            stored_ids = await self._store_media_to_storage(reply)
-        except Exception as e:
-            logger.exception(f"[Note] store failed: {e}")
-            await call.edit(
-                self.strings["storage_error"],
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}]],
-            )
-            return
-        notes[name] = [stored_ids]
-        self._save_folders()
-        self._session.pop("reply_media", None)
-        await call.edit(
-            self.strings["created"].format(name=_escape(name), folder=_escape(folder)),
-            reply_markup=[
-                [{"text": self.strings["btn_note_send"], "callback": self._cb_note_send, "args": (folder, name), "style": "success"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}],
-            ],
-        )
-
-    async def _show_note_menu(self, call: InlineCall, folder: str, name: str):
-        notes = self._folders().get(folder, {})
-        groups = notes.get(name)
-        if groups is None:
-            await call.answer(re_sub_tags(self.strings["not_found"].format(name=name)), show_alert=True)
-            return
-
-        rows = [
-            [{"text": self.strings["btn_note_send"], "callback": self._cb_note_send, "args": (folder, name), "style": "success"}],
-        ]
-        if self._session.get("reply_media"):
-            rows.append([{"text": self.strings["btn_note_add_media"], "callback": self._cb_note_add_media_start, "args": (folder, name), "style": "primary"}])
-        rows.append([{"text": self.strings["btn_note_add_to_folder"], "callback": self._cb_note_add_to_folder_start, "args": (folder, name, 0), "style": "primary"}])
-        rows.append([
-            {"text": self.strings["btn_note_rename"], "callback": self._cb_note_rename_start, "args": (folder, name), "style": "primary"},
-            {"text": self.strings["btn_note_delete"], "callback": self._cb_note_delete, "args": (folder, name), "style": "danger"},
-        ])
-        rows.append([{"text": self.strings["btn_back"], "callback": self._cb_folder_menu, "args": (folder, 0), "style": "danger"}])
-
-        await call.edit(
-            self.strings["note_menu"].format(
-                name=_escape(name),
-                folder=_escape(folder),
-                groups=len(groups),
+    def _entries(self):
+        return sorted(
+            (
+                (folder, name)
+                for folder, notes in self._folders().items()
+                for name in notes
             ),
-            reply_markup=rows,
+            key=lambda pair: (pair[1].casefold(), pair[0].casefold()),
         )
 
-    async def _cb_note_menu(self, call: InlineCall, folder: str, name: str):
-        await self._show_note_menu(call, folder, name)
+    def _root(self, menu):
+        return ("save",) if menu["source"] else ("home",)
 
-    async def _cb_note_rename_start(self, call: InlineCall, folder: str, name: str):
-        await call.edit(
-            self.strings["note_menu"].format(name=_escape(name), folder=_escape(folder), groups=len(self._folders().get(folder, {}).get(name, []))),
-            reply_markup=[
-                [{"text": self.strings["btn_note_rename"], "input": self.strings["prompt_rename"], "handler": self._ih_note_rename, "args": (folder, name), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_note_menu, "args": (folder, name), "style": "danger"}],
-            ],
-        )
-
-    async def _ih_note_rename(self, call: InlineCall, new_name: str, folder: str, name: str):
-        new_name = new_name.strip()
+    def _view(self, menu, notice=""):
+        t = self.strings
+        route = menu["stack"][-1]
+        screen, *args = route
         folders = self._folders()
-        notes = folders.get(folder, {})
-        if not new_name or name not in notes:
-            await call.answer()
-            return
-        if new_name in notes and new_name != name:
-            await call.edit(
-                self.strings["exists"].format(name=_escape(new_name), folder=_escape(folder)),
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_note_menu, "args": (folder, name), "style": "danger"}]],
-            )
-            return
-        if new_name != name:
-            notes[new_name] = notes.pop(name)
-            self._save_folders()
-        await call.edit(
-            self.strings["renamed"].format(name=_escape(new_name)),
-            reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_note_menu, "args": (folder, new_name), "style": "danger"}]],
-        )
-
-    async def _show_note_add_to_folder(self, call: InlineCall, folder: str, name: str, page: int):
-        folders = sorted(self._folders().keys())
-        total = len(folders)
-        total_pages = max(1, (total + SELECT_PER_PAGE - 1) // SELECT_PER_PAGE)
-        page = max(0, min(page, total_pages - 1))
-        start = page * SELECT_PER_PAGE
-        chunk = folders[start:start + SELECT_PER_PAGE]
-
         rows = []
-        for f in chunk:
-            if f == folder:
-                continue
-            count = len(self._folders().get(f, {}))
-            rows.append([{"text": f"{f} ({count})", "callback": self._cb_note_add_to_folder_done, "args": (folder, name, f), "style": "primary"}])
+        lines = []
+        title = t["home"]
+        revision = menu["step"]
 
-        nav_row = []
-        if page > 0:
-            nav_row.append({"text": self.strings["btn_left"], "callback": self._cb_note_add_to_folder_start, "args": (folder, name, page - 1), "style": "primary"})
-        if page < total_pages - 1:
-            nav_row.append({"text": self.strings["btn_right"], "callback": self._cb_note_add_to_folder_start, "args": (folder, name, page + 1), "style": "primary"})
-        if nav_row:
-            rows.append(nav_row)
+        def button(label, *action, style="primary", prompt=None):
+            data = {
+                "text": label[:60],
+                "args": (menu["id"], revision, action),
+                "style": style,
+                "force_me": True,
+            }
+            if prompt:
+                data.update(input=t[prompt], handler=self._input)
+            else:
+                data["callback"] = self._click
+            return data
 
-        rows.append([{"text": self.strings["btn_back"], "callback": self._cb_note_menu, "args": (folder, name), "style": "danger"}])
+        def row(key, *action, **options):
+            rows.append([button(t[key], *action, **options)])
 
-        await call.edit(
-            self.strings["select_folder"].format(page=page + 1, total_pages=total_pages),
-            reply_markup=rows,
-        )
+        def paginate(items, make):
+            page = min(menu["page"], max(0, (len(items) - 1) // PAGE_SIZE))
+            menu["page"] = page
+            start = page * PAGE_SIZE
+            for index in range(start, min(start + PAGE_SIZE, len(items))):
+                rows.append([make(index, items[index])])
+            if not items:
+                lines.append(t["empty"])
+            if len(items) > PAGE_SIZE:
+                lines.append(
+                    t["page"].format(
+                        page=page + 1, total=(len(items) + PAGE_SIZE - 1) // PAGE_SIZE
+                    )
+                )
+                nav = []
+                if page:
+                    nav.append(button(t["left"], "page", page - 1))
+                if start + PAGE_SIZE < len(items):
+                    nav.append(button(t["right"], "page", page + 1))
+                rows.append(nav)
 
-    async def _cb_note_add_to_folder_start(self, call: InlineCall, folder: str, name: str, page: int = 0):
-        await self._show_note_add_to_folder(call, folder, name, page)
+        def list_albums(entries):
+            def entry(i, pair):
+                folder, name = pair
+                label = name if screen == "folder" else f"{name[:32]} · {folder[:24]}"
+                return button(label, "open", "album", folder, name)
 
-    async def _cb_note_add_to_folder_done(self, call: InlineCall, src_folder: str, name: str, dst_folder: str):
-        folders = self._folders()
-        src_notes = folders.get(src_folder, {})
-        groups = src_notes.get(name)
-        if groups is None:
-            await call.answer(re_sub_tags(self.strings["not_found"].format(name=name)), show_alert=True)
-            return
-        dst_notes = folders.setdefault(dst_folder, {})
-        if name in dst_notes:
-            await call.answer(re_sub_tags(self.strings["already_linked"].format(name=name, folder=dst_folder)), show_alert=True)
-            return
-        dst_notes[name] = [list(g) if isinstance(g, list) else g for g in groups]
-        self._save_folders()
-        await call.answer(re_sub_tags(self.strings["note_linked"].format(name=name, folder=dst_folder)), show_alert=True)
-        await self._show_note_menu(call, dst_folder, name)
+            paginate(entries, entry)
 
-    async def _cb_note_send(self, call: InlineCall, folder: str, name: str):
-        notes = self._folders().get(folder, {})
-        groups = notes.get(name)
-        if groups is None:
-            await call.answer(re_sub_tags(self.strings["not_found"].format(name=name)), show_alert=True)
-            return
-        source_msg = getattr(call, "message", None)
-        form = getattr(call, "form", None)
-        form_chat = form.get("chat") if isinstance(form, dict) else None
-        if source_msg is None and form_chat is None:
-            await call.answer()
-            return
-        try:
-            sent = await self._send_note_to(name, groups, message=source_msg, chat_id=form_chat)
-        except Exception as e:
-            logger.exception(f"[Note] inline send failed: {e}")
-            sent = False
-        if sent:
-            await call.answer(re_sub_tags(self.strings["note_sent"].format(name=name)), show_alert=True)
-        else:
-            await call.answer(re_sub_tags(self.strings["storage_error"]), show_alert=True)
-
-    async def _cb_note_add_media_start(self, call: InlineCall, folder: str, name: str):
-        media = self._session.get("reply_media")
-        if not media:
-            await call.answer(re_sub_tags(self.strings["no_reply"]), show_alert=True)
-            return
-        try:
-            reply = await self._client.get_messages(media["chat_id"], ids=media["message_id"])
-        except Exception:
-            reply = None
-        if not reply or not reply.media or isinstance(reply.media, MessageMediaWebPage):
-            await call.answer(re_sub_tags(self.strings["no_media"]), show_alert=True)
-            return
-        try:
-            stored_ids = await self._store_media_to_storage(reply)
-        except Exception as e:
-            logger.exception(f"[Note] add media failed: {e}")
-            await call.answer(re_sub_tags(self.strings["storage_error"]), show_alert=True)
-            return
-        folders = self._folders()
-        folders.setdefault(folder, {}).setdefault(name, []).append(stored_ids)
-        self._save_folders()
-        await call.answer(re_sub_tags(self.strings["added"].format(name=name)), show_alert=True)
-        await self._show_note_menu(call, folder, name)
-
-    async def _cb_note_delete(self, call: InlineCall, folder: str, name: str):
-        folders = self._folders()
-        notes = folders.get(folder, {})
-        groups = notes.get(name)
-        if groups is None:
-            await call.answer(re_sub_tags(self.strings["not_found"].format(name=name)), show_alert=True)
-            return
-        ids_to_delete = self._collect_ids_from_note(groups)
-        try:
-            await self._delete_messages_from_storage(ids_to_delete)
-        except Exception as e:
-            logger.warning(f"[Note] inline delete storage error '{name}': {e}")
-        del notes[name]
-        self._save_folders()
-        await call.edit(
-            self.strings["removed"].format(name=_escape(name)),
-            reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_folders, "args": (0,), "style": "danger"}]],
-        )
-
-    async def _cb_check_start(self, call: InlineCall):
-        folders = self._folders()
-        all_notes = [(folder, name, groups) for folder, notes in folders.items() for name, groups in notes.items()]
-        total = len(all_notes)
-        if total == 0:
-            await call.answer(re_sub_tags(self.strings["no_notes"]), show_alert=True)
-            return
-        await call.edit(self.strings["check_start"].format(count=total), reply_markup=[])
-        broken = []
-        checked = 0
-        me = getattr(self._client, "tg_id", None) or (await self._client.get_me()).id
-        for folder, name, groups in all_notes:
-            ids = self._collect_ids_from_note(groups)
-            if not ids:
-                broken.append((folder, name))
-                checked += 1
-                continue
-            ok = True
-            try:
-                fetched = await self._get_messages_from_storage(ids)
-                if isinstance(fetched, list):
-                    medias = [m.media for m in fetched if m and m.media]
-                else:
-                    medias = [fetched.media] if fetched and fetched.media else []
-                if not medias:
-                    ok = False
-                else:
-                    if len(medias) > 1 and all(self._is_albumable(m) for m in medias):
-                        sent = await self._send_with_flood_wait(self._client.send_file, me, medias)
-                    else:
-                        sent = []
-                        for m in medias:
-                            sent.append(await self._send_with_flood_wait(self._client.send_file, me, m))
-                    sent_list = sent if isinstance(sent, list) else [sent]
-                    sent_ids = [m.id for m in sent_list if m]
-                    if sent_ids:
-                        try:
-                            await self._send_with_flood_wait(self._client.delete_messages, me, sent_ids, revoke=True)
-                        except Exception:
-                            pass
-            except Exception as e:
-                logger.warning(f"[Note] check failed for '{name}': {e}")
-                ok = False
-            if not ok:
-                broken.append((folder, name))
-            checked += 1
-
-        if not broken:
-            await call.edit(
-                self.strings["check_result_ok"].format(checked=checked),
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}]],
+        if screen == "save":
+            title = t["save"]
+            lines.append(t["group" if menu["source"][2] else "single"])
+            row(
+                "new",
+                "open",
+                "new",
+                DEFAULT_FOLDER,
+                style="success",
+                prompt="album_name",
             )
-            return
+            if self._total_notes():
+                row("existing", "open", "pick")
+            row("choose_folder", "open", "folders")
+        elif screen == "home":
+            lines.extend(
+                [
+                    t["summary"].format(
+                        count=self._total_notes(), folders=len(folders)
+                    ),
+                    t["hint"].format(prefix=_escape(self.get_prefix())),
+                ]
+            )
+            row("folders", "open", "folders")
+            if self._total_notes():
+                row("check", "check", style="success")
+            list_albums(self._entries())
+        elif screen in ("pick", "matches", "report"):
+            if screen == "report":
+                title = t["check"]
+                lines.append(
+                    t["checked"].format(
+                        count=self._total_notes(), broken=len(menu["broken"])
+                    )
+                )
+                if menu["empty"]:
+                    row("clean", "open", "confirm", "clean", style="danger")
+                if menu["broken"]:
+                    list_albums(menu["broken"])
+            else:
+                title = t["choose"]
+                entries = self._entries()
+                if screen == "matches":
+                    entries = [pair for pair in entries if pair[1] == args[0]]
+                list_albums(entries)
+        elif screen in ("folders", "copy"):
+            title = t["choose_folder"]
+            names = sorted(folders, key=lambda f: (f != DEFAULT_FOLDER, f.casefold()))
+            if screen == "copy":
+                names = [f for f in names if args[1] not in folders[f]]
+                paginate(names, lambda i, f: button(f, "copy", *args, f))
+            else:
+                row("new_folder", "new_folder", prompt="folder_name", style="success")
+                paginate(
+                    names,
+                    lambda i, f: button(
+                        f"{f[:48]} · {len(folders[f])}", "open", "folder", f
+                    ),
+                )
+        elif screen == "folder":
+            folder = args[0]
+            title = t["folder"].format(folder=_escape(folder))
+            if menu["source"]:
+                row("new", "open", "new", folder, style="success", prompt="album_name")
+            else:
+                row("add", "open", "hint")
+            list_albums(
+                [(folder, n) for n in sorted(folders[folder], key=str.casefold)]
+            )
+            if folder != DEFAULT_FOLDER:
+                rows.append(
+                    [
+                        button(t["rename"], "rename", folder, prompt="folder_name"),
+                        button(
+                            t["delete_folder"],
+                            "open",
+                            "confirm",
+                            "folder",
+                            folder,
+                            style="danger",
+                        ),
+                    ]
+                )
+        elif screen == "hint":
+            title = t["add"]
+            lines.append(t["hint"].format(prefix=_escape(self.get_prefix())))
+        elif screen == "confirm":
+            kind, *target = args
+            title = t["confirm"]
+            if kind == "clean":
+                lines.append(t["clean_count"].format(count=len(menu["empty"])))
+            else:
+                folder = target[0]
+                lines.append(t["folder"].format(folder=_escape(folder)))
+                if kind == "folder":
+                    lines.append(
+                        t["summary"].format(count=len(folders[folder]), folders=1)
+                    )
+                else:
+                    name = target[1]
+                    groups = folders[folder][name]
+                    lines.append(_escape(name))
+                    if len(target) > 2:
+                        group = self._collect_ids_from_note([groups[target[2]]])
+                        lines.append(
+                            t["item"].format(index=target[2] + 1, count=len(group))
+                        )
+                        if kind == "file":
+                            lines.append(t["file"].format(index=target[3] + 1))
+                        if len(groups) == 1 and (kind == "group" or len(group) == 1):
+                            lines.append(t["last"])
+            row("delete", "remove", *args, style="danger")
+        else:
+            folder, name, *indices = args
+            groups = folders[folder][name]
+            title = _escape(name)
+            lines.append(t["folder"].format(folder=_escape(folder)))
+            if screen == "album":
+                lines.append(
+                    t["details"].format(
+                        groups=len(groups),
+                        files=len(self._collect_ids_from_note(groups)),
+                    )
+                )
+                lines.append(
+                    t["quick"].format(prefix=_escape(self.get_prefix()), name=title)
+                )
+                if menu["source"]:
+                    lines.append(t["order"])
+                    row("append", "append", folder, name, style="success")
+                else:
+                    rows.append(
+                        [
+                            button(t["send"], "send", *args, style="success"),
+                            button(t["add"], "open", "hint"),
+                        ]
+                    )
+                paginate(
+                    groups,
+                    lambda i, g: button(
+                        t["item"].format(
+                            index=i + 1, count=len(self._collect_ids_from_note([g]))
+                        ),
+                        "open",
+                        "group",
+                        folder,
+                        name,
+                        i,
+                    ),
+                )
+                rows.append(
+                    [
+                        button(
+                            t["rename"], "rename", folder, name, prompt="album_name"
+                        ),
+                        button(t["copy"], "open", "copy", folder, name),
+                    ]
+                )
+                row("delete_album", "open", "confirm", "album", *args, style="danger")
+            else:
+                ids = self._collect_ids_from_note([groups[indices[0]]])
+                lines.append(t["item"].format(index=indices[0] + 1, count=len(ids)))
+                if screen == "group":
+                    row("preview", "send", *args, style="success")
+                    if len(ids) > 1:
+                        paginate(
+                            ids,
+                            lambda i, item: button(
+                                t["file"].format(index=i + 1), "open", "file", *args, i
+                            ),
+                        )
+                    row(
+                        "delete_group",
+                        "open",
+                        "confirm",
+                        "group",
+                        *args,
+                        style="danger",
+                    )
+                else:
+                    lines.append(t["file"].format(index=indices[1] + 1))
+                    row("file_send", "send", *args, style="success")
+                    row("delete_file", "open", "confirm", "file", *args, style="danger")
+        footer = []
+        if len(menu["stack"]) > 1:
+            footer.append(
+                button(t["cancel" if screen == "confirm" else "back"], "back")
+            )
+        footer.append(button(t["close"], "close", style="danger"))
+        rows.append(footer)
+        text = f"<b>{title}</b>"
+        if notice:
+            lines.insert(0, t[notice])
+        if lines:
+            text += "\n<blockquote>" + "\n".join(lines) + "</blockquote>"
+        return text, rows
 
-        bad_list = "\n".join(f"• <code>{_escape(n)}</code> / <code>{_escape(f)}</code>" for f, n in broken)
-        token = self._new_pending({"kind": "check_broken", "broken": broken})
-        await call.edit(
-            self.strings["check_result_bad"].format(checked=checked, broken=len(broken), bad_list=bad_list),
-            reply_markup=[
-                [{"text": self.strings["btn_check_cleanup"], "callback": self._cb_check_cleanup, "args": (token,), "style": "danger"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}],
-            ],
-        )
+    def _reset(self, menu, *path):
+        menu["stack"] = [self._root(menu), *path]
+        menu["pages"] = [0] * len(path)
+        menu["page"] = 0
 
-    async def _cb_check_cleanup(self, call: InlineCall, token: str):
-        pending = self._pending.pop(token, None)
-        if not pending or pending.get("kind") != "check_broken":
-            await call.answer()
-            return
-        broken = pending["broken"]
+    async def _cleanup(self, ids):
+        used = {
+            item
+            for notes in self._folders().values()
+            for groups in notes.values()
+            for item in self._collect_ids_from_note(groups)
+        }
+        unused = set(ids) - used
+        if unused:
+            try:
+                await self._delete_messages_from_storage(sorted(unused))
+            except Exception:
+                logger.warning("Note storage cleanup failed", exc_info=True)
+                return "cleanup"
+        return "removed"
+
+    async def _remove(self, menu, kind, *target):
         folders = self._folders()
-        removed = 0
-        for folder, name in broken:
-            notes = folders.get(folder, {})
-            if name in notes:
-                del notes[name]
-                removed += 1
-            if not notes and folder != DEFAULT_FOLDER:
-                folders.pop(folder, None)
+        removed = []
+        self._reset(menu)
+        if kind == "clean":
+            for folder, name in menu["empty"]:
+                del folders[folder][name]
+        elif kind == "folder":
+            if target[0] == DEFAULT_FOLDER:
+                return "invalid"
+            for groups in folders.pop(target[0]).values():
+                removed.extend(self._collect_ids_from_note(groups))
+        else:
+            folder, name, *indices = target
+            groups = folders[folder][name]
+            if kind == "album":
+                removed = self._collect_ids_from_note(groups)
+                del folders[folder][name]
+            else:
+                index = indices[0]
+                ids = self._collect_ids_from_note([groups[index]])
+                if kind == "file":
+                    removed = [ids.pop(indices[1])]
+                    groups[index] = ids
+                else:
+                    removed = ids
+                if not ids or kind == "group":
+                    groups.pop(index)
+                if groups:
+                    self._reset(menu, ("album", folder, name))
+                else:
+                    del folders[folder][name]
         self._save_folders()
-        bad_list = "\n".join(f"• <code>{_escape(n)}</code> / <code>{_escape(f)}</code>" for f, n in broken)
-        await call.edit(
-            self.strings["check_cleaned"].format(count=removed, bad_list=bad_list),
-            reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}]],
-        )
+        revision = self._revision
+        result = await self._cleanup(removed)
+        if revision != self._revision:
+            self._reset(menu)
+        return result
+
+    async def _store(self, menu, folder, name, create):
+        chat, mid, album = menu["source"]
+        notes = self._folders()[folder]
+        if create and name in notes:
+            return "exists"
+        reply = await self._client.get_messages(chat, ids=mid)
+        if not self._valid_media(reply) or reply.grouped_id != album:
+            return "no_media"
+        stored = await self._store_media_to_storage(reply)
+        if menu["revision"] != self._revision or menu["id"] not in self._menus:
+            await self._cleanup(stored)
+            return "changed"
+        if create:
+            notes[name] = [stored]
+        else:
+            notes[name].append(stored)
+        self._save_folders()
+        menu["source"] = None
+        self._reset(menu, ("album", folder, name))
+        return "saved"
+
+    async def _check(self, menu):
+        broken = []
+        empty = []
+        for folder, name in self._entries():
+            ids = self._collect_ids_from_note(self._folders()[folder][name])
+            messages = await self._get_messages_from_storage(ids) if ids else []
+            if menu["revision"] != self._revision:
+                return "changed"
+            if len(messages) != len(ids):
+                raise ValueError("Incomplete storage response")
+            valid = sum(self._valid_media(m) for m in messages)
+            if not valid or valid != len(ids):
+                broken.append((folder, name))
+            if not valid:
+                empty.append((folder, name))
+        menu.update(broken=broken, empty=empty)
+        self._reset(menu, ("report",))
+        return ""
+
+    async def _act(self, menu, action, value):
+        op, *args = action
+        folders = self._folders()
+        if value is not None:
+            value = value.strip()
+            if not value or len(value) > 64 or not value.isprintable():
+                return "invalid"
+        if op == "open":
+            if args[0] == "new":
+                return await self._store(menu, args[1], value, True)
+            menu["stack"].append(tuple(args))
+            menu["pages"].append(menu["page"])
+            menu["page"] = 0
+        elif op == "back":
+            menu["stack"].pop()
+            menu["page"] = menu["pages"].pop()
+        elif op == "page":
+            menu["page"] = args[0]
+        elif op == "check":
+            return await self._check(menu)
+        elif op == "append":
+            return await self._store(menu, *args, False)
+        elif op == "remove":
+            return await self._remove(menu, *args)
+        elif op == "send":
+            folder, name, *indices = args
+            groups = deepcopy(folders[folder][name])
+            if indices:
+                ids = self._collect_ids_from_note([groups[indices[0]]])
+                groups = [[ids[indices[1]]]] if len(indices) > 1 else [ids]
+            sent = await self._send_note_to(groups, **menu["destination"])
+            return "sent" if sent else "broken"
+        elif op == "new_folder":
+            if value in folders:
+                return "exists"
+            folders[value] = {}
+            self._save_folders()
+            self._reset(menu, ("folders",), ("folder", value))
+            return "saved"
+        elif op == "rename":
+            folder = args[0]
+            items = folders if len(args) == 1 else folders[folder]
+            if value in items:
+                return "exists"
+            items[value] = items.pop(args[-1])
+            self._save_folders()
+            if len(args) == 1:
+                self._reset(menu, ("folders",), ("folder", value))
+            else:
+                self._reset(menu, ("album", folder, value))
+            return "saved"
+        elif op == "copy":
+            folder, name, dest = args
+            if name in folders[dest]:
+                return "exists"
+            folders[dest][name] = deepcopy(folders[folder][name])
+            self._save_folders()
+            self._reset(menu, ("album", dest, name))
+            return "saved"
+        return ""
+
+    async def _input(self, call, value, token, step, action):
+        await self._dispatch(call, token, step, action, value)
+
+    async def _click(self, call, token, step, action):
+        await self._dispatch(call, token, step, action, None)
+
+    async def _dispatch(self, call, token, step, action, value):
+        menu = self._menus.get(token)
+        if not menu or step != menu["step"]:
+            await call.answer(self.strings["expired"], show_alert=True)
+            return
+        if menu["busy"]:
+            await call.answer(self.strings["busy"])
+            return
+        menu["busy"] = True
+        try:
+            if action[0] == "close":
+                await call.delete()
+                self._menus.pop(token, None)
+                return
+            notice = "changed"
+            if menu["revision"] == self._revision:
+                try:
+                    if action[0] in ("check", "send", "append") or action[:2] == (
+                        "open",
+                        "new",
+                    ):
+                        await call.edit(
+                            f"<b>{self.strings['working']}</b>", reply_markup=[]
+                        )
+                    if menu["revision"] == self._revision:
+                        notice = await self._act(menu, action, value)
+                except Exception:
+                    logger.exception("Note action failed")
+                    notice = "error"
+            if notice == "changed" or (
+                menu["revision"] != self._revision
+                and notice not in ("saved", "removed", "cleanup")
+            ):
+                self._reset(menu)
+                notice = "changed"
+            menu["revision"] = self._revision
+            menu["step"] += 1
+            text, rows = self._view(menu, notice)
+            if await call.edit(text, reply_markup=rows) is False:
+                self._menus.pop(token, None)
+                await call.answer(self.strings["expired"], show_alert=True)
+        finally:
+            menu["busy"] = False
+
+    @staticmethod
+    def _valid_media(reply):
+        media = getattr(reply, "media", None)
+        return bool(media and not isinstance(media, MessageMediaWebPage))
 
     @loader.command(
-        ru_doc="Менеджер заметок (инлайн + папки)",
-        en_doc="Notes manager (inline + folders)",
+        ru_doc="Открыть альбомы. Ответьте на медиа для сохранения или укажите имя для отправки",
+        en_doc="Open albums. Reply to media to save it or specify a name to send",
     )
     async def note(self, message):
-        """Manage notes"""
-        args = utils.get_args_raw(message).strip()
-        await self._get_premium_status()
-        prefix = self.get_prefix()
-
+        """Open albums. Reply to media to save it or specify a name to send"""
         if not self._storage_topic or not self._asset_channel:
-            await utils.answer(message, self._get_str("storage_error"))
+            await utils.answer(message, self.strings["error"])
             return
-
-        if not args:
-            media = await self._grab_reply_media(message)
-            if media:
-                self._session["reply_media"] = media
-                await self.inline.form(
-                    text=self.strings["save_menu"],
-                    message=message,
-                    reply_markup=[
-                        [{"text": self.strings["btn_pick_folder"], "callback": self._cb_save_pick_folder, "args": (0,), "style": "primary"}],
-                        [{"text": self.strings["btn_new_folder"], "callback": self._cb_save_new_folder_start, "style": "primary"}],
-                        [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
-                    ],
-                    silent=True,
-                )
-            else:
-                self._session.pop("reply_media", None)
-                await self.inline.form(
-                    text=self._fmt_main(),
-                    message=message,
-                    reply_markup=self._markup_main(),
-                    silent=True,
-                )
-            return
-
-        parts = args.split(maxsplit=1)
-        cmd = parts[0].lower()
-
-        try:
-            if cmd == "folder":
-                name = parts[1].strip() if len(parts) > 1 else None
-                if not name:
-                    await utils.answer(message, self._get_str("name_required"))
-                    return
-                folders = self._folders()
-                if name in folders:
-                    await utils.answer(message, self._get_str("folder_exists").format(name=name))
-                    return
-                folders[name] = {}
-                self._save_folders()
-                await utils.answer(message, self._get_str("folder_created").format(name=name))
-                return
-
-            if cmd == "create":
-                name = parts[1].strip() if len(parts) > 1 else None
-                if not name:
-                    await utils.answer(message, self._get_str("name_required"))
-                    return
-                reply = await message.get_reply_message()
-                if not reply:
-                    await utils.answer(message, self._get_str("no_reply"))
-                    return
-                if not reply.media or isinstance(reply.media, MessageMediaWebPage):
-                    await utils.answer(message, self._get_str("no_media"))
-                    return
-                folders = self._folders()
-                notes = folders.setdefault(DEFAULT_FOLDER, {})
-                if name in notes:
-                    await utils.answer(message, self._get_str("exists").format(name=name, folder=DEFAULT_FOLDER))
-                    return
-                stored_ids = await self._store_media_to_storage(reply)
-                notes[name] = [stored_ids]
-                self._save_folders()
-                await utils.answer(message, self._get_str("created").format(name=name, folder=DEFAULT_FOLDER))
-                return
-
-            if cmd == "list":
-                folders = self._folders()
-                if not folders or not any(folders.values()):
-                    await utils.answer(message, self._get_str("no_notes"))
-                else:
-                    lines = []
-                    for folder in sorted(folders.keys()):
-                        notes = folders[folder]
-                        if not notes:
-                            continue
-                        lines.append(f"<b>{_escape(folder)}</b>")
-                        lines.extend(f"• <code>{_escape(n)}</code>" for n in sorted(notes.keys()))
-                    await utils.answer(
-                        message,
-                        "<b>Your notes:</b>\n<blockquote expandable>" + "\n".join(lines) + "</blockquote>",
+        name = utils.get_args_raw(message).strip()
+        reply = await message.get_reply_message()
+        forum = await self._is_forum_chat(message)
+        destination = dict(
+            chat_id=message.chat_id,
+            reply_id=reply.id if reply else None,
+            topic_id=self._get_topic_id(message) if forum else None,
+            is_forum=forum,
+        )
+        notice = ""
+        source = None
+        if name:
+            matches = [p for p in self._entries() if p[1] == name]
+            if len(matches) == 1:
+                folder, _ = matches[0]
+                try:
+                    sent = await self._send_note_to(
+                        deepcopy(self._folders()[folder][name]), **destination
                     )
+                except Exception:
+                    logger.exception("Note send failed")
+                    await utils.answer(message, self.strings["error"])
+                    return
+                if sent:
+                    await message.delete()
+                else:
+                    await utils.answer(message, self.strings["broken"])
                 return
-
-            name = args
-            folder, groups = self._find_note(name)
-            if folder is None:
-                await utils.answer(message, self._get_str("not_found").format(name=name))
-                return
-
-            await message.delete()
-            await self._send_note_to(name, groups, message=message)
-
-        except Exception as e:
-            logger.exception(f"[Note] Error: {e}")
-            try:
-                is_forum = await self._is_forum_chat(message)
-                topic_id = self._get_topic_id(message) if is_forum else None
-                await self._client.send_message(
-                    message.chat_id,
-                    self._get_str("storage_error"),
-                    reply_to=topic_id if (is_forum and topic_id) else None,
-                )
-            except Exception:
-                pass
-
-
-def re_sub_tags(text: str) -> str:
-    import re
-    return re.sub(r"<[^>]+>", "", str(text))
+            notice = "duplicate" if matches else "missing"
+        elif self._valid_media(reply):
+            source = (reply.chat_id, reply.id, reply.grouped_id)
+        elif reply:
+            notice = "no_media"
+        token = utils.rand(16)
+        menu = dict(
+            id=token,
+            step=0,
+            revision=self._revision,
+            source=source,
+            destination=destination,
+            busy=False,
+        )
+        self._reset(menu)
+        if notice == "duplicate":
+            self._reset(menu, ("matches", name))
+        text, rows = self._view(menu, notice)
+        while len(self._menus) >= 64:
+            self._menus.pop(next(iter(self._menus)))
+        self._menus[token] = menu
+        await self.inline.form(
+            text=text,
+            message=message,
+            reply_markup=rows,
+            silent=True,
+            force_me=True,
+            ttl=1800,
+            on_unload=lambda: self._menus.pop(token, None),
+        )
