@@ -2,152 +2,295 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 2)
+__version__ = (2, 0, 0)
 # meta developer: Execute_forge.t.me
 
+import asyncio
+import hashlib
+import io
+import json
 import logging
+import os
+import re
+import secrets
+import tempfile
+import time
+from collections import Counter, OrderedDict
+from copy import deepcopy
+from datetime import date, datetime, timedelta, timezone
+from html import escape
+from pathlib import Path
+from urllib.parse import urlsplit
 
-from datetime import datetime, timezone, timedelta
-
+import aiohttp
+from PIL import Image, ImageDraw, ImageFont
+from telethon.errors import BadRequestError
+from telethon.tl import functions
+from telethon.tl import types as tl
 from telethon.tl.types import (
-    Message,
-    InputMediaWebPage,
-    User,
     Channel,
-    Chat,
     ChannelForbidden,
+    Chat,
     ChatForbidden,
+    Message,
+    User,
 )
-from telethon.utils import get_peer_id
+from telethon.utils import get_input_user, get_peer_id
 
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
+PERIODS = ("day", "week", "month", "year")
+TRACKERS = ("messages", "text", "media", "dialogs", "reactions", "commands", "inline", "runtime")
+LEGACY = ("messages", "commands", "stickers", "photos", "videos", "inline")
+RANKS = ("chat", "cmd", "mod", "pack", "sticker")
+HISTORY = 730
 
 
 @loader.tds
 class Statistics(loader.Module):
-    """Account statistics and activity tracker"""
+    """Account statistics and personal activity reports"""
 
     strings = {
         "name": "Statistics",
-        "help": (
-            "<b>Statistics - Account Statistics</b>\n\n"
-            "<code>{prefix}stat</code> - account statistics\n"
-            "<code>{prefix}statd</code> - today activity\n"
-            "<code>{prefix}statw</code> - weekly activity\n"
-            "<code>{prefix}statm</code> - monthly activity\n"
-            "<code>{prefix}staty</code> - yearly activity\n"
-        ),
-        "account_stats": (
-            "<b>Account Statistics</b>\n"
-            "<blockquote><b>Folders:</b> <code>{folders}</code>\n"
-            "<b>Total chats:</b> <code>{chats}</code>\n"
-            "<b>Archived:</b> <code>{archived}</code></blockquote>\n"
-            "<blockquote><b>Users:</b> <code>{users}</code>\n"
-            "<b>Bots:</b> <code>{bots}</code>\n"
-            "<b>Groups:</b> <code>{groups}</code> (forums: <code>{forums}</code>)\n"
-            "<b>Channels:</b> <code>{channels}</code>\n"
-            "<b>Channel direct messages:</b> <code>{monoforums}</code>\n"
-            "<b>Deleted accounts:</b> <code>{deleted}</code></blockquote>\n"
-            "<blockquote><b>Contacts:</b> <code>{contacts}</code>\n"
-            "<b>Blocked:</b> <code>{blocked}</code></blockquote>\n"
-            "<blockquote><b>Timezone:</b> UTC{timezone_str}\n"
-            "<b>Current time:</b> {current_time}</blockquote>"
-        ),
-        "activity_stats": (
-            "<b>Activity - {period_name}</b>\n"
-            "<blockquote><b>Commands:</b> <code>{commands}</code>\n"
-            "<b>Messages:</b> <code>{messages}</code>\n"
-            "<b>Stickers:</b> <code>{stickers}</code>\n"
-            "<b>Photos:</b> <code>{photos}</code>\n"
-            "<b>Videos:</b> <code>{videos}</code>\n"
-            "<b>Inline queries:</b> <code>{inline}</code></blockquote>\n"
-            "<blockquote><b>Period:</b> {period_range}\n"
-            "<b>Timezone:</b> UTC{timezone_str}\n"
-            "<b>Current time:</b> {current_time}</blockquote>"
-        ),
-        "period_today": "Today",
-        "period_week": "This week",
-        "period_month": "This month",
-        "period_year": "This year",
-        "loading": "<b>Loading statistics...</b>",
+        "account_stats": "<b>Account Statistics</b>\n<blockquote><b>Folders:</b> <code>{folders}</code>\n<b>Total chats:</b> <code>{chats}</code>\n<b>Archived:</b> <code>{archived}</code></blockquote>\n<blockquote><b>Users:</b> <code>{users}</code>\n<b>Bots:</b> <code>{bots}</code>\n<b>Groups:</b> <code>{groups}</code> (forums: <code>{forums}</code>)\n<b>Channels:</b> <code>{channels}</code>\n<b>Channel direct messages:</b> <code>{monoforums}</code>\n<b>Deleted accounts:</b> <code>{deleted}</code></blockquote>\n<blockquote><b>Contacts:</b> <code>{contacts}</code>\n<b>Blocked:</b> <code>{blocked}</code></blockquote>\n<blockquote><b>Timezone:</b> UTC{timezone_str}\n<b>Current time:</b> {current_time}</blockquote>",
+        "overview": "Overview",
+        "account": "Account",
+        "messages": "Sent",
+        "incoming": "Received",
+        "replies": "Replies",
+        "forwards": "Forwards",
+        "edits": "Edits",
+        "letters": "Characters",
+        "words": "Words",
+        "length": "Mean text length",
+        "response": "Mean direct reply, s",
+        "reactions_sent": "Reactions given",
+        "reactions_received": "Reactions received",
+        "media": "Media",
+        "stickers": "Stickers",
+        "photos": "Photos",
+        "videos": "Videos",
+        "gifs": "GIF",
+        "documents": "Documents",
+        "music": "Audio",
+        "voice": "Voice notes",
+        "voice_s": "Voice duration, s",
+        "round": "Video notes",
+        "round_s": "Video notes, s",
+        "dialogs": "Dialogs",
+        "active": "Active dialogs",
+        "new": "First seen dialogs",
+        "private": "Direct messages",
+        "groups": "Group messages",
+        "channels": "Channel posts",
+        "commands": "Commands",
+        "modules": "Modules",
+        "failed": "Failed",
+        "success": "Completed",
+        "latency": "Mean duration, ms",
+        "inline": "Via bots",
+        "forms": "Forms opened",
+        "buttons": "Button taps",
+        "inputs": "Input submissions",
+        "queries": "Inline queries",
+        "runtime": "Feroku",
+        "starts": "Feroku starts",
+        "uptime": "Online, min",
+        "module_loaded": "Modules loaded",
+        "module_unloaded": "Modules unloaded",
+        "activity": "Activity",
+        "records": "Records",
+        "peak": "Peak hour",
+        "best": "Best day",
+        "streak": "Current streak, days",
+        "longest": "Longest streak",
+        "change": "Sent vs previous period",
+        "day": "Today",
+        "week": "Week",
+        "month": "Month",
+        "year": "Year",
+        "range": "Dates",
+        "prompt": "YYYY-MM-DD YYYY-MM-DD",
+        "invalid": "Choose two dates in the last 730 days, oldest first.",
+        "loading": "Collecting account statistics…",
+        "drawing": "Rendering report…",
+        "sending": "Report sent to Saved Messages",
+        "failure": "Could not complete the operation. Try again.",
+        "report": "Report",
+        "wrapped": "Period recap",
+        "chart": "Daily activity",
+        "heat": "By weekday and hour",
+        "top": "Top 5",
+        "back": "Back",
+        "close": "Close",
+        "refresh": "Refresh",
+        "settings": "Trackers",
+        "on": "On",
+        "off": "Off",
+        "text": "Text",
+        "reactions": "Reactions",
+        "app": "Mini App",
+        "verify": "Check URL",
+        "verify_botfather": "Check in BotFather",
+        "missing_app": "Telegram could not find the Statistics link. BotFather will check for existing apps before registration.",
+        "register": "Register Statistics",
+        "checking_bot": "Checking BotFather…",
+        "exists": "An app may already exist. Set its direct link in MINI_APP_LINK.",
+        "stopped": "Unexpected BotFather reply. Registration stopped. Check /myapps before retrying.",
+        "verified": "Telegram URL matches. No changes needed.",
+        "different": "Telegram points to a different URL. Nothing was changed.",
+        "needs_open": "Open this app in Telegram once to confirm, then check again.",
+        "no_link": "Set MINI_APP_LINK to the direct link for this inline bot.",
+        "unconfirmed": "Telegram could not confirm the URL. Try again later.",
+        "hosting_up": "Serverless page is available.",
+        "hosting_down": "Serverless health check failed.",
+        "preview": "Cover image",
+        "publish": "Publish snapshot",
+        "opening": "Checking Mini App…",
+        "deploy": "Publishing Mini App…",
+        "configured": "Set TGCLOUD_TOKEN in the module configuration. Use a separate CLI access token.",
+        "notice": "Publish anonymous totals for this period to your Telegram Serverless app. Only your account can request the report. Register this URL in BotFather.",
+        "conflict": "Unrelated static files found. Deployment stopped to preserve them.",
+        "open": "Open Mini App",
+        "available": "Activity since",
+        "partial": "Some account data is unavailable.",
+        "nodata": "No data yet",
+        "limit": "Limited to recent chats",
+        "missing": "Update Feroku for command and form events.",
+        "tz": "UTC offset in hours",
+        "banner": "Account banner URL",
+        "token": "Telegram Serverless CLI access token",
+        "link": "Mini App link from BotFather",
+        "sync": "Restore missing Mini App files automatically",
+        "stickertop": "Sticker sets",
+        "sentmedia": "Media · sent / received",
+        "ratio": "Sent share",
+        "snapshot": "Last snapshot",
+        "timeline": "Daily messages",
+        "hourly": "By hour",
+        "days": "Mon Tue Wed Thu Fri Sat Sun",
     }
 
     strings_ru = {
-        "help": (
-            "<b>Statistics - Статистика аккаунта</b>\n\n"
-            "<code>{prefix}stat</code> - статистика аккаунта\n"
-            "<code>{prefix}statd</code> - активность за сегодня\n"
-            "<code>{prefix}statw</code> - активность за неделю\n"
-            "<code>{prefix}statm</code> - активность за месяц\n"
-            "<code>{prefix}staty</code> - активность за год\n"
-        ),
-        "account_stats": (
-            "<b>Статистика аккаунта</b>\n"
-            "<blockquote><b>Папки:</b> <code>{folders}</code>\n"
-            "<b>Всего чатов:</b> <code>{chats}</code>\n"
-            "<b>В архиве:</b> <code>{archived}</code></blockquote>\n"
-            "<blockquote><b>Пользователи:</b> <code>{users}</code>\n"
-            "<b>Боты:</b> <code>{bots}</code>\n"
-            "<b>Группы:</b> <code>{groups}</code> (форумы: <code>{forums}</code>)\n"
-            "<b>Каналы:</b> <code>{channels}</code>\n"
-            "<b>Личка каналов:</b> <code>{monoforums}</code>\n"
-            "<b>Удаленные аккаунты:</b> <code>{deleted}</code></blockquote>\n"
-            "<blockquote><b>Контакты:</b> <code>{contacts}</code>\n"
-            "<b>Заблокировано:</b> <code>{blocked}</code></blockquote>\n"
-            "<blockquote><b>Часовой пояс:</b> UTC{timezone_str}\n"
-            "<b>Текущее время:</b> {current_time}</blockquote>"
-        ),
-        "activity_stats": (
-            "<b>Активность - {period_name}</b>\n"
-            "<blockquote><b>Команды:</b> <code>{commands}</code>\n"
-            "<b>Сообщения:</b> <code>{messages}</code>\n"
-            "<b>Стикеры:</b> <code>{stickers}</code>\n"
-            "<b>Фото:</b> <code>{photos}</code>\n"
-            "<b>Видео:</b> <code>{videos}</code>\n"
-            "<b>Инлайн запросы:</b> <code>{inline}</code></blockquote>\n"
-            "<blockquote><b>Период:</b> {period_range}\n"
-            "<b>Часовой пояс:</b> UTC{timezone_str}\n"
-            "<b>Текущее время:</b> {current_time}</blockquote>"
-        ),
-        "period_today": "Сегодня",
-        "period_week": "Эта неделя",
-        "period_month": "Этот месяц",
-        "period_year": "Этот год",
-        "loading": "<b>Загрузка статистики...</b>",
+        "account_stats": "<b>Статистика аккаунта</b>\n<blockquote><b>Папки:</b> <code>{folders}</code>\n<b>Всего чатов:</b> <code>{chats}</code>\n<b>В архиве:</b> <code>{archived}</code></blockquote>\n<blockquote><b>Пользователи:</b> <code>{users}</code>\n<b>Боты:</b> <code>{bots}</code>\n<b>Группы:</b> <code>{groups}</code> (форумы: <code>{forums}</code>)\n<b>Каналы:</b> <code>{channels}</code>\n<b>Личка каналов:</b> <code>{monoforums}</code>\n<b>Удаленные аккаунты:</b> <code>{deleted}</code></blockquote>\n<blockquote><b>Контакты:</b> <code>{contacts}</code>\n<b>Заблокировано:</b> <code>{blocked}</code></blockquote>\n<blockquote><b>Часовой пояс:</b> UTC{timezone_str}\n<b>Текущее время:</b> {current_time}</blockquote>",
+        "overview": "Обзор",
+        "account": "Аккаунт",
+        "messages": "Отправлено",
+        "incoming": "Получено",
+        "replies": "Ответы",
+        "forwards": "Пересылки",
+        "edits": "Правки",
+        "letters": "Символы",
+        "words": "Слова",
+        "length": "Средняя длина текста",
+        "response": "Среднее время ответа в ЛС, с",
+        "reactions_sent": "Реакции от меня",
+        "reactions_received": "Реакции мне",
+        "media": "Медиа",
+        "stickers": "Стикеры",
+        "photos": "Фото",
+        "videos": "Видео",
+        "gifs": "GIF",
+        "documents": "Документы",
+        "music": "Музыка",
+        "voice": "Голосовые",
+        "voice_s": "Голосовые, с",
+        "round": "Кружочки",
+        "round_s": "Кружочки, с",
+        "dialogs": "Диалоги",
+        "active": "Активные диалоги",
+        "new": "Впервые замечены",
+        "private": "Личные сообщения",
+        "groups": "Сообщения в группах",
+        "channels": "Посты каналов",
+        "commands": "Команды",
+        "modules": "Модули",
+        "failed": "Ошибки",
+        "success": "Завершено",
+        "latency": "Среднее время, мс",
+        "inline": "Через ботов",
+        "forms": "Открыто форм",
+        "buttons": "Нажатия",
+        "inputs": "Вводы",
+        "queries": "Инлайн-запросы",
+        "runtime": "Feroku",
+        "starts": "Запуски Feroku",
+        "uptime": "В сети, мин",
+        "module_loaded": "Загрузки модулей",
+        "module_unloaded": "Выгрузки модулей",
+        "activity": "Активность",
+        "records": "Рекорды",
+        "peak": "Пиковый час",
+        "best": "Лучший день",
+        "streak": "Серия дней",
+        "longest": "Лучшая серия",
+        "change": "К прошлому периоду",
+        "day": "Сегодня",
+        "week": "Неделя",
+        "month": "Месяц",
+        "year": "Год",
+        "range": "Даты",
+        "prompt": "ГГГГ-ММ-ДД ГГГГ-ММ-ДД",
+        "invalid": "Укажи две даты за последние 730 дней, сначала раннюю.",
+        "loading": "Собираю статистику аккаунта…",
+        "drawing": "Рисую отчёт…",
+        "sending": "Отчёт отправлен в Избранное",
+        "failure": "Не удалось выполнить операцию. Попробуй ещё раз.",
+        "report": "Отчёт",
+        "wrapped": "Итоги периода",
+        "chart": "По дням",
+        "heat": "По дням недели и часам",
+        "top": "Топ 5",
+        "back": "Назад",
+        "close": "Закрыть",
+        "refresh": "Обновить",
+        "settings": "Трекеры",
+        "on": "Вкл",
+        "off": "Выкл",
+        "text": "Текст",
+        "reactions": "Реакции",
+        "app": "Мини-приложение",
+        "verify": "Проверить URL",
+        "verify_botfather": "Проверить в BotFather",
+        "missing_app": "Telegram не нашёл ссылку Statistics. Перед регистрацией проверю список приложений у BotFather.",
+        "register": "Создать Statistics",
+        "checking_bot": "Проверяю BotFather…",
+        "exists": "Приложение уже может существовать. Укажи его прямую ссылку в MINI_APP_LINK.",
+        "stopped": "Неожиданный ответ BotFather. Регистрация остановлена. Перед повтором проверь /myapps.",
+        "verified": "URL в Telegram совпадает. Изменения не нужны.",
+        "different": "В Telegram указан другой URL. Настройки не изменены.",
+        "needs_open": "Сначала открой приложение в Telegram и подтверди запуск. Затем повтори проверку.",
+        "no_link": "Укажи в MINI_APP_LINK прямую ссылку на приложение этого инлайн-бота.",
+        "unconfirmed": "Не удалось подтвердить URL через Telegram. Повтори проверку позже.",
+        "hosting_up": "Страница Serverless доступна.",
+        "hosting_down": "Страница Serverless не прошла проверку.",
+        "preview": "Обложка",
+        "publish": "Обновить снимок",
+        "opening": "Проверяю приложение…",
+        "deploy": "Публикую приложение…",
+        "configured": "Укажи TGCLOUD_TOKEN в конфиге модуля. Нужен отдельный токен CLI.",
+        "notice": "Опубликуй сводку без имён за выбранный период в Telegram Serverless. Запросить отчёт сможет только твой аккаунт. Укажи этот URL в BotFather.",
+        "conflict": "Найдены другие статические файлы. Публикация остановлена, чтобы их сохранить.",
+        "open": "Открыть приложение",
+        "available": "Наблюдение с",
+        "partial": "Часть данных аккаунта недоступна.",
+        "nodata": "Пока нет данных",
+        "limit": "Учтены недавние чаты",
+        "missing": "Обнови Feroku для учёта команд и форм.",
+        "tz": "Смещение UTC в часах",
+        "banner": "Ссылка на баннер аккаунта",
+        "token": "Токен CLI Telegram Serverless",
+        "link": "Ссылка на приложение из BotFather",
+        "sync": "Автоматически восстанавливать отсутствующие файлы приложения",
+        "stickertop": "Наборы стикеров",
+        "sentmedia": "Медиа · отправлено / получено",
+        "ratio": "Доля исходящих",
+        "snapshot": "Последний снимок",
+        "timeline": "Сообщения по дням",
+        "hourly": "По часам",
+        "days": "Пн Вт Ср Чт Пт Сб Вс",
     }
-
-    def __init__(self):
-        self.config = loader.ModuleConfig(
-            loader.ConfigValue(
-                "timezone_offset", 3, "UTC offset (-12 to 12)",
-                validator=loader.validators.Integer(minimum=-12, maximum=12),
-            ),
-            loader.ConfigValue(
-                "banner_url", "", "Banner image URL for message preview",
-                validator=loader.validators.String(),
-            ),
-        )
-
-    async def client_ready(self, client, db):
-        self._client = client
-        self._db = db
-        self._me = await client.get_me()
-        self._ensure_counters()
-
-    def _ensure_counters(self):
-        periods = ["day", "week", "month", "year"]
-        types = ["commands", "messages", "stickers", "photos", "videos", "inline"]
-        for period in periods:
-            for t in types:
-                key = f"cnt_{period}_{t}"
-                if self._db.get("Statistics", key) is None:
-                    self._db.set("Statistics", key, 0)
-            reset_key = f"cnt_{period}_reset_ts"
-            if self._db.get("Statistics", reset_key) is None:
-                start_ts = int(self._period_start(period).timestamp())
-                self._db.set("Statistics", reset_key, start_ts)
 
     def _tz(self):
         return timezone(timedelta(hours=self.config["timezone_offset"]))
@@ -161,69 +304,6 @@ class Statistics(loader.Module):
     def _tz_label(self):
         o = self.config["timezone_offset"]
         return f"+{o}" if o >= 0 else str(o)
-
-    def _period_start(self, period):
-        now = self._now()
-        if period == "day":
-            return now.replace(hour=0, minute=0, second=0, microsecond=0)
-        elif period == "week":
-            start = now - timedelta(days=now.weekday())
-            return start.replace(hour=0, minute=0, second=0, microsecond=0)
-        elif period == "month":
-            return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        elif period == "year":
-            return now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-        return now
-
-    def _period_range_str(self, period):
-        start = self._period_start(period)
-        now = self._now()
-        return f"{start.strftime('%d.%m.%Y %H:%M')} - {now.strftime('%d.%m.%Y %H:%M')}"
-
-    def _maybe_reset_period(self, period):
-        reset_key = f"cnt_{period}_reset_ts"
-        stored_ts = self._db.get("Statistics", reset_key) or 0
-        current_start_ts = int(self._period_start(period).timestamp())
-        if current_start_ts > stored_ts:
-            types = ["commands", "messages", "stickers", "photos", "videos", "inline"]
-            for t in types:
-                self._db.set("Statistics", f"cnt_{period}_{t}", 0)
-            self._db.set("Statistics", reset_key, current_start_ts)
-
-    def _increment(self, event_type):
-        periods = ["day", "week", "month", "year"]
-        for period in periods:
-            self._maybe_reset_period(period)
-            key = f"cnt_{period}_{event_type}"
-            val = self._db.get("Statistics", key) or 0
-            self._db.set("Statistics", key, val + 1)
-
-    def _get_counts(self, period):
-        self._maybe_reset_period(period)
-        types = ["commands", "messages", "stickers", "photos", "videos", "inline"]
-        counts = {}
-        for t in types:
-            counts[t] = self._db.get("Statistics", f"cnt_{period}_{t}") or 0
-        return counts
-
-    async def _get_media(self):
-        url = self.config["banner_url"]
-        if url:
-            return InputMediaWebPage(url, optional=True)
-        return None
-
-    async def _answer_with_media(self, message, text):
-        media = await self._get_media()
-        try:
-            await utils.answer(
-                message,
-                text,
-                file=media,
-                parse_mode="html",
-                invert_media=True,
-            )
-        except Exception:
-            await utils.answer(message, text, parse_mode="html")
 
     def _dialog_kind(self, ent):
         if isinstance(ent, User):
@@ -260,7 +340,9 @@ class Statistics(loader.Module):
                 if key in seen:
                     continue
                 seen.add(key)
-                if isinstance(ent, Chat) and (getattr(ent, "migrated_to", None) or getattr(ent, "deactivated", False)):
+                if isinstance(ent, Chat) and (
+                    getattr(ent, "migrated_to", None) or getattr(ent, "deactivated", False)
+                ):
                     continue
                 counts["chats"] += 1
                 if d.archived:
@@ -272,193 +354,1263 @@ class Statistics(loader.Module):
                     counts[kind] += 1
                 if kind == "groups" and getattr(ent, "forum", False):
                     counts["forums"] += 1
-        except Exception as e:
-            logger.error(f"[Statistics] dialogs count failed: {e}")
+        except Exception:
+            counts["partial"] = True
         return counts
 
-    @loader.watcher("out", "only_messages")
-    async def watcher(self, message: Message):
-        if not getattr(message, "out", False):
+    def __init__(self):
+        def option(name, default, label, validator):
+            return loader.ConfigValue(name, default, lambda: self.strings[label], validator=validator)
+
+        self.config = loader.ModuleConfig(
+            option("timezone_offset", 3, "tz", loader.validators.Integer(minimum=-12, maximum=14)),
+            option("banner_url", "", "banner", loader.validators.String()),
+            option("TGCLOUD_TOKEN", "", "token", loader.validators.Hidden()),
+            option("MINI_APP_LINK", "", "link", loader.validators.String()),
+            option("AUTO_RESTORE", False, "sync", loader.validators.Boolean()),
+        )
+
+    def _dates(self, period):
+        today = self._now().date()
+        if period == "day":
+            return today, today
+        if period == "week":
+            return today - timedelta(days=today.weekday()), today
+        if period == "month":
+            return today.replace(day=1), today
+        if period == "year":
+            return today.replace(month=1, day=1), today
+        start, end = map(date.fromisoformat, period.split())
+        if not today - timedelta(days=HISTORY - 1) <= start <= end <= today:
+            raise ValueError
+        return start, end
+
+    def _initial(self):
+        old = {}
+        for period in PERIODS:
+            start = self._dates(period)[0]
+            reset = self.get(f"cnt_{period}_reset_ts", 0)
+            if reset and datetime.fromtimestamp(reset, self._tz()).date() == start:
+                old[period] = [start.isoformat(), {k: self.get(f"cnt_{period}_{k}", 0) for k in LEGACY}]
+        return dict(
+            since=self._now().date().isoformat(),
+            legacy=old,
+            days={},
+            disabled=[],
+            salt=secrets.token_hex(16),
+            seen={},
+            record=[0, ""],
+        )
+
+    async def client_ready(self, client, db):
+        self._client, self._db = client, db
+        self._owner = client.tg_id
+        self._data = self.get("activity_v2") or self._initial()
+        self._disabled = set(self._data["disabled"])
+        self._dirty = True
+        self._recent = OrderedDict()
+        self._pending = OrderedDict()
+        self._reaction_state = OrderedDict()
+        self._account_cache = None
+        self._account_lock = asyncio.Lock()
+        self._cloud_lock = asyncio.Lock()
+        self._clock = time.monotonic()
+        self._last_check = -1800
+        self._hooks = hasattr(self.allmodules, "subscribe_activity")
+        if self._hooks:
+            self.allmodules.subscribe_activity(self._event)
+        if "runtime" not in self._disabled and not getattr(self.allmodules, "_statistics_started", False):
+            self._add(starts=1)
+        self.allmodules._statistics_started = True
+        self._flush()
+        self._url_status = None
+        self._url_lock = asyncio.Lock()
+        if self._base_url():
+            await self._check_url(refresh=True)
+        self._worker = self.create_task(self._maintain())
+
+    async def on_unload(self):
+        if getattr(self, "_hooks", False):
+            self.allmodules.unsubscribe_activity(self._event)
+        if worker := getattr(self, "_worker", None):
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+            self._tick()
+            self._flush()
+
+    def _tick(self):
+        now = time.monotonic()
+        seconds = int(now - self._clock)
+        self._clock += seconds
+        if seconds and "runtime" not in self._disabled:
+            self._add(seconds=seconds)
+
+    def _flush(self):
+        if self._dirty:
+            self._data["disabled"] = sorted(self._disabled)
+            if self.set("activity_v2", deepcopy(self._data)) is not False:
+                self._dirty = False
+
+    async def _maintain(self):
+        while True:
+            await asyncio.sleep(30)
+            try:
+                self._tick()
+                self._flush()
+                if (
+                    self.config["AUTO_RESTORE"]
+                    and self._base_url()
+                    and time.monotonic() - self._last_check >= 1800
+                ):
+                    self._last_check = time.monotonic()
+                    async with self._cloud_lock:
+                        await self._ensure_app(self._data.get("snapshot_period", "month"))
+            except Exception as exc:
+                logger.warning("Statistics maintenance: %s", type(exc).__name__)
+
+    def _bucket(self):
+        today = self._now().date()
+        key = today.isoformat()
+        days = self._data["days"]
+        if key not in days:
+            floor = (today - timedelta(days=HISTORY - 1)).isoformat()
+            for old in list(days):
+                if old < floor:
+                    del days[old]
+            days[key] = {}
+        self._dirty = True
+        return days[key]
+
+    def _add(self, **values):
+        bucket = self._bucket()
+        for k, v in values.items():
+            bucket[k] = bucket.get(k, 0) + v
+        if values.get("messages") and bucket["messages"] > self._data["record"][0]:
+            self._data["record"] = [bucket["messages"], self._now().date().isoformat()]
+
+    def _rank(self, kind, key):
+        bucket = self._bucket()
+        table = bucket.setdefault(kind, {})
+        if key not in table and len(table) >= 256:
+            bucket["limited"] = 1
             return
+        table[key] = table.get(key, 0) + 1
 
-        text = getattr(message, "raw_text", "") or ""
-        prefixes = self.allmodules.get_prefixes()
+    def _event(self, kind, command="", module="", elapsed_ms=0):
+        if kind.startswith("command_") and "commands" not in self._disabled:
+            if kind == "command_started":
+                self._add(commands=1)
+                self._rank("cmd", command)
+                self._rank("mod", module)
+            elif kind in ("command_finished", "command_failed"):
+                self._add(ms=elapsed_ms, **{"success" if kind == "command_finished" else "failed": 1})
+        elif kind in ("module_loaded", "module_unloaded") and "runtime" not in self._disabled:
+            self._add(**{kind: 1})
+        elif kind in ("inline_input", "form_opened") and "inline" not in self._disabled:
+            self._add(**{"forms" if kind == "form_opened" else "inputs": 1})
 
-        is_command = False
-        for p in prefixes:
-            if text.startswith(p):
-                is_command = True
-                break
+    @staticmethod
+    def _remember(table, key, value):
+        table[key] = value
+        table.move_to_end(key)
+        if len(table) > 4096:
+            table.popitem(last=False)
 
-        if is_command:
-            self._increment("commands")
+    def _dialog(self, message, chat, out):
+        tag = hashlib.blake2s(
+            str(chat).encode(), key=bytes.fromhex(self._data["salt"]), digest_size=8
+        ).hexdigest()
+        self._rank("chat", tag)
+        seen = self._data["seen"]
+        if tag not in seen:
+            if len(seen) < 10000:
+                seen[tag] = 1
+                self._add(new=1)
+            else:
+                self._add(limited=1)
+        private = message.is_private
+        self._add(**{"private" if private else "groups" if message.is_group else "channels": 1})
+        if not private or chat == self._owner:
+            return
+        if not out:
+            self._remember(self._pending, chat, time.monotonic())
+        elif chat in self._pending:
+            self._add(reply_s=int(time.monotonic() - self._pending.pop(chat)), answered=1)
 
-        self._increment("messages")
+    def _media(self, m):
+        def count(**values):
+            if m.out:
+                self._add(**values)
+            else:
+                self._add(**{"in_" + k: v for k, v in values.items()})
 
-        if getattr(message, "sticker", None):
-            self._increment("stickers")
-        elif getattr(message, "photo", None):
-            self._increment("photos")
-        elif getattr(message, "video", None):
-            self._increment("videos")
+        if m.sticker:
+            count(stickers=1)
+            if not m.out:
+                return
+            self._rank("sticker", str(m.sticker.id))
+            for attr in m.sticker.attributes:
+                if isinstance(attr, tl.DocumentAttributeSticker):
+                    pack = getattr(attr.stickerset, "short_name", None) or getattr(
+                        attr.stickerset, "id", None
+                    )
+                    if pack:
+                        self._rank("pack", str(pack))
+                    break
+        elif m.photo and not m.web_preview:
+            count(photos=1)
+        elif m.voice or m.video_note:
+            duration = round(m.file.duration or 0)
+            if m.voice:
+                count(voice=1, voice_s=duration)
+            else:
+                count(round=1, round_s=duration)
+        elif m.gif:
+            count(gifs=1)
+        elif m.video:
+            count(videos=1)
+        elif m.audio:
+            count(music=1)
+        elif m.document:
+            count(documents=1)
 
-        if getattr(message, "via_bot_id", None):
-            self._increment("inline")
+    @loader.watcher("only_messages")
+    async def watcher(self, message: Message):
+        if not isinstance(message, Message) or message.action or not message.chat_id or not message.id:
+            return
+        chat = message.chat_id
+        out = bool(message.out)
+        key = (chat, message.id)
+        if key in self._recent:
+            return
+        self._remember(self._recent, key, out)
+        if "messages" not in self._disabled:
+            self._add(**{"messages" if out else "incoming": 1})
+            if out:
+                self._add(
+                    replies=int(bool(message.is_reply)),
+                    forwards=int(bool(message.fwd_from)),
+                    **{f"h{self._now().hour}": 1},
+                )
+        if "dialogs" not in self._disabled:
+            self._dialog(message, chat, out)
+        if "media" not in self._disabled and message.media:
+            self._media(message)
+        if not out:
+            return
+        if "text" not in self._disabled and message.raw_text:
+            self._add(letters=len(message.raw_text), words=len(message.raw_text.split()), texts=1)
+        if message.via_bot_id and "inline" not in self._disabled:
+            self._add(inline=1)
+        if not self._hooks and "commands" not in self._disabled and not message.fwd_from:
+            for prefix in sorted(self.get_prefixes(), key=len, reverse=True):
+                if (message.raw_text or "").startswith(prefix):
+                    parts = message.raw_text[len(prefix) :].split()
+                    if parts:
+                        cmd, fn = self.allmodules.dispatch(parts[0])
+                        if fn:
+                            self._event(
+                                "command_started", cmd.split()[0], type(getattr(fn, "__self__", fn)).__name__
+                            )
+                    break
+
+    @loader.raw_handler(tl.UpdateEditMessage, tl.UpdateEditChannelMessage, tl.UpdateMessageReactions)
+    async def activity_update(self, update):
+        if not isinstance(update, tl.UpdateMessageReactions):
+            m = update.message
+            if (
+                "messages" not in self._disabled
+                and getattr(m, "out", False)
+                and getattr(m, "edit_date", None)
+                and not m.edit_hide
+            ):
+                self._add(edits=1)
+            return
+        if "reactions" in self._disabled or update.reactions.min:
+            return
+        key = (get_peer_id(update.peer), update.msg_id)
+        counts = update.reactions.results
+        own = {bytes(r.reaction) for r in counts if r.chosen_order is not None}
+        others = max(0, sum(r.count for r in counts) - len(own))
+        old = self._reaction_state.get(key)
+        self._remember(self._reaction_state, key, (own, others))
+        if old is None and key not in self._recent:
+            return
+        prior, total = old or (set(), 0)
+        self._add(
+            reactions_sent=len(own - prior),
+            reactions_received=max(0, others - total) if self._recent.get(key) else 0,
+        )
+
+    @loader.need_update("inline_query")
+    async def on_query(self, event):
+        if event.sender_id == self._owner and "inline" not in self._disabled:
+            self._add(queries=1)
+
+    @loader.need_update("callback_query")
+    async def on_button(self, event):
+        if event.sender_id == self._owner and "inline" not in self._disabled:
+            self._add(buttons=1)
+
+    def _report(self, period):
+        start, end = self._dates(period)
+        size = (end - start).days + 1
+        days = self._data["days"]
+        totals = Counter()
+        ranks = {k: Counter() for k in RANKS}
+        series = []
+        heat = [[0] * 24 for _ in range(7)]
+        previous = 0
+        for offset in range(size):
+            current = start + timedelta(days=offset)
+            previous += days.get((current - timedelta(days=size)).isoformat(), {}).get("messages", 0)
+            row = days.get(current.isoformat(), {})
+            series.append(row.get("messages", 0))
+            for key, v in row.items():
+                if key in ranks:
+                    ranks[key].update(v)
+                else:
+                    totals[key] += v
+            for i in range(24):
+                heat[current.weekday()][i] += row.get(f"h{i}", 0)
+        legacy = self._data["legacy"].get(period)
+        if legacy and legacy[0] == start.isoformat():
+            totals.update(legacy[1])
+        hours = [totals[f"h{i}"] for i in range(24)]
+        longest = streak = 0
+        today = self._now().date()
+        for i in range(HISTORY - 1, -1, -1):
+            active = days.get((today - timedelta(days=i)).isoformat(), {}).get("messages")
+            streak = streak + 1 if active else 0
+            longest = max(longest, streak)
+        record, when = self._data["record"]
+        sent = totals["messages"]
+        totals.update(active=len(ranks["chat"]), streak=streak, longest=longest)
+        totals["best"] = f"{when} · {record}" if record else "-"
+        totals["peak"] = f"{hours.index(max(hours)):02}:00" if any(hours) else "-"
+        totals["change"] = (
+            f"{(sent - previous) * 100 / previous:+.1f}%"
+            if previous
+            and (start - timedelta(days=size)).isoformat()
+            >= max(self._data["since"], (today - timedelta(days=HISTORY - 1)).isoformat())
+            else "-"
+        )
+        totals["ratio"] = (
+            f"{sent * 100 / (sent + totals['incoming']):.1f}%" if sent + totals["incoming"] else "-"
+        )
+        totals["uptime"] = totals["seconds"] // 60
+        for key, num, den in (
+            ("length", "letters", totals["texts"]),
+            ("response", "reply_s", totals["answered"]),
+            ("latency", "ms", totals["success"] + totals["failed"]),
+        ):
+            totals[key] = round(totals[num] / den, 1) if den else "-"
+        return dict(
+            start=str(start), end=str(end), totals=totals, ranks=ranks, series=series, heat=heat, hours=hours
+        )
+
+    async def _account(self, refresh):
+        from telethon.tl.functions.contacts import GetBlockedRequest, GetContactsRequest
+        from telethon.tl.functions.messages import GetDialogFiltersRequest
+
+        async with self._account_lock:
+            if not refresh and self._account_cache and time.monotonic() - self._account_cache[0] < 300:
+                return self._account_cache[1]
+            data = await self._count_dialogs()
+            partial = data.pop("partial", False)
+            for key, req, extract in (
+                ("contacts", GetContactsRequest(hash=0), lambda r: sum(not u.is_self for u in r.users)),
+                (
+                    "folders",
+                    GetDialogFiltersRequest(),
+                    lambda r: sum(hasattr(f, "id") for f in getattr(r, "filters", r)),
+                ),
+                (
+                    "blocked",
+                    GetBlockedRequest(offset=0, limit=1),
+                    lambda r: r.count if hasattr(r, "count") else len(r.blocked),
+                ),
+            ):
+                try:
+                    data[key] = extract(await asyncio.wait_for(self._client(req), 12))
+                except Exception:
+                    partial = True
+                    data[key] = "?"
+            if partial:
+                data["partial"] = True
+            else:
+                self._data["account"] = dict(data, date=self._now_str())
+                self._dirty = True
+            self._account_cache = (time.monotonic(), data)
+            return data
+
+    def _account_text(self, data):
+        text = self.strings["account_stats"].format(
+            **data, timezone_str=self._tz_label(), current_time=self._now_str()
+        )
+        if data.get("partial"):
+            text += "\n" + self.strings["partial"]
+        return text
+
+    def _render(self, section, report):
+        t = self.strings
+        v = report["totals"]
+        fields = {
+            "overview": "messages incoming ratio commands active peak change",
+            "messages": "messages incoming replies forwards edits words letters length response reactions_sent reactions_received",
+            "media": "photos videos stickers gifs documents music voice voice_s round round_s",
+            "dialogs": "active new private groups channels",
+            "commands": "commands success failed latency",
+            "modules": "commands module_loaded module_unloaded",
+            "inline": "inline forms buttons inputs queries",
+            "runtime": "starts uptime module_loaded module_unloaded failed",
+            "records": "best streak longest",
+            "activity": "messages peak change",
+        }
+        heading = t["sentmedia"] if section == "media" else t[section]
+        lines = [
+            f"<b>Statistics · {heading}</b>",
+            f"<code>{report['start']} / {report['end']} · UTC{self._tz_label()}</code>",
+        ]
+        if section == "settings":
+            return lines[0] + "\n<blockquote>" + t["settings"] + "</blockquote>"
+        rows = [f"{t[key]} <b>{v[key]}</b>" for key in fields[section].split()]
+        if section == "media":
+            rows = [f"{t[key]} <b>{v[key]} / {v['in_' + key]}</b>" for key in fields[section].split()]
+        lines.append("<blockquote>" + "\n".join(rows) + "</blockquote>")
+        for kind in {
+            "dialogs": ["chat"],
+            "commands": ["cmd"],
+            "modules": ["mod"],
+            "media": ["pack", "sticker"],
+        }.get(section, []):
+            counts = report["ranks"][kind]
+            if not counts:
+                continue
+            lines.append("<b>" + t[{"pack": "stickertop", "sticker": "stickers"}.get(kind, "top")] + "</b>")
+            for key, n in counts.most_common(5):
+                label = "#" + key[:8] if kind == "chat" else key
+                lines.append(f"<code>{escape(label[:30])}</code> · {n} ({100 * n / counts.total():.1f}%)")
+        if section == "activity":
+            lines.append("<b>" + t["hourly"] + "</b>")
+            hours = report["hours"]
+            for i in range(0, 24, 4):
+                lines.append(
+                    "<code>" + "   ".join(f"{h:02}h {hours[h]}" for h in range(i, i + 4)) + "</code>"
+                )
+            lines.append(" · ".join(f"{d} {sum(row)}" for d, row in zip(t["days"].split(), report["heat"])))
+        if v["limited"]:
+            lines.append(t["limit"])
+        if not self._hooks:
+            lines.append(t["missing"])
+        lines.append(f"<i>{t['available']} {self._data['since']}</i>")
+        return "\n".join(lines)
+
+    def _button(self, key, fn, *args, active=False):
+        return {
+            "text": self.strings[key],
+            "callback": fn,
+            "args": args,
+            "style": "success" if active else "primary",
+        }
+
+    def _markup(self, section, period):
+        b = self._button
+        close = {"text": self.strings["close"], "action": "close", "style": "danger"}
+        back = b("back", self._page, "overview", period)
+        if section == "settings":
+            rows = []
+            for key in TRACKERS:
+                enabled = key not in self._disabled
+                btn = b(key, self._toggle, key, period, active=enabled)
+                btn["text"] += " · " + self.strings["on" if enabled else "off"]
+                if not rows or len(rows[-1]) == 2:
+                    rows.append([])
+                rows[-1].append(btn)
+            return rows + [[back, close]]
+        if section == "account":
+            return [[b("refresh", self._page, section, period, True), back, close]]
+        dates = [b(p, self._page, section, p, active=p == period) for p in PERIODS]
+        rows = [
+            dates,
+            [
+                {
+                    "text": self.strings["range"],
+                    "input": self.strings["prompt"],
+                    "handler": self._range,
+                    "args": (section,),
+                    "style": "primary",
+                }
+            ],
+        ]
+        if section == "overview":
+            for pair in (
+                ("account", "activity"),
+                ("messages", "media"),
+                ("dialogs", "commands"),
+                ("modules", "inline"),
+                ("runtime", "records"),
+            ):
+                rows.append([b(k, self._page, k, period) for k in pair])
+            rows += [
+                [b("report", self._reports, period), b("app", self._cloud, period)],
+                [
+                    b("refresh", self._page, section, period),
+                    b("settings", self._page, "settings", period),
+                    close,
+                ],
+            ]
+        else:
+            rows.append([back, b("refresh", self._page, section, period), close])
+        return rows
+
+    async def _toggle(self, call, key, period):
+        self._tick()
+        self._disabled.symmetric_difference_update({key})
+        if key == "dialogs":
+            self._pending.clear()
+        if key == "reactions":
+            self._reaction_state.clear()
+        self._dirty = True
+        self._flush()
+        await self._page(call, "settings", period)
+
+    async def _range(self, call, value, section):
+        try:
+            a, b = value.strip().split()
+            period = f"{a} {b}"
+            self._dates(period)
+        except ValueError:
+            await call.edit(self.strings["invalid"], reply_markup=self._markup(section, "day"))
+            return
+        await self._page(call, section, period)
+
+    async def _page(self, call, section, period, refresh=False):
+        if section == "account":
+            await call.edit(self.strings["loading"], reply_markup=[])
+            try:
+                text = self._account_text(await asyncio.wait_for(self._account(refresh), 90))
+            except Exception:
+                text = self.strings["failure"]
+        else:
+            try:
+                report = self._report(period)
+                text = self._render(section, report)
+                if section == "overview":
+                    await call.edit(self.strings["drawing"], reply_markup=[])
+                    await self._summary(call, period, report)
+                    return
+            except ValueError:
+                period = "day"
+                text = self.strings["invalid"]
+        await call.edit(text, reply_markup=self._markup(section, period))
 
     @loader.command(
-        ru_doc="Статистика аккаунта",
-        en_doc="Account statistics",
+        ru_doc="Открыть статистику аккаунта и активности.", en_doc="Open account and activity statistics."
     )
     async def stat(self, message: Message):
-        """Account statistics"""
-        args = utils.get_args_raw(message)
-        prefix = self.get_prefix()
-
-        if args:
-            await self._answer_with_media(
-                message,
-                self.strings["help"].format(prefix=prefix),
-            )
+        """Open account and activity statistics."""
+        await utils.answer(message, self.strings["loading"])
+        report = self._report("day")
+        form = await self.inline.form(
+            text=self.strings["drawing"],
+            message=message,
+            reply_markup=self._markup("overview", "day"),
+            force_me=True,
+            silent=True,
+        )
+        if not form:
+            await utils.answer(message, self.strings["failure"])
             return
+        await self._summary(form, "day", report)
 
-        await utils.answer(message, self.strings["loading"], parse_mode="html")
-
-        dialog_counts = await self._count_dialogs()
-
-        folders = 0
+    async def _summary(self, form, period, report):
+        text = self._render("overview", report)
+        markup = self._markup("overview", period)
         try:
-            from telethon.tl.functions.messages import GetDialogFiltersRequest
-            r = await self._client(GetDialogFiltersRequest())
-            fs = getattr(r, "filters", r)
-            folders = len([f for f in fs if hasattr(f, "id")])
-        except Exception:
-            pass
+            url = self.config["banner_url"]
+            photo = (
+                url
+                if url and url.startswith("https://")
+                else await asyncio.to_thread(self._draw, "overview", report)
+            )
+            if await form.edit(text, photo=photo, reply_markup=markup) is not False:
+                return
+        except Exception as exc:
+            logger.warning("Statistics preview: %s", type(exc).__name__)
+        await form.edit(text, reply_markup=markup)
 
-        contacts = 0
+    def _report_buttons(self, period):
+        buttons = []
+        for a, b in (
+            ("overview", "chart"),
+            ("heat", "media"),
+            ("commands", "modules"),
+            ("dialogs", "records"),
+        ):
+            buttons.append([self._button(key, self._send_report, key, period) for key in (a, b)])
+        buttons.append([self._button("wrapped", self._send_report, "wrapped", period)])
+        buttons.append([self._button("back", self._page, "overview", period)])
+        return buttons
+
+    async def _reports(self, call, period):
+        await call.edit(
+            f"<b>Statistics · {self.strings['report']}</b>", reply_markup=self._report_buttons(period)
+        )
+
+    async def _send_report(self, call, kind, period):
+        await call.edit(self.strings["drawing"], reply_markup=[])
         try:
-            from telethon.tl.functions.contacts import GetContactsRequest
-            result = await self._client(GetContactsRequest(hash=0))
-            if hasattr(result, "users"):
-                contacts = max(0, len(result.users) - 1)
-        except Exception:
-            pass
+            report = self._report(period)
+            image = await asyncio.to_thread(self._draw, kind, report)
+            await asyncio.wait_for(self._client.send_file("me", image, force_document=False), 60)
+            result = "sending"
+        except Exception as exc:
+            logger.warning("Statistics report: %s", type(exc).__name__)
+            result = "failure"
+        await call.edit(self.strings[result], reply_markup=self._report_buttons(period))
 
-        blocked = 0
+    def _draw(self, kind, r):
+        t = self.strings
+        image = Image.new("RGB", (1200, 820), "#101722")
+        draw = ImageDraw.Draw(image)
+        ink = "#f2f6ff"
+        dim = "#a2b3cf"
+        green = "#57e5bc"
+        blue = "#85acff"
+
+        def text(x, y, value, size, color=ink, bold=False):
+            try:
+                font = ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", size)
+            except OSError:
+                font = ImageFont.load_default(size)
+            draw.text((x, y), str(value), fill=color, font=font)
+
+        text(60, 42, "FEROKU    /    STATISTICS", 23, green, True)
+        text(60, 88, t[kind], 41, ink, True)
+        text(760, 102, r["start"] + "   /   " + r["end"], 25, dim)
+        totals = r["totals"]
+        keys = {
+            "media": ("photos", "videos", "voice"),
+            "records": ("streak", "longest", "peak"),
+            "commands": ("commands", "failed", "latency"),
+            "modules": ("commands", "module_loaded", "module_unloaded"),
+            "dialogs": ("active", "new", "response"),
+        }.get(kind, ("messages", "incoming", "commands"))
+        for i, k in enumerate(keys):
+            x = 60 + i * 366
+            draw.rounded_rectangle((x, 190, x + 346, 330), 20, fill="#1b293e")
+            text(x + 24, 214, t[k], 19, dim)
+            text(x + 24, 254, totals[k], 39, green if i == 0 else ink, True)
+        if kind == "wrapped":
+            top = r["ranks"]["cmd"].most_common(1)
+            peak = max(r["series"])
+            best = (date.fromisoformat(r["start"]) + timedelta(days=r["series"].index(peak))).isoformat()
+            items = [
+                ("best", f"{best} · {peak}" if peak else "-"),
+                ("peak", totals["peak"]),
+                ("active", totals["active"]),
+                ("commands", top[0][0][:15] if top else "-"),
+            ]
+            for index, (key, value) in enumerate(items):
+                x = 60 + (index % 2) * 550
+                y = 382 + index // 2 * 155
+                text(x, y, t[key], 23, dim)
+                text(x, y + 45, value, 34, green if not index else ink, True)
+            text(60, 694, t["change"] + "   " + totals["change"], 25, blue)
+        elif kind == "heat":
+            for day, row in enumerate(r["heat"]):
+                y = 405 + day * 43
+                text(60, y, t["days"].split()[day], 21, dim)
+                for h, v in enumerate(row):
+                    x = 134 + h * 42
+                    if not day and h % 3 == 0:
+                        text(x, 367, f"{h:02}", 18, dim)
+                    scale = (v / max(1, max(map(max, r["heat"])))) ** 0.5
+                    draw.rounded_rectangle(
+                        (x, y, x + 35, y + 34),
+                        6,
+                        fill=(32 + int(scale * 55), 49 + int(scale * 180), 71 + int(scale * 117)),
+                    )
+        elif kind in ("commands", "modules", "dialogs", "media"):
+            if kind == "media":
+                rows = [
+                    (t[k], totals[k])
+                    for k in ("photos", "videos", "stickers", "voice", "round", "music", "documents", "gifs")
+                ]
+                rows = sorted((pair for pair in rows if pair[1]), key=lambda v: -v[1])[:5]
+            else:
+                key = {"commands": "cmd", "modules": "mod", "dialogs": "chat"}[kind]
+                rows = r["ranks"][key].most_common(5)
+            if not rows:
+                text(60, 475, t["nodata"], 32, dim)
+            for i, (label, n) in enumerate(rows):
+                y = 393 + i * 66
+                text(60, y, "#" + label[:8] if kind == "dialogs" else label[:16], 24)
+                draw.rounded_rectangle(
+                    (370, y + 6, 370 + max(8, int(610 * n / rows[0][1])), y + 28),
+                    8,
+                    fill=green if i == 0 else blue,
+                )
+                text(1004, y, n, 23, dim)
+        else:
+            series = r["hours"] if kind == "overview" else r["series"]
+            step = (len(series) + 59) // 60
+            values = [sum(series[i : i + step]) for i in range(0, len(series), step)]
+            text(60, 375, t["hourly" if kind == "overview" else "timeline"], 24, dim)
+            if kind == "records":
+                text(580, 375, t["best"] + "   " + str(totals["best"]), 24, green)
+            width = 1080 / max(8, len(values))
+            for i, v in enumerate(values):
+                x = int(60 + i * width)
+                height = max(4, round(244 * v / max(1, max(values))))
+                draw.rounded_rectangle(
+                    (x, 688 - height, x + int(width * 0.76), 688),
+                    4,
+                    fill=green if v and v == max(values) else blue if v else "#2b3d58",
+                )
+                if i % max(1, (len(values) + 7) // 8) == 0:
+                    label = (
+                        f"{i:02}h"
+                        if kind == "overview"
+                        else (date.fromisoformat(r["start"]) + timedelta(days=i * step)).strftime("%d.%m")
+                    )
+                    text(x, 702, label, 17, dim)
+        text(60, 761, f"{t['available']} {self._data['since']}     /     UTC{self._tz_label()}", 20, dim)
+        image_file = io.BytesIO()
+        image_file.name = "Statistics.png"
+        image.save(image_file, "PNG")
+        image_file.seek(0)
+        return image_file
+
+    def _base_url(self):
+        token = self.config["TGCLOUD_TOKEN"] or ""
+        if re.fullmatch(r"app[0-9]+:[A-Za-z0-9_-]+", token):
+            return "https://" + token.split(":")[0] + ".tgcloud.ai/Feroku/Statistics/"
+        return ""
+
+    async def _healthy(self):
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+            async with session.get(self._base_url() + "health/", allow_redirects=False) as response:
+                if response.status == 404:
+                    return False
+                response.raise_for_status()
+                if response.status != 200:
+                    raise RuntimeError
+                try:
+                    body = await response.content.readexactly(len(HEALTH) + 1)
+                except asyncio.IncompleteReadError as exc:
+                    body = exc.partial
+                return body.strip() == HEALTH.encode()
+
+    async def _ensure_app(self, period, publish=False):
+        if publish:
+            await self._publish(period)
+            return await self._healthy()
+        healthy = await self._healthy()
+        if self.config["AUTO_RESTORE"]:
+            restored = await self._publish(period, check_only=healthy)
+            if restored:
+                return await self._healthy()
+        return healthy
+
+    async def _cli(self, root, *args):
+        env = {**os.environ, "TGCLOUD_TOKEN": self.config["TGCLOUD_TOKEN"], "CI": "1"}
+        proc = await asyncio.create_subprocess_exec(
+            "npx",
+            "--yes",
+            "--ignore-scripts",
+            "@tgcloud/cli@0.3.0",
+            *args,
+            cwd=root,
+            env=env,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+        )
         try:
-            from telethon.tl.functions.contacts import GetBlockedRequest
-            result = await self._client(GetBlockedRequest(offset=0, limit=1))
-            blocked = getattr(result, "count", 0)
-        except Exception:
-            pass
+            if await asyncio.wait_for(proc.wait(), 90):
+                raise RuntimeError
+        finally:
+            if proc.returncode is None:
+                try:
+                    os.killpg(proc.pid, 9)
+                except ProcessLookupError:
+                    pass
+                await proc.wait()
 
-        await self._answer_with_media(
-            message,
-            self.strings["account_stats"].format(
-                folders=folders,
-                chats=dialog_counts["chats"],
-                archived=dialog_counts["archived"],
-                users=dialog_counts["users"],
-                bots=dialog_counts["bots"],
-                groups=dialog_counts["groups"],
-                forums=dialog_counts["forums"],
-                channels=dialog_counts["channels"],
-                monoforums=dialog_counts["monoforums"],
-                deleted=dialog_counts["deleted"],
-                contacts=contacts,
-                blocked=blocked,
-                timezone_str=self._tz_label(),
-                current_time=self._now_str(),
-            ),
+    def _payload(self, period):
+        report = self._report(period)
+        keys = "messages incoming active commands photos videos voice stickers replies forwards".split()
+        return dict(
+            start=report["start"],
+            end=report["end"],
+            updated=self._now_str(),
+            cards=[[self.strings[k], report["totals"][k]] for k in keys],
+            series=report["series"],
+            hours=report["hours"],
+            heat=report["heat"],
+            labels=[self.strings[k] for k in ("timeline", "hourly", "heat", "days", "snapshot")],
         )
 
-    @loader.command(
-        ru_doc="Активность за сегодня",
-        en_doc="Today activity",
-    )
-    async def statd(self, message: Message):
-        """Today activity"""
-        counts = self._get_counts("day")
-        await self._answer_with_media(
-            message,
-            self.strings["activity_stats"].format(
-                period_name=self.strings["period_today"],
-                commands=counts["commands"],
-                messages=counts["messages"],
-                stickers=counts["stickers"],
-                photos=counts["photos"],
-                videos=counts["videos"],
-                inline=counts["inline"],
-                period_range=self._period_range_str("day"),
-                timezone_str=self._tz_label(),
-                current_time=self._now_str(),
-            ),
+    def _write_project(self, root, payload):
+        dist = root / "dist" / "Feroku" / "Statistics"
+        (dist / "health").mkdir(parents=True, exist_ok=True)
+        (dist / "health" / "index.html").write_text(HEALTH, encoding="utf-8")
+        (dist / "index.html").write_text(APP_HTML, encoding="utf-8")
+        endpoints = root / "tgcloud" / "endpoints"
+        endpoints.mkdir(parents=True, exist_ok=True)
+        source = (
+            "export default function (input, ctx) {\n"
+            f"  if (ctx.initData?.user?.id !== {int(self._owner)}) return null;\n"
+            f"  return {json.dumps(payload, separators=(',', ':'))};\n"
+            "}\n"
+        )
+        (endpoints / "Feroku_Statistics.js").write_text(source, encoding="utf-8")
+        self._write_routes(root, {})
+
+    @staticmethod
+    def _write_routes(root, existing):
+        config = dict(existing)
+        config["source"] = "dist"
+        base = "/Feroku/Statistics"
+        routes = {
+            prefix + suffix: prefix + "/index.html"
+            for prefix in (base, base + "/health")
+            for suffix in ("", "/")
+        }
+        redirects = [{"from": key, "to": target, "status": 302} for key, target in routes.items()]
+        config["redirects"] = redirects + [
+            rule for rule in config.get("redirects", []) if rule.get("from") not in routes
+        ]
+        (root / "tgcloud.jsonc").write_text(json.dumps({"static": config}), encoding="utf-8")
+
+    async def _preserve_pages(self, root, manifest, other):
+        if len(other) > 128 or any(
+            not re.fullmatch(r"Feroku/[a-zA-Z0-9_]+/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+", name)
+            for name in other
+        ):
+            raise FileExistsError
+        if (
+            any(
+                not isinstance(manifest[name].get("size"), int) or manifest[name]["size"] < 0
+                for name in other
+            )
+            or sum(manifest[name]["size"] for name in other) > 16 * 1024 * 1024
+        ):
+            raise FileExistsError
+        base = self._base_url().split("/Feroku/")[0]
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+            for name in sorted(other):
+                meta = manifest[name]
+                async with session.get(f"{base}/{name}", allow_redirects=False) as response:
+                    if response.status != 200:
+                        raise FileExistsError
+                    content = await response.content.readexactly(meta["size"])
+                if hashlib.sha256(content).hexdigest() != meta["hash"]:
+                    raise FileExistsError
+                path = root / "dist" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                await asyncio.to_thread(path.write_bytes, content)
+
+    async def _publish(self, period, check_only=False):
+        payload = self._payload(period)
+        with tempfile.TemporaryDirectory(prefix="feroku-stats-") as tmp:
+            root = Path(tmp)
+            await asyncio.to_thread(self._write_project, root, payload)
+            await self._cli(root, "fetch")
+            snapshot = root / ".tgcloud" / "static.json"
+            remote_endpoint = root / ".tgcloud" / "remote" / "endpoints" / "Feroku_Statistics.js"
+            if check_only and remote_endpoint.is_file() and snapshot.exists():
+                remote = json.loads(await asyncio.to_thread(snapshot.read_text, encoding="utf-8"))
+                if "Feroku/Statistics/index.html" in remote["manifest"]:
+                    return False
+            targets = ["tgcloud/endpoints/Feroku_Statistics.js"]
+            if snapshot.exists():
+                remote = json.loads(await asyncio.to_thread(snapshot.read_text, encoding="utf-8"))
+                manifest = remote["manifest"]
+                files = {
+                    "Feroku/Statistics/index.html": APP_HTML,
+                    "Feroku/Statistics/health/index.html": HEALTH,
+                }
+                changed = any(
+                    manifest.get(k, {}).get("hash") != hashlib.sha256(v.encode()).hexdigest()
+                    for k, v in files.items()
+                )
+                if changed and set(manifest) - files.keys():
+                    await asyncio.wait_for(
+                        self._preserve_pages(root, manifest, set(manifest) - files.keys()), 60
+                    )
+                if changed:
+                    await asyncio.to_thread(self._write_routes, root, remote.get("config") or {})
+                    targets.append("dist")
+            else:
+                targets.append("dist")
+            await self._cli(root, "push", *targets)
+        self._data["snapshot"] = payload["updated"]
+        self._data["snapshot_period"] = period if period in PERIODS else "month"
+        self._dirty = True
+        self._flush()
+        return True
+
+    def _app_link(self):
+        link = self.config["MINI_APP_LINK"] or ""
+        match = re.fullmatch(r"https://t[.]me/([a-zA-Z0-9_]+)/([a-zA-Z0-9_]+)/?", link)
+        bot = getattr(getattr(self, "inline", None), "bot_username", None)
+        if not link and bot:
+            return f"https://t.me/{bot.lstrip('@')}/statistics"
+        if not match or not bot or match[1].casefold() != bot.lstrip("@").casefold():
+            return None
+        return link.rstrip("/")
+
+    @staticmethod
+    def _matches_url(actual, expected):
+        parsed = urlsplit(actual)
+        target = urlsplit(expected)
+        return (
+            parsed.scheme == "https"
+            and parsed.netloc.lower() == target.netloc.lower()
+            and parsed.path in {target.path, target.path.rstrip("/"), target.path + "index.html"}
         )
 
-    @loader.command(
-        ru_doc="Активность за неделю",
-        en_doc="Weekly activity",
-    )
-    async def statw(self, message: Message):
-        """Weekly activity"""
-        counts = self._get_counts("week")
-        await self._answer_with_media(
-            message,
-            self.strings["activity_stats"].format(
-                period_name=self.strings["period_week"],
-                commands=counts["commands"],
-                messages=counts["messages"],
-                stickers=counts["stickers"],
-                photos=counts["photos"],
-                videos=counts["videos"],
-                inline=counts["inline"],
-                period_range=self._period_range_str("week"),
-                timezone_str=self._tz_label(),
-                current_time=self._now_str(),
-            ),
+    async def _telegram_url_status(self, link, expected):
+        peer = await self._client.get_input_entity(self.inline.bot_username)
+        if not isinstance(peer, tl.InputPeerUser) or peer.user_id != self.inline.bot_id:
+            return "no_link"
+        name = link.rsplit("/", 1)[1]
+        app = tl.InputBotAppShortName(get_input_user(peer), name)
+        try:
+            info = await self._client(functions.messages.GetBotAppRequest(app=app, hash=0))
+        except BadRequestError as exc:
+            if not self.config["MINI_APP_LINK"] and exc.message in {
+                "BOT_APP_INVALID",
+                "BOT_APP_SHORTNAME_INVALID",
+            }:
+                return "missing_app"
+            return "unconfirmed"
+        registered = info.app
+        if not isinstance(registered, tl.BotApp) or registered.short_name.casefold() != name.casefold():
+            return "unconfirmed"
+        if info.inactive:
+            return "needs_open"
+        view = await self._client(
+            functions.messages.RequestAppWebViewRequest(
+                peer=peer,
+                app=tl.InputBotAppID(registered.id, registered.access_hash),
+                platform="tdesktop",
+                write_allowed=False,
+            )
         )
+        return "verified" if self._matches_url(view.url, expected) else "different"
 
-    @loader.command(
-        ru_doc="Активность за месяц",
-        en_doc="Monthly activity",
-    )
-    async def statm(self, message: Message):
-        """Monthly activity"""
-        counts = self._get_counts("month")
-        await self._answer_with_media(
-            message,
-            self.strings["activity_stats"].format(
-                period_name=self.strings["period_month"],
-                commands=counts["commands"],
-                messages=counts["messages"],
-                stickers=counts["stickers"],
-                photos=counts["photos"],
-                videos=counts["videos"],
-                inline=counts["inline"],
-                period_range=self._period_range_str("month"),
-                timezone_str=self._tz_label(),
-                current_time=self._now_str(),
-            ),
-        )
+    async def _check_url(self, refresh=False):
+        async with self._url_lock:
+            link = self._app_link()
+            expected = self._base_url()
+            if not link or not expected:
+                return "no_link"
+            if not refresh and self._url_status:
+                key, when, status = self._url_status
+                if key == (link, expected) and time.monotonic() - when < 300:
+                    return status
+            try:
+                status = await asyncio.wait_for(self._telegram_url_status(link, expected), 15)
+            except Exception:
+                status = "unconfirmed"
+            self._url_status = ((link, expected), time.monotonic(), status)
+            return status
 
-    @loader.command(
-        ru_doc="Активность за год",
-        en_doc="Yearly activity",
-    )
-    async def staty(self, message: Message):
-        """Yearly activity"""
-        counts = self._get_counts("year")
-        await self._answer_with_media(
-            message,
-            self.strings["activity_stats"].format(
-                period_name=self.strings["period_year"],
-                commands=counts["commands"],
-                messages=counts["messages"],
-                stickers=counts["stickers"],
-                photos=counts["photos"],
-                videos=counts["videos"],
-                inline=counts["inline"],
-                period_range=self._period_range_str("year"),
-                timezone_str=self._tz_label(),
-                current_time=self._now_str(),
-            ),
+    async def _botfather_card(self, conv, bot, link):
+        sent = await conv.send_message("/myapps")
+        listing = await conv.get_response(sent)
+        if listing.sender_id != bot.id or listing.raw_text.strip() != "Choose a web app:":
+            return None
+        username, short_name = link.split("/")[-2:]
+        label = f"{short_name} @{username}".casefold()
+        buttons = [
+            button
+            for row in (listing.buttons or [])
+            for button in row
+            if button.text.strip().casefold() == label
+        ]
+        if len(buttons) != 1:
+            return None
+        edit = asyncio.ensure_future(conv.get_edit(sent))
+        try:
+            await buttons[0].click()
+            card = await edit
+        finally:
+            edit.cancel()
+            await asyncio.gather(edit, return_exceptions=True)
+        if card.id != listing.id or card.sender_id != bot.id:
+            return None
+        direct = re.search(r"^Direct Link:\s*(https://\S+)", card.raw_text, re.M)
+        if not direct or direct[1].rstrip("/").casefold() != link.casefold():
+            return None
+        return card
+
+    async def _check_botfather(self, call, period):
+        if call.sender_id != self._owner:
+            return
+        await call.edit(self.strings["checking_bot"], reply_markup=[])
+        status = "unconfirmed"
+        try:
+            link = self._app_link()
+            expected = self._base_url()
+            if link and expected:
+                bot = await asyncio.wait_for(self._client.get_entity("BotFather"), 15)
+                if bot.bot and bot.verified and bot.username.casefold() == "botfather":
+                    async with self._client.conversation(bot, timeout=15, exclusive=True) as conv:
+                        card = await asyncio.wait_for(self._botfather_card(conv, bot, link), 30)
+                    addr = re.search(r"^Web App URL:\s*(https://\S+)", card.raw_text, re.M) if card else None
+                    if addr:
+                        status = "verified" if self._matches_url(addr[1], expected) else "different"
+        except Exception as exc:
+            logger.warning("Statistics BotFather check: %s", type(exc).__name__)
+        await call.edit(self.strings[status], reply_markup=[[self._button("back", self._cloud, period)]])
+
+    async def _register_statistics(self, call, period):
+        if getattr(call, "sender_id", None) != self._owner:
+            return
+        await call.edit(self.strings["checking_bot"], reply_markup=[])
+        result = "stopped"
+        try:
+            async with self._cloud_lock:
+                if self.config["MINI_APP_LINK"]:
+                    result = "exists"
+                elif self._base_url() and await self._healthy():
+                    status = await self._check_url(refresh=True)
+                    if status == "missing_app":
+                        result = await self._new_statistics_app()
+                    else:
+                        result = status
+                else:
+                    result = "hosting_down"
+        except Exception as exc:
+            logger.warning("Statistics registration stopped: %s", type(exc).__name__)
+        if result == "registered":
+            await self._cloud(call, period, refresh=True)
+        else:
+            await call.edit(self.strings[result], reply_markup=[[self._button("back", self._cloud, period)]])
+
+    async def _new_statistics_app(self):
+        username = self.inline.bot_username.lstrip("@")
+        url = self._base_url()
+        if not url or self.config["MINI_APP_LINK"]:
+            return "exists"
+        cover = Path.cwd() / "Storage" / "Statistics" / "WebApp.jpg"
+        if not cover.is_file():
+            return "stopped"
+        bot = await asyncio.wait_for(self._client.get_entity("BotFather"), 15)
+        if not (bot.bot and bot.verified and bot.username.casefold() == "botfather"):
+            return "stopped"
+        async with self._client.conversation(bot, timeout=20, exclusive=True) as conv:
+
+            async def ask(value):
+                sent = (
+                    await conv.send_file(str(value), force_document=False)
+                    if isinstance(value, Path)
+                    else await conv.send_message(value)
+                )
+                reply = await conv.get_response(sent)
+                if reply.sender_id != bot.id or not reply.raw_text:
+                    raise ValueError
+                return reply
+
+            listing = await ask("/myapps")
+            if (
+                listing.buttons
+                or "/newapp" not in listing.raw_text
+                or not re.search(
+                    r"(?:no (?:web |mini )?apps|do not have any|don't have any|no applications)",
+                    listing.raw_text,
+                    re.I,
+                )
+            ):
+                return "exists"
+            finished = False
+            try:
+                reply = await ask("/newapp")
+                if reply.raw_text != "Alright, a new web app. Which bot will be offering the web app?":
+                    return "stopped"
+                choices = [
+                    b.text
+                    for row in (reply.buttons or [])
+                    for b in row
+                    if b.text.lstrip("@").lower() == username.lower()
+                ]
+                if len(choices) != 1:
+                    return "stopped"
+                for value, expected in (
+                    (
+                        choices[0],
+                        f"Creating a new web app for @{username}. Please enter a title for the web app.",
+                    ),
+                    ("Statistics", "Please enter a short description of the web app."),
+                    (
+                        "Personal Feroku activity reports, message counts and charts.",
+                        "Please upload a photo, 640x360 pixels.",
+                    ),
+                    (cover, "Now upload a demo GIF or send /empty to skip this step."),
+                    (
+                        "/empty",
+                        "No problem, you can always add a GIF later using the /editapp command. Now please send me the Web App URL that will be opened when users follow a web app direct link.",
+                    ),
+                ):
+                    reply = await ask(value)
+                    if reply.raw_text.strip().casefold() != expected.casefold():
+                        return "stopped"
+                if url != self._base_url() or self.config["MINI_APP_LINK"]:
+                    return "stopped"
+                prompt = (await ask(url)).raw_text.lower()
+                if "short name" not in prompt or not any(
+                    word in prompt for word in ("choose", "enter", "send", "provide")
+                ):
+                    return "stopped"
+                reply = await ask("statistics")
+                link = f"https://t.me/{username}/statistics"
+                if not re.search(re.escape(link) + r"(?![a-z0-9_/])", reply.raw_text, re.I):
+                    return "stopped"
+                finished = True
+                self.config["MINI_APP_LINK"] = link
+                self._url_status = None
+                return "registered"
+            finally:
+                if not finished:
+                    await ask("/cancel")
+
+    async def _cloud(self, call, period, publish=False, refresh=False):
+        t = self.strings
+        rows = [[self._button("back", self._page, "overview", period)]]
+        url = self._base_url()
+        if not url:
+            await call.edit(t["configured"], reply_markup=rows)
+            return
+        await call.edit(t["deploy" if publish else "opening"], reply_markup=[])
+        status = await self._check_url(refresh)
+        ready = False
+        try:
+            async with self._cloud_lock:
+                ready = await self._ensure_app(period, True) if publish else await self._healthy()
+            hosting = "hosting_up" if ready else "hosting_down"
+        except FileExistsError:
+            hosting = "conflict"
+        except Exception as exc:
+            logger.warning("Statistics Mini App: %s", type(exc).__name__)
+            hosting = "failure" if publish else "hosting_down"
+        lines = [
+            f"<b>{t['app']}</b>",
+            f"<blockquote>{t[status]}\n{t[hosting]}</blockquote>",
+            f"<code>{url}</code>",
+        ]
+        if status != "verified":
+            lines.append(t["notice"])
+            rows.insert(
+                0,
+                [
+                    {"text": "BotFather", "url": "https://t.me/BotFather", "style": "primary"},
+                    {
+                        "text": t["preview"],
+                        "url": "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Statistics/WebApp.jpg",
+                        "style": "primary",
+                    },
+                ],
+            )
+        link = self._app_link()
+        if link:
+            rows.insert(0, [self._button("verify_botfather", self._check_botfather, period)])
+        if ready and status == "missing_app" and not self.config["MINI_APP_LINK"]:
+            rows.insert(0, [self._button("register", self._register_statistics, period)])
+        if ready and link and status in ("verified", "needs_open"):
+            rows.insert(0, [{"text": t["open"], "url": link, "style": "success"}])
+        if ready:
+            lines.append(f"{t['snapshot']} · {self._data.get('snapshot', '-')}")
+        rows.insert(
+            0,
+            [
+                self._button("verify", self._cloud, period, False, True),
+                self._button("publish", self._cloud, period, True),
+            ],
         )
+        await call.edit("\n".join(lines), reply_markup=rows)
+
+
+HEALTH = "Feroku/Statistics/v2"
+APP_HTML = """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feroku · Statistics</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:780px;padding:24px 16px 40px;background:radial-gradient(ellipse at 90% 0,#17364b,transparent 420px),#090f19;color:#eff6ff;font:15px system-ui;font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;gap:9px;color:#67ebcd;letter-spacing:3px;font-size:12px;font-weight:750}
+header:before{content:"";width:21px;height:20px;background:linear-gradient(90deg,#61e2ca 24%,transparent 24% 38%,#61e2ca 38% 62%,transparent 62% 76%,#61e2ca 76%);clip-path:polygon(0 60%,38% 60%,38% 0,65% 0,65% 30%,100% 30%,100% 100%,0 100%)}
+h1{font-size:34px;letter-spacing:-1px;margin:12px 0 0}
+p,footer,#legend{color:#a6bad2;font-size:13px;margin:6px 0 18px}
+main{display:flex;flex-direction:column;gap:12px}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+article,figure{background:#121e2e;border:1px solid #ffffff12;border-radius:20px;padding:16px;margin:0;color:#bdcbe1;font-size:13px}
+strong{display:block;color:white;font-size:clamp(23px,6vw,32px);letter-spacing:-1px;margin-top:8px;overflow-wrap:anywhere}
+#totals article:first-child{background:linear-gradient(125deg,#174442,#112d34);color:#abf3df}
+#totals article:first-child strong{color:#77f2cd}
+#totals article:last-child{background:linear-gradient(120deg,#21365b,#1a2342)}
+nav{display:flex;background:#0a1322;border-radius:14px;padding:4px;gap:4px;margin-bottom:16px}
+button{color:#bccde4;background:transparent;border:0;border-radius:11px;padding:9px 5px;flex:1;font:600 12px system-ui;cursor:pointer}
+button.active{background:#78efd2;color:#0b2830}
+canvas{width:100%;height:186px;display:block}
+#legend{display:flex;justify-content:space-between;margin:10px 0 0}
+footer{margin-top:20px;text-align:center}
+@media(min-width:620px){#details{grid-template-columns:repeat(4,1fr)}article,figure{padding:21px}}
+</style></head>
+<body><header>FEROKU</header><h1>Statistics</h1><p id="range"></p>
+<main><section id="totals"></section><figure hidden><nav></nav><canvas></canvas><div id="legend"></div></figure><section id="details"></section></main><footer></footer>
+<script>
+const app=window.Telegram?.WebApp, el=s=>document.querySelector(s);
+const ru=app?.initDataUnsafe?.user?.language_code==='ru';
+const fail=()=>el('#range').textContent=ru?'Открой приложение из Telegram с аккаунта владельца.':'Open in Telegram with the owner account.';
+function render(data){
+ const {start,end,updated,cards,labels,series,hours,heat}=data;
+ el('#range').textContent=start+'  /  '+end;
+ for(const [label,value] of cards){
+  const tile=document.createElement('article'),n=document.createElement('strong');
+  tile.textContent=label;n.textContent=value.toLocaleString();tile.append(n);el(el('#totals').childElementCount<2?'#totals':'#details').append(tile)
+ }
+ el('figure').hidden=false;
+ let mode=0;
+ function plot(){
+  const c=el('canvas'),x=c.getContext('2d'),w=c.clientWidth;
+  c.width=w*2;c.height=372;x.scale(2,2);
+  document.querySelectorAll('button').forEach((b,i)=>b.className=i===mode?'active':'');
+  if(mode===2){
+   const max=Math.max(1,...heat.flat()),dw=(w-35)/24;
+   heat.forEach((row,i)=>{
+    x.fillStyle='#bdcbe1';x.fillText(labels[3].split(' ')[i],0,i*26+15);
+    row.forEach((v,j)=>{x.fillStyle='rgba(90,231,189,'+(.09+.91*v/max)+')';x.fillRect(35+j*dw,i*26,dw-2,22)})
+   })
+  }else{
+   const a=mode?hours:series,step=Math.ceil(a.length/50),v=[];
+   for(let i=0;i<a.length;i+=step)v.push(a.slice(i,i+step).reduce((s,n)=>s+n,0));
+   const max=Math.max(1,...v),dx=w/Math.max(7,v.length);
+   x.fillStyle='#283952';
+   for(let i=0;i<5;i++)x.fillRect(0,8+43*i,w,1);
+   const gradient=x.createLinearGradient(0,6,0,180);
+   gradient.addColorStop(0,'#93b7ff');gradient.addColorStop(1,'#4260a4');
+   v.forEach((n,i)=>{const h=2+170*n/max;x.fillStyle=n===max?'#5ae7bd':gradient;x.beginPath();x.roundRect(dx*i,180-h,dx*.78,h,4);x.fill()})
+  }
+  const peak=mode===2?Math.max(...heat.flat()):Math.max(...(mode?hours:series));
+  const legend=el('#legend');
+  legend.replaceChildren();
+  for(const value of [mode?'00:00':start,(ru?'Пик ':'Peak ')+peak,mode?'23:59':end]){
+   const label=document.createElement('span');label.textContent=value;legend.append(label)
+  }
+ }
+ labels.slice(0,3).forEach((s,i)=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>{mode=i;plot()};el('nav').append(b)});
+ el('footer').textContent=labels[4]+' · '+updated;window.addEventListener('resize',plot);plot()
+}
+if(ru)el('h1').textContent='Статистика';
+app?.ready();
+el('#range').textContent=ru?'Загружаю статистику…':'Loading statistics…';
+if(!app?.Serverless?.call)fail();
+else app.Serverless.call('Feroku_Statistics',{},(error,data)=>error||!data?fail():render(data))
+</script></body></html>"""
