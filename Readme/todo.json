@@ -11,7 +11,7 @@
     { "text": "Keep full.txt aligned with the module set", "status": "doing" },
     { "text": "More featured write-ups (Chunker, InlineDL, NFTChecker, ShorBot)", "status": "todo" },
     { "text": "Per-module command cheat sheet in the README", "status": "todo" },
-    { "text": "Align DepInvoce filename with DepInvoice storage folder", "status": "todo" },
+    { "text": "Align DepInvoice filename with its storage folder", "status": "done" },
     { "text": "Short summaries on every catalog row", "status": "todo" }
   ]
 }

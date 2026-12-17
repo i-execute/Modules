@@ -35,7 +35,6 @@ function scan(root) {
 function findBanner(root, mod) {
   const stem = path.basename(mod.file, ".py");
   const aliases = {
-    DepInvoce: "DepInvoice",
     DepInvoice: "DepInvoice"
   };
   const names = [mod.name, stem, aliases[mod.name], aliases[stem]].filter(Boolean);

@@ -74,7 +74,7 @@
     <td width="50%" valign="top" align="center"><p><strong>Deleter</strong> · v2.10.1</p>
   <a href="Deleter.py"><img src="Storage/Deleter/MetaBanner.jpeg" alt="Deleter" width="400"></a></td>
     <td width="50%" valign="top" align="center"><p><strong>DepInvoice</strong> · v1.3.1</p>
-  <a href="DepInvoce.py"><img src="Storage/DepInvoice/MetaBanner.jpeg" alt="DepInvoice" width="400"></a></td>
+  <a href="DepInvoice.py"><img src="Storage/DepInvoice/MetaBanner.jpeg" alt="DepInvoice" width="400"></a></td>
   </tr>
   <tr>
     <td width="50%" valign="top" align="center"><p><strong>DevTool</strong> · v1.3.4</p>

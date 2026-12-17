@@ -7,7 +7,7 @@ CoverEditor
 DeleteAvka
 DeleteMusic
 Deleter
-DepInvoce
+DepInvoice
 DevTool
 EmojiClone
 FAD
