@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 0)
+__version__ = (1, 1, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MiniAppDumper/MetaBanner.jpeg
 
@@ -148,7 +148,7 @@ class MiniAppDumper(loader.Module):
         en_doc="Direct Mini App URLs and bot ID (in a bot PM or as a reply to a button message)",
     )
     async def mad(self, message: Message):
-        """Dump direct Mini App URLs and bot ID (bot PM or reply to a button message)"""
+        """Direct Mini App URLs and bot ID (in a bot PM or as a reply to a button message)"""
         message = await utils.answer(message, self.strings["loading"])
         reply = await message.get_reply_message()
 
@@ -194,7 +194,7 @@ class MiniAppDumper(loader.Module):
             )
         if buttons:
             items = "\n".join(
-                f"▫️ {utils.escape_html(text)} — <code>{utils.escape_html(url)}</code>"
+                f"{utils.escape_html(text)} - <code>{utils.escape_html(url)}</code>"
                 for text, url in buttons
             )
             sections += self.strings["sec_buttons"].format(count=len(buttons), items=items)

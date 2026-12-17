@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 1)
+__version__ = (3, 0, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/QRAuthDumper/MetaBanner.jpeg
 
@@ -20,7 +20,7 @@ from telethon.sessions import StringSession
 from telethon.tl.types import Message
 from telethon.errors import SessionPasswordNeededError, PasswordHashInvalidError
 
-from .. import loader, utils
+from .. import loader
 from ..inline.types import InlineCall
 
 logger = logging.getLogger(__name__)

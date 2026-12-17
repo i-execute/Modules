@@ -1,3 +1,5 @@
+__version__ = (1, 0, 0)
+
 import asyncio
 import contextlib
 import getpass
@@ -61,11 +63,12 @@ class AsyncTTLCache:
 
 @loader.tds
 class FInfo(loader.Module):
-    """Placeholders: profile, time, weather, exchange rates, crypto, system, facts and quotes — for bio, name and status"""
+    """Placeholders: profile, time, weather, exchange rates, crypto, system, facts and quotes - for bio, name and status"""
 
     strings = {
+        "fetching": "Collecting system information…",
         "name": "FInfo",
-        "_cls_doc": "Placeholders: profile, time, weather, exchange rates, crypto, system, facts and quotes — for bio, name and status",
+        "_cls_doc": "Placeholders: profile, time, weather, exchange rates, crypto, system, facts and quotes - for bio, name and status",
         "_cmd_doc_info": "Show Feroku runtime, status bar and placeholders.",
         "default_status_bar": (
             "<b>Status bar</b>\n"
@@ -120,10 +123,52 @@ class FInfo(loader.Module):
     }
 
     strings_ru = {
-        "_cls_doc": "Плейсхолдеры: профиль, время, погода, курсы валют, крипта, система, факты и цитаты — для био, имени и статуса",
+        "fetching": "Собираю информацию о системе…",
+        "default_status_bar": (
+            "<b>Статус</b>\n"
+            "<blockquote>"
+            "<b>[ СИСТЕМА ]</b>\n"
+            "<b>ХОСТ ::</b> <code>{host}</code>\n"
+            "<b>ПОЛЬЗОВАТЕЛЬ ::</b> <code>{user}</code>\n"
+            "<b>ЯДРО ::</b> <code>{kernel}</code>\n"
+            "<b> OS  ::</b> <code>{os}</code>\n"
+            "<b>CPU  ::</b> <code>{cpu_usage}%</code>\n"
+            "<b>RAM  ::</b> <code>{ram_usage}</code>\n"
+            "<b>[ ПО &amp; GIT ]</b>\n"
+            "<b>PY   ::</b> <code>{py_ver} | HTL {htl_ver}</code>\n"
+            "<b>VER  ::</b> <code>{ver}</code>\n"
+            "<b>GIT  ::</b> <code>{git_branch} -&gt; {git_status}</code>\n"
+            "<b>ПРЕФИКС  ::</b> <code>{pfx}</code>\n"
+            "<b>Обновление:</b> <code>{upd}</code>"
+            "</blockquote>"
+        ),
+        "rich_status_bar": (
+            "{img}<h1>Статус Feroku</h1>"
+            "<details><summary><b>Система</b></summary>"
+            "<p><b>Хост:</b> <code>{host}</code></p>"
+            "<p><b>Пользователь:</b> <code>{user}</code></p>"
+            "<p><b>Ядро:</b> <code>{kernel}</code></p>"
+            "<p><b>OS:</b> <code>{os}</code></p>"
+            "<p><b>CPU:</b> <code>{cpu_usage}%</code></p>"
+            "<p><b>RAM:</b> <code>{ram_usage}</code></p>"
+            "<p><b>Время работы:</b> <code>{os_uptime}</code></p>"
+            "</details>"
+            "<details><summary><b>Программы &amp; Git</b></summary>"
+            "<p><b>Python:</b> <code>{py_ver}</code></p>"
+            "<p><b>Telethon:</b> <code>{htl_ver} (слой {layer})</code></p>"
+            "<p><b>Версия:</b> <code>{ver}</code></p>"
+            "<p><b>Ветка:</b> <code>{git_branch}</code> (<code>{git_status}</code>)</p>"
+            "<p><b>Префикс:</b> <code>{pfx}</code></p>"
+            "<p><b>Статус:</b> <code>{upd}</code></p>"
+            "</details>"
+        ),
+        "_cls_doc": "Плейсхолдеры: профиль, время, погода, курсы валют, крипта, система, факты и цитаты - для био, имени и статуса",
         "_cmd_doc_info": "Показать статус-бар или системную информацию Feroku.",
         "custom_message_doc": "Пользовательский шаблон. Оставьте пустым для стандартного.",
         "banner_url_doc": "Ссылка на баннер для превью.",
+        "quote_media_doc": "Показывать превью в цитате.",
+        "invert_media_doc": "Изменить положение превью.",
+        "rich_mode_doc": "Использовать расширенное форматирование.",
         "city_doc": "Город для погоды.",
         "github_user_doc": "Имя пользователя GitHub.",
         "no_val": "Н/Д",
@@ -290,7 +335,7 @@ class FInfo(loader.Module):
             ("weather", self.get_weather, "Weather"),
             ("outdoor_temperature", self.get_outdoor_temperature, "Temperature"),
             ("weather_and_temperature", self.get_weather_and_temperature, "Weather & temperature"),
-            ("weather_emoji", self.get_weather_emoji, "Weather emoji"),
+            ("weather_emoji", self.get_weather_emoji, "Weather condition"),
             ("feels_like", self.get_feels_like, "Feels like"),
             ("humidity", self.get_humidity, "Humidity"),
             ("pressure", self.get_pressure, "Pressure"),
@@ -675,35 +720,35 @@ class FInfo(loader.Module):
         diff = now - datetime(2001, 1, 1, tzinfo=timezone.utc)
         phase = ((diff.total_seconds() / 86400.0) % 29.53058867) / 29.53058867
         if phase < 0.06 or phase > 0.94:
-            return "🌑 New Moon"
+            return "New Moon"
         if phase < 0.24:
-            return "🌒 Waxing Crescent"
+            return "Waxing Crescent"
         if phase < 0.26:
-            return "🌓 First Quarter"
+            return "First Quarter"
         if phase < 0.44:
-            return "🌔 Waxing Gibbous"
+            return "Waxing Gibbous"
         if phase < 0.56:
-            return "🌕 Full Moon"
+            return "Full Moon"
         if phase < 0.74:
-            return "🌖 Waning Gibbous"
+            return "Waning Gibbous"
         if phase < 0.76:
-            return "🌗 Last Quarter"
-        return "🌘 Waning Crescent"
+            return "Last Quarter"
+        return "Waning Crescent"
 
     async def get_zodiac_sign(self, data=None) -> str:
         now = datetime.now()
         day, month = now.day, now.month
         zodiacs = [
-            (1, 20, "Capricorn ♑"), (2, 19, "Aquarius ♒"), (3, 20, "Pisces ♓"),
-            (4, 20, "Aries ♈"), (5, 21, "Taurus ♉"), (6, 21, "Gemini ♊"),
-            (7, 22, "Cancer ♋"), (8, 23, "Leo ♌"), (9, 23, "Virgo ♍"),
-            (10, 23, "Libra ♎"), (11, 22, "Scorpio ♏"), (12, 21, "Sagittarius ♐"),
-            (12, 31, "Capricorn ♑"),
+            (1, 20, "Capricorn"), (2, 19, "Aquarius"), (3, 20, "Pisces"),
+            (4, 20, "Aries"), (5, 21, "Taurus"), (6, 21, "Gemini"),
+            (7, 22, "Cancer"), (8, 23, "Leo"), (9, 23, "Virgo"),
+            (10, 23, "Libra"), (11, 22, "Scorpio"), (12, 21, "Sagittarius"),
+            (12, 31, "Capricorn"),
         ]
         for m, d, name in zodiacs:
             if month == m and day <= d:
                 return name
-        return "Capricorn ♑"
+        return "Capricorn"
 
     async def _get_weather_data(self) -> dict | None:
         city_param = quote(str(self.config["city"]).strip()) if self.config["city"] else ""
@@ -727,20 +772,7 @@ class FInfo(loader.Module):
         return f"{cond}, {temp}" if cond != self.strings["no_val"] else self.strings["no_val"]
 
     async def get_weather_emoji(self, data=None) -> str:
-        cond = (await self.get_weather()).lower()
-        if any(k in cond for k in ("thunder", "гроза")):
-            return "⛈️"
-        if any(k in cond for k in ("rain", "drizzle", "shower", "дожд")):
-            return "🌧️"
-        if any(k in cond for k in ("snow", "снег")):
-            return "❄️"
-        if any(k in cond for k in ("fog", "mist", "туман")):
-            return "🌫️"
-        if any(k in cond for k in ("cloud", "overcast", "облач")):
-            return "☁️"
-        if any(k in cond for k in ("sun", "clear", "ясно")):
-            return "☀️"
-        return "🌤"
+        return await self.get_weather()
 
     async def get_feels_like(self, data=None) -> str:
         w = await self._get_weather_data()
@@ -804,7 +836,7 @@ class FInfo(loader.Module):
 
     async def get_quote(self, data=None) -> str:
         q = await self._fetch_json("https://api.quotable.io/random", timeout=3)
-        return f"«{q.get('content')}» — {q.get('author')}" if isinstance(q, dict) and "content" in q else self.strings["no_val"]
+        return f"«{q.get('content')}» - {q.get('author')}" if isinstance(q, dict) and "content" in q else self.strings["no_val"]
 
     async def get_joke(self, data=None) -> str:
         return await self.get_random_fact()
@@ -824,9 +856,13 @@ class FInfo(loader.Module):
     async def get_affirmation(self, data=None) -> str:
         return await self.get_advice()
 
-    @loader.command()
+    @loader.command(
+        ru_doc="Показать статус и системную информацию Feroku.",
+        en_doc="Show Feroku runtime, status bar and placeholders.",
+    )
     async def info(self, message: Message):
         """Show Feroku runtime, status bar and placeholders."""
+        await utils.answer(message, self.strings["fetching"])
         start = time.perf_counter()
         banner_raw = str(self.config["banner_url"]).strip() if self.config["banner_url"] else ""
         rich = bool(self.config["rich_mode"])

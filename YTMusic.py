@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 2)
+__version__ = (2, 2, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -344,9 +344,9 @@ class YTMusic(loader.Module):
         "error": "<b>Error:</b> {msg}",
         "download_fail": "<b>Download failed.</b> Try again or use cookies.",
         "yts_searching": "<b>Searching</b> <code>{query}</code>",
-        "yts_download": "⬇️ Download",
-        "yts_cancel": "✖️ Close",
-        "yts_new_search": "🔍 New search",
+        "yts_download": "Download",
+        "yts_cancel": "Close",
+        "yts_new_search": "New search",
         "yts_downloading": "Downloading...",
         "yts_edit_dl": "<b>Downloading</b> <code>{title}</code>",
         "yts_no_results": "<b>Nothing found</b>",
@@ -357,8 +357,8 @@ class YTMusic(loader.Module):
         "yts_via_query": "Via query",
         "yts_enter_link": "Enter YouTube link:",
         "yts_enter_query": "Enter search query:",
-        "btn_left": "⬅️",
-        "btn_right": "➡️",
+        "btn_left": "«",
+        "btn_right": "»",
     }
 
     strings_ru = {
@@ -383,9 +383,9 @@ class YTMusic(loader.Module):
         "error": "<b>Ошибка:</b> {msg}",
         "download_fail": "<b>Ошибка скачивания.</b> Попробуйте снова или используйте куки.",
         "yts_searching": "<b>Поиск</b> <code>{query}</code>",
-        "yts_download": "⬇️ Скачать",
-        "yts_cancel": "✖️ Закрыть",
-        "yts_new_search": "🔍 Новый поиск",
+        "yts_download": "Скачать",
+        "yts_cancel": "Закрыть",
+        "yts_new_search": "Новый поиск",
         "yts_downloading": "Загрузка...",
         "yts_edit_dl": "<b>Загружаю</b> <code>{title}</code>",
         "yts_no_results": "<b>Ничего не найдено</b>",
@@ -396,8 +396,8 @@ class YTMusic(loader.Module):
         "yts_via_query": "По запросу",
         "yts_enter_link": "Введите ссылку на YouTube:",
         "yts_enter_query": "Введите поисковый запрос:",
-        "btn_left": "⬅️",
-        "btn_right": "➡️",
+        "btn_left": "«",
+        "btn_right": "»",
     }
 
     def __init__(self):
@@ -496,7 +496,7 @@ class YTMusic(loader.Module):
         en_doc="Manage yt-dlp cookies. Reply to .txt file to set",
     )
     async def ytcookies(self, message: Message):
-        """Manage cookies (reply to .txt file to set)"""
+        """Manage yt-dlp cookies. Reply to .txt file to set"""
         reply = await message.get_reply_message()
         if reply and reply.file:
             fname = getattr(reply.file, "name", "") or ""

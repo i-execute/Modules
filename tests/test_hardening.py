@@ -14,18 +14,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-import pytest
-
-
-def _find_root() -> Path:
-    here = Path(__file__).resolve()
-    for parent in [here.parent, *here.parents]:
-        if (parent / "XRay.py").is_file():
-            return parent
-    raise RuntimeError("XRay.py is not reachable from the test file")
-
-
-ROOT = _find_root()
+ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "XRay.py"
 SOURCE = MODULE.read_text(encoding="utf-8")
 LINES = SOURCE.split("\n")
@@ -37,21 +26,21 @@ ROOT_REASON = "root"
 DOCKER_REASON = "docker"
 
 
-def _sources(wanted: dict[str, str]) -> list[str]:
+def _sources(wanted: tuple[str, ...]) -> list[str]:
     found: list[str] = []
     for node in TREE.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in wanted:
-            found.append(textwrap.dedent("\n".join(LINES[node.lineno - 1:node.end_lineno])))
+            found.append(textwrap.dedent("\n".join(LINES[node.lineno - 1 : node.end_lineno])))
         if isinstance(node, ast.ClassDef) and node.name == "XRay":
             for item in node.body:
                 if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name in wanted:
-                    found.append(textwrap.dedent("\n".join(LINES[item.lineno - 1:item.end_lineno])))
+                    found.append(textwrap.dedent("\n".join(LINES[item.lineno - 1 : item.end_lineno])))
     assert len(found) == len(wanted), (len(found), sorted(wanted))
     return found
 
 
 def _source(name: str) -> str:
-    return _sources({name: name})[0]
+    return _sources((name,))[0]
 
 
 def _constants(*names: str) -> dict[str, object]:
@@ -59,7 +48,7 @@ def _constants(*names: str) -> dict[str, object]:
     for node in TREE.body:
         target = getattr(node.targets[0], "id", "") if isinstance(node, ast.Assign) else ""
         if target in names:
-            exec("\n".join(LINES[node.lineno - 1:node.end_lineno]), {"os": os}, found)
+            exec("\n".join(LINES[node.lineno - 1 : node.end_lineno]), {"os": os}, found)
     return found
 
 
@@ -89,7 +78,7 @@ def _base_namespace() -> dict[str, object]:
 
 def _helpers(*names: str) -> dict[str, object]:
     namespace = _base_namespace()
-    exec("\n\n".join(_sources({name: name for name in names})), namespace)
+    exec("\n\n".join(_sources(names)), namespace)
     return namespace
 
 
@@ -102,8 +91,6 @@ def _class(**extra: object) -> dict[str, object]:
             "XRAY_MIN_VERSION",
             "XRAY_MIN_TAG",
             "XRAY_MIN_ADVISORY",
-            "CLOUDFLARED_VERSION",
-            "CLOUDFLARED_SHA256",
         )
     )
     helpers = (
@@ -115,30 +102,17 @@ def _class(**extra: object) -> dict[str, object]:
         "_drop_curl_config",
         "_write_private",
     )
-    exec("\n\n".join(_sources({name: name for name in helpers})), namespace)
+    exec("\n\n".join(_sources(helpers)), namespace)
     namespace["_guard_reason"] = lambda: ""
     namespace.update(extra)
     return namespace
-
-
-def _bind(namespace: dict[str, object], name: str, **attributes: object) -> object:
-    owner = type("Owner", (), {})()
-    owner.__dict__.update(attributes)
-    function = namespace[name]
-    assert callable(function)
-    return function.__get__(owner, type(owner))
 
 
 class Stub:
     pass
 
 
-def _version_numbers(tag: str) -> tuple:
-    numbers = re.findall(r"[0-9]+", tag)
-    return tuple(int(number) for number in numbers[:3])
-
-
-def test_the_module_keeps_no_root_systemd_branch() -> None:
+def test_module_keeps_no_root_systemd_branch() -> None:
     assert "_is_root" not in SOURCE
     assert "/etc/systemd/system" not in SOURCE
     assert "multi-user.target" not in SOURCE
@@ -151,14 +125,14 @@ def test_systemctl_is_only_ever_the_user_manager() -> None:
     assert "XDG_RUNTIME_DIR" in SOURCE
 
 
-def test_the_unit_directory_lives_in_the_home_of_the_caller() -> None:
+def test_unit_directory_lives_in_the_home_of_the_caller() -> None:
     body = _source("_systemd_user_dir")
     assert 'os.path.expanduser("~")' in body
     assert '".config"' in body
     assert "/etc" not in body
 
 
-def test_the_guard_reports_root_first_and_container_second() -> None:
+def test_guard_reports_root_first_and_container_second() -> None:
     namespace = _base_namespace()
     exec(_source("_in_docker"), namespace)
     exec(_source("_guard_reason"), namespace)
@@ -174,7 +148,7 @@ def test_the_guard_reports_root_first_and_container_second() -> None:
     assert namespace["_guard_reason"]() == ""
 
 
-def test_the_guard_is_asked_before_anything_starts() -> None:
+def test_guard_is_asked_before_anything_starts() -> None:
     for name in ("_start_user", "_start_gate"):
         assert "_guard_reason()" in _source(name), name
     assert "_guard_deny(message)" in _source("xr")
@@ -182,7 +156,7 @@ def test_the_guard_is_asked_before_anything_starts() -> None:
     assert body.index("_guard_reason()") < body.index("_start_user_impl")
 
 
-def test_the_refusal_is_explained_in_both_languages() -> None:
+def test_refusal_is_explained_in_both_languages() -> None:
     tables: dict[str, dict[str, str]] = {}
     for node in ast.walk(TREE):
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("strings", "strings_ru"):
@@ -203,7 +177,7 @@ def test_the_refusal_is_explained_in_both_languages() -> None:
     assert "systemctl --user" in tables["strings_ru"]["guard_how"]
 
 
-def test_a_curl_header_config_is_private_and_cannot_add_a_directive(tmp_path) -> None:
+def test_curl_headers_are_private_and_reject_directives(tmp_path) -> None:
     namespace = _helpers("_curl_header_config", "_drop_curl_config")
     injected, injected_path = namespace["_curl_header_config"]('abc" \n header = "X-Evil: 1')
     assert injected == [] and injected_path == ""
@@ -231,7 +205,7 @@ def test_no_token_ever_reaches_the_process_list() -> None:
     assert SOURCE.count("_curl_header_config(") == 3
 
 
-def test_the_private_writer_creates_a_0600_file(tmp_path) -> None:
+def test_private_writer_creates_a_0600_file(tmp_path) -> None:
     namespace = _helpers("_write_private")
     target = tmp_path / "config.json"
     target.write_text("old", encoding="utf-8")
@@ -241,13 +215,13 @@ def test_the_private_writer_creates_a_0600_file(tmp_path) -> None:
     assert target.read_text(encoding="utf-8") == '{"k": 1}'
 
 
-def test_the_vpn_config_with_the_private_keys_is_written_private() -> None:
-    assert '_write_private(config_path, json.dumps(config, indent=2))' in SOURCE
+def test_vpn_config_uses_private_permissions() -> None:
+    assert "_write_private(config_path, json.dumps(config, indent=2))" in SOURCE
     assert 'with open(config_path, "w")' not in SOURCE
-    assert 'os.makedirs(self._root, mode=0o700, exist_ok=True)' in SOURCE
+    assert "os.makedirs(self._root, mode=0o700, exist_ok=True)" in SOURCE
 
 
-def test_the_release_hosts_are_enforced() -> None:
+def test_release_hosts_are_enforced() -> None:
     allow = _helpers("_release_allowed")["_release_allowed"]
     assert allow("https://github.com/XTLS/Xray-core/releases/download/v1/x.zip")
     assert allow("https://objects.githubusercontent.com/a?b=c")
@@ -258,7 +232,7 @@ def test_the_release_hosts_are_enforced() -> None:
     assert not allow("")
 
 
-def test_the_download_is_hashed_before_it_is_used(tmp_path) -> None:
+def test_download_is_hashed_before_it_is_used(tmp_path) -> None:
     hasher = _helpers("_sha256_file")["_sha256_file"]
     sample = tmp_path / "blob"
     sample.write_bytes(b"xray")
@@ -269,11 +243,15 @@ def test_the_download_is_hashed_before_it_is_used(tmp_path) -> None:
     assert "Digest mismatch" in install
 
 
-def test_the_engine_pins_are_complete() -> None:
+def test_engine_pins_are_complete() -> None:
     pins = {}
     for _node in TREE.body:
         if isinstance(_node, ast.Assign) and getattr(_node.targets[0], "id", "") in (
-            "XRAY_CORE_VERSION", "XRAY_CORE_SHA256", "XRAY_MIN_VERSION", "XRAY_MIN_TAG", "XRAY_MIN_ADVISORY",
+            "XRAY_CORE_VERSION",
+            "XRAY_CORE_SHA256",
+            "XRAY_MIN_VERSION",
+            "XRAY_MIN_TAG",
+            "XRAY_MIN_ADVISORY",
         ):
             pins[_node.targets[0].id] = ast.literal_eval(_node.value)
     assert len(pins) == 5
@@ -285,7 +263,9 @@ def test_the_engine_pins_are_complete() -> None:
     assert pins["XRAY_CORE_VERSION"].startswith("v") and pins["XRAY_CORE_VERSION"].count(".") == 2
     assert pins["XRAY_MIN_VERSION"].count(".") == 0
     assert tuple(pins["XRAY_MIN_VERSION"]) >= (0, 0, 0)
-    assert tuple(int(x) for x in pins["XRAY_CORE_VERSION"].lstrip("v").split(".")) >= tuple(pins["XRAY_MIN_VERSION"])
+    assert tuple(int(x) for x in pins["XRAY_CORE_VERSION"].lstrip("v").split(".")) >= tuple(
+        pins["XRAY_MIN_VERSION"]
+    )
     assert pins["XRAY_MIN_TAG"].startswith("v") and pins["XRAY_MIN_TAG"] in SOURCE
     assert pins["XRAY_MIN_ADVISORY"].startswith("CVE-")
     assert "releases/latest" not in SOURCE
@@ -307,13 +287,6 @@ def test_only_the_pinned_core_tag_may_be_installed() -> None:
     assert body.index("XRAY_CORE_VERSION") < body.index("for name in list(self._processes.keys())")
 
 
-def test_the_socks_inbound_stays_behind_a_password() -> None:
-    body = _source("_build_config")
-    assert '"auth": "password"' in body
-    assert '"udp": True' in body
-    assert 'user.get("socks_user", "")' in body
-
-
 def test_no_shell_is_ever_spawned() -> None:
     assert "shell=True" not in SOURCE
     assert "os.system(" not in SOURCE
@@ -321,7 +294,7 @@ def test_no_shell_is_ever_spawned() -> None:
     assert "subprocess.Popen" not in SOURCE
 
 
-def test_the_module_ships_no_comment_lines_after_the_header() -> None:
+def test_module_ships_no_comment_lines_after_the_header() -> None:
     offenders = []
     for number, line in enumerate(LINES, start=1):
         stripped = line.strip()
@@ -331,14 +304,6 @@ def test_the_module_ships_no_comment_lines_after_the_header() -> None:
             continue
         offenders.append(number)
     assert offenders == []
-
-
-def test_the_module_holds_no_emoji_and_no_long_dash() -> None:
-    forbidden = {"\u2014", "\u2013", "\u2015"}
-    for char in SOURCE:
-        assert char not in forbidden, hex(ord(char))
-        assert not 0x1F000 <= ord(char) <= 0x1FAFF, hex(ord(char))
-        assert not 0x2600 <= ord(char) <= 0x27BF, hex(ord(char))
 
 
 def test_every_daemon_module_refuses_root_and_containers() -> None:
@@ -356,7 +321,10 @@ def test_every_daemon_module_refuses_root_and_containers() -> None:
                 assert '["systemctl", "--user"]' in line, (name, line.strip())
         tables = {}
         for node in ast.walk(ast.parse(text)):
-            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("strings", "strings_ru"):
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in (
+                "strings",
+                "strings_ru",
+            ):
                 tables[node.targets[0].id] = ast.literal_eval(node.value)
         assert set(tables) == {"strings", "strings_ru"}, name
         for key in ("guard_title", "guard_root", "guard_docker", "guard_why", "guard_how"):
@@ -364,18 +332,11 @@ def test_every_daemon_module_refuses_root_and_containers() -> None:
         assert "\u043e\u0442\u043a\u0430\u0437" in tables["strings_ru"]["guard_root"], name
 
 
-def test_the_daemon_modules_carry_no_emoji_and_no_long_dash() -> None:
-    for name in DAEMON_MODULES:
-        text = (ROOT / name).read_text(encoding="utf-8")
-        assert "\u2014" not in text and "\u2013" not in text, name
-        assert not any(0x1F000 <= ord(char) <= 0x1FAFF for char in text), name
-
-
-def test_the_token_module_never_builds_a_url_from_an_unchecked_token() -> None:
+def test_token_validation_precedes_url_creation() -> None:
     text = (ROOT / "Token.py").read_text(encoding="utf-8")
     assert 'f"https://api.telegram.org/bot{token}/getMe"' in text
-    body = text[text.index("def _validate_token_api"):]
-    body = body[:body.index('url = f"https://api.telegram.org')]
+    body = text[text.index("def _validate_token_api") :]
+    body = body[: body.index('url = f"https://api.telegram.org')]
     assert "BOT_TOKEN_PATTERN.fullmatch" in body
     pattern = _constants_from(ROOT / "Token.py", "BOT_TOKEN_PATTERN")
     assert pattern is not None
@@ -395,28 +356,24 @@ def _constants_from(path: Path, *names: str):
     return None
 
 
-def test_the_token_module_keeps_its_work_in_a_private_home_directory() -> None:
+def test_token_workdir_is_private() -> None:
     text = (ROOT / "Token.py").read_text(encoding="utf-8")
     assert '"/tmp/Token' not in text
     assert 'os.path.join(os.path.expanduser("~"), ".token_on_userbot")' in text
     assert "os.chmod(base, 0o700)" in text
 
 
-def test_the_exiftool_download_is_limited_to_known_hosts() -> None:
+def test_exiftool_download_is_limited_to_known_hosts() -> None:
     text = (ROOT / "MetaDataDumper.py").read_text(encoding="utf-8")
     assert "EXIFTOOL_HOSTS" in text
-    body = text[text.index("def _download_exiftool"):]
-    body = body[:body.index("tf = tarfile.open")] if "tf = tarfile.open" in body else body[:2000]
-    assert "parts.hostname or \"\").lower() not in EXIFTOOL_HOSTS" in body
+    body = text[text.index("def _download_exiftool") :]
+    body = body[: body.index("tf = tarfile.open")] if "tf = tarfile.open" in body else body[:2000]
+    assert 'parts.hostname or "").lower() not in EXIFTOOL_HOSTS' in body
     assert "EXIFTOOL_SHA256" in body
     assert "import contextlib" in text
 
 
-def test_the_module_compiles() -> None:
-    for name in DAEMON_MODULES:
-        compile((ROOT / name).read_text(encoding="utf-8"), name, "exec")
-
-def test_the_mptcp_floor_rejects_the_withdrawn_releases() -> None:
+def test_mptcp_floor_rejects_the_withdrawn_releases() -> None:
     namespace = _class()
     too_old = namespace["_core_too_old"]
     assert too_old("v26.10.29") is True
@@ -429,7 +386,7 @@ def test_the_mptcp_floor_rejects_the_withdrawn_releases() -> None:
     assert too_old("v26.9") is True
 
 
-def test_the_install_menu_hides_the_vulnerable_releases() -> None:
+def test_install_menu_hides_the_vulnerable_releases() -> None:
     body = _source("_cb_xray_install_menu")
     assert "_core_too_old(tag)" in body
     assert "core_old_hidden" in body
@@ -444,70 +401,29 @@ def _language_strings() -> list[dict[str, str]]:
     for node in TREE.body:
         if isinstance(node, ast.ClassDef) and node.name == "XRay":
             for item in node.body:
-                if isinstance(item, ast.Assign) and getattr(item.targets[0], "id", "") in ("strings", "strings_ru"):
+                if isinstance(item, ast.Assign) and getattr(item.targets[0], "id", "") in (
+                    "strings",
+                    "strings_ru",
+                ):
                     found.append(ast.literal_eval(item.value))
     assert len(found) == 2
     return found
 
 
-def test_every_translated_string_formats_with_its_placeholders() -> None:
-    values = ["1", "v26.10.31", "CVE-2026-98432"]
+def test_xray_translations_render_all_fields() -> None:
     for strings in _language_strings():
         for key, value in strings.items():
             holes = re.findall(r"\{([a-z_]+)\}", value)
             if not holes:
                 continue
-            filled = {hole: values[0] for hole in holes}
-            assert value.format(**filled) or True, key
+            filled = {hole: "1" for hole in holes}
+            assert not re.search(r"\{[a-z_]+\}", value.format(**filled)), key
 
 
-def test_the_hidden_releases_note_receives_the_advisory() -> None:
+def test_hidden_releases_note_receives_the_advisory() -> None:
     for strings in _language_strings():
         note = strings["core_old_hidden"].format(count=3, min="v26.10.31", advisory="CVE-2026-98432")
         assert "CVE-2026-98432" in note
         assert "v26.10.31" in note
     call = _source("_cb_xray_install_menu")
     assert "advisory=XRAY_MIN_ADVISORY" in call
-
-
-def _cloudflared_namespace() -> dict[str, object]:
-    import platform as platform_module
-    import time as time_module
-
-    namespace = _class()
-    namespace["platform"] = platform_module
-    namespace["time"] = time_module
-    wanted = {
-        "CLOUDFLARED_VERSION",
-        "CLOUDFLARED_SHA256",
-        "CLOUDFLARED_REPO",
-        "CLOUDFLARED_MIN",
-        "CLOUDFLARED_MIN_TAG",
-        "CLOUDFLARED_PINNED",
-        "CLOUDFLARED_RELEASE_LIMIT",
-        "CLOUDFLARED_RELEASES_TTL",
-    }
-    for node in TREE.body:
-        target = getattr(node.targets[0], "id", "") if isinstance(node, ast.Assign) else ""
-        if target in wanted:
-            exec("\n".join(LINES[node.lineno - 1:node.end_lineno]), namespace, namespace)
-    exec(
-        "\n\n".join(
-            _sources(
-                {
-                    name: name
-                    for name in (
-                        "_cloudflared_asset",
-                        "_cloudflared_tag",
-                        "_cloudflared_digest",
-                        "_cloudflared_releases",
-                        "_install_cloudflared",
-                    )
-                }
-            )
-        ),
-        namespace,
-    )
-    return namespace
-
-

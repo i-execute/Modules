@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 3)
+__version__ = (1, 0, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/OnlineKeeper/MetaBanner.jpeg
 
@@ -12,7 +12,7 @@ import logging
 from telethon.tl.functions.account import UpdateStatusRequest
 from telethon.tl.types import Message
 
-from .. import loader, utils
+from .. import loader
 from ..inline.types import InlineCall
 
 logger = logging.getLogger(__name__)
@@ -154,7 +154,10 @@ class OnlineKeeper(loader.Module):
                 logger.error(f"[OnlineKeeper] Status update error: {e}")
                 await asyncio.sleep(30)
 
-    @loader.command()
+    @loader.command(
+        ru_doc="Включить или отключить OnlineKeeper",
+        en_doc="Toggle OnlineKeeper status",
+    )
     async def ok(self, message: Message):
         """Toggle OnlineKeeper status"""
         is_active = self._db.get(self.name, "keep_online", False)

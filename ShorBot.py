@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 
 import time
@@ -12,7 +12,7 @@ import aiohttp
 import asyncio
 import logging
 
-from .. import loader, utils
+from .. import loader
 
 logger = logging.getLogger(__name__)
 
@@ -324,7 +324,7 @@ class ShorBot(loader.Module):
         ),
         "status_running": "running",
         "status_ok": "Bot is running: @{username}",
-        "status_dead": "Bot is not responding — check the token",
+        "status_dead": "Bot is not responding - check the token",
         "status_off": "Bot is stopped",
         "status_stopped": "stopped",
         "btn_status": "Status",
@@ -377,7 +377,7 @@ class ShorBot(loader.Module):
         ),
         "status_running": "запущен",
         "status_ok": "Бот запущен: @{username}",
-        "status_dead": "Бот не отвечает — проверьте токен",
+        "status_dead": "Бот не отвечает - проверьте токен",
         "status_off": "Бот остановлен",
         "status_stopped": "остановлен",
         "btn_status": "Статус",

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 1)
+__version__ = (3, 5, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
 
@@ -23,11 +23,9 @@ import time
 import zipfile
 
 from telethon import TelegramClient, functions, types
-from telethon import utils as tl_utils
 from telethon.errors import (
     AuthKeyUnregisteredError,
     FloodWaitError,
-    MessageNotModifiedError,
     UserDeactivatedBanError,
 )
 from telethon.sessions import StringSession
@@ -201,8 +199,8 @@ class Robber(loader.Module):
             "<blockquote><b>Robber</b> | Connect Twin</blockquote>\n"
             "<blockquote>1. Grab the twin's session: a <code>.session</code> file, a StringSession or a HEX key\n"
             "2. Send it to any chat and reply to it with <code>{prefix}rob</code>\n"
-            "3. Confirm (pick a DC for HEX) — the twin lands in a free slot (max 5)</blockquote>\n"
-            "<blockquote>Then open <b>Connected Slots</b>, pick the twin — every operation will run from it</blockquote>"
+            "3. Confirm (pick a DC for HEX) - the twin lands in a free slot (max 5)</blockquote>\n"
+            "<blockquote>Then open <b>Connected Slots</b>, pick the twin - every operation will run from it</blockquote>"
         ),
         "connect_menu": (
             "<blockquote><b>Robber</b> | Connect Session</blockquote>\n"
@@ -353,8 +351,8 @@ class Robber(loader.Module):
             "<blockquote><b>Robber</b> | Подключение твинка</blockquote>\n"
             "<blockquote>1. Достань сессию твинка: файл <code>.session</code>, StringSession или HEX-ключ\n"
             "2. Отправь её в любой чат и ответь на неё командой <code>{prefix}rob</code>\n"
-            "3. Подтверди (для HEX выбери DC) — твинк встанет в свободный слот (макс 5)</blockquote>\n"
-            "<blockquote>Дальше открой <b>Подключенные слоты</b> и выбери его — все операции пойдут с него</blockquote>"
+            "3. Подтверди (для HEX выбери DC) - твинк встанет в свободный слот (макс 5)</blockquote>\n"
+            "<blockquote>Дальше открой <b>Подключенные слоты</b> и выбери его - все операции пойдут с него</blockquote>"
         ),
         "connect_menu": (
             "<blockquote><b>Robber</b> | Подключение сессии</blockquote>\n"
@@ -967,7 +965,6 @@ class Robber(loader.Module):
             return self._client
 
     async def _safe(self, coro, client=None):
-        c = client or self._client
         while True:
             try:
                 return await coro

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 1)
+__version__ = (2, 2, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
@@ -19,7 +19,6 @@ import typing
 
 from telethon.tl.types import Message, DocumentAttributeAudio
 from .. import loader, utils
-from ..inline.types import InlineCall
 
 logger = logging.getLogger(__name__)
 
@@ -214,9 +213,9 @@ class SCMusic(loader.Module):
         "download_fail": "<b>Download failed.</b> Try again.",
         "no_cffi": "<b>curl_cffi not installed</b>",
         "scs_searching": "<b>Searching</b> <code>{query}</code>",
-        "scs_download": "⬇️ Download",
-        "scs_cancel": "✖️ Close",
-        "scs_new_search": "🔍 New search",
+        "scs_download": "Download",
+        "scs_cancel": "Close",
+        "scs_new_search": "New search",
         "scs_downloading": "Downloading...",
         "scs_edit_dl": "<b>Downloading</b> <code>{title}</code>",
         "scs_no_results": "<b>Nothing found</b>",
@@ -227,8 +226,8 @@ class SCMusic(loader.Module):
         "scs_via_query": "Via query",
         "scs_enter_link": "Enter SoundCloud link:",
         "scs_enter_query": "Enter search query:",
-        "btn_left": "⬅️",
-        "btn_right": "➡️",
+        "btn_left": "«",
+        "btn_right": "»",
     }
 
     strings_ru = {
@@ -237,9 +236,9 @@ class SCMusic(loader.Module):
         "download_fail": "<b>Ошибка скачивания.</b> Попробуйте снова.",
         "no_cffi": "<b>curl_cffi не установлен</b>",
         "scs_searching": "<b>Поиск</b> <code>{query}</code>",
-        "scs_download": "⬇️ Скачать",
-        "scs_cancel": "✖️ Закрыть",
-        "scs_new_search": "🔍 Новый поиск",
+        "scs_download": "Скачать",
+        "scs_cancel": "Закрыть",
+        "scs_new_search": "Новый поиск",
         "scs_downloading": "Загрузка...",
         "scs_edit_dl": "<b>Загружаю</b> <code>{title}</code>",
         "scs_no_results": "<b>Ничего не найдено</b>",
@@ -250,8 +249,8 @@ class SCMusic(loader.Module):
         "scs_via_query": "По запросу",
         "scs_enter_link": "Введите ссылку на SoundCloud:",
         "scs_enter_query": "Введите поисковый запрос:",
-        "btn_left": "⬅️",
-        "btn_right": "➡️",
+        "btn_left": "«",
+        "btn_right": "»",
     }
 
     def __init__(self):

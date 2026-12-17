@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 3)
+__version__ = (1, 3, 4)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -1230,7 +1230,6 @@ def _ogg_packets(data, limit=3):
     packets = []
     cur = b""
     p = 0
-    last_granule = None
     serial = None
     while p + 27 <= len(data) and len(packets) < limit:
         if data[p: p + 4] != b"OggS":
@@ -1242,7 +1241,6 @@ def _ogg_packets(data, limit=3):
         nseg = data[p + 26]
         table = data[p + 27: p + 27 + nseg]
         serial = struct.unpack("<I", data[p + 14: p + 18])[0]
-        last_granule = struct.unpack("<q", data[p + 6: p + 14])[0]
         q = p + 27 + nseg
         for lace in table:
             cur += data[q: q + lace]
@@ -2035,8 +2033,8 @@ class MetaDataDumper(loader.Module):
         "_cfg_openai_key": "Ключ OpenAI для необязательной проверки SynthID/C2PA. Оригинал поддерживаемого медиа отправляется в OpenAI; пусто = отключено.",
         "prov_no_key": "Не проверено: задайте OPENAI_API_KEY для проверки SynthID/C2PA OpenAI.",
         "prov_partial": "Не проверено: для проверки происхождения нужен полный исходный файл.",
-        "prov_size": "Не проверено: лимит файла API OpenAI — 50 МиБ.",
-        "prov_audio_limit": "Не проверено: лимит аудио API OpenAI — 60 секунд.",
+        "prov_size": "Не проверено: лимит файла API OpenAI - 50 МиБ.",
+        "prov_audio_limit": "Не проверено: лимит аудио API OpenAI - 60 секунд.",
         "prov_unsupported": "Не проверено: этот формат, включая видео, не поддерживается API проверки OpenAI.",
         "prov_http": "Проверка недоступна (HTTP {status}); это не отрицательный результат обнаружения.",
         "prov_failed": "Проверка не выполнена или ответ API некорректен; результат неизвестен.",
@@ -2617,7 +2615,6 @@ class MetaDataDumper(loader.Module):
             ev.append((label, score, why))
 
         et = et or {}
-        etl = {k.lower(): v for k, v in et.items()}
 
         def etv(*names):
             for n in names:

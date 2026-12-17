@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 0)
+__version__ = (1, 1, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -84,8 +84,9 @@ def _webhook_status(app_id):
             body = response.read(4096)
             status = response.status
     except urllib.error.HTTPError as error:
-        body = error.read(4096)
-        status = error.code
+        with error:
+            body = error.read(4096)
+            status = error.code
     kind = ""
     try:
         payload = json.loads(body.decode("utf-8", "replace"))
@@ -217,9 +218,12 @@ class ServerlessChecker(loader.Module):
         except Exception as error:
             raise RuntimeError(f"{type(error).__name__}: {error}") from error
 
-    @loader.command()
+    @loader.command(
+        ru_doc="Проверить, работают ли боты на Telegram Serverless по имени или ID",
+        en_doc="Check Telegram Serverless bots by username or ID",
+    )
     async def slch(self, message: Message):
-        """Check if bots run on Telegram serverless: .slch @bot or .slch 1234567890"""
+        """Check Telegram Serverless bots by username or ID"""
         args = utils.get_args_raw(message)
         prefix = self.get_prefix()
         targets = [item for item in re.split(r"[\s,]+", args.strip()) if item]

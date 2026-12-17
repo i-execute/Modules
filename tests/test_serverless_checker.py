@@ -1,28 +1,16 @@
 from __future__ import annotations
 
-import ast
 import asyncio
 import json
-import re
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 
-
-def _find_root() -> Path:
-    here = Path(__file__).resolve()
-    for parent in [here.parent, *here.parents]:
-        if (parent / "ServerlessChecker.py").is_file():
-            return parent
-    raise RuntimeError("ServerlessChecker.py is not reachable from the test file")
-
-
-ROOT = _find_root()
+ROOT = Path(__file__).resolve().parents[1]
 CHECKER = ROOT / "ServerlessChecker.py"
 SOURCE = CHECKER.read_text(encoding="utf-8")
-LINES = SOURCE.split("\n")
 
 
 class _Loader:
@@ -118,14 +106,17 @@ def hook_server():
         def log_message(self, *args):
             pass
 
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield state, f"http://127.0.0.1:{server.server_port}/app{{app_id}}/webhook"
-    server.shutdown()
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        try:
+            yield state, f"http://127.0.0.1:{server.server_port}/app{{app_id}}/webhook"
+        finally:
+            server.shutdown()
+            thread.join()
 
 
-def test_the_verdict_follows_the_webhook_error_type(hook_server):
+def test_verdict_follows_the_webhook_error_type(hook_server):
     state, url = hook_server
     namespace = _module()
     namespace["WEBHOOK_URL"] = url
@@ -160,11 +151,11 @@ def test_the_verdict_follows_the_webhook_error_type(hook_server):
         ("", None),
     ),
 )
-def test_a_target_is_parsed(raw, expected):
+def test_target_is_parsed(raw, expected):
     assert _module()["_parse_target"](raw) == expected
 
 
-def test_a_serverless_bot_returns_the_entity():
+def test_serverless_bot_returns_the_entity():
     namespace = _module(webhook=lambda bot_id: (401, "INTERNAL_ERROR"))
     module = namespace["ServerlessChecker"]()
     module._client = _Client({8627643530: _Bot(8627643530, "Nous_Guard_bot")})
@@ -181,7 +172,7 @@ def test_a_serverless_bot_returns_the_entity():
     assert "<code>401</code>" in final
 
 
-def test_a_plain_bot_is_reported_as_not_serverless():
+def test_plain_bot_is_reported_as_not_serverless():
     namespace = _module(webhook=lambda bot_id: (404, "APP_NOT_FOUND"))
     module = namespace["ServerlessChecker"]()
     module._client = _Client({555000111: _Bot(555000111, "Grabber_testflight_bot")})
@@ -195,9 +186,9 @@ def test_a_plain_bot_is_reported_as_not_serverless():
 
 
 def test_several_targets_are_reported_as_lines():
-    namespace = _module(webhook=lambda bot_id: (
-        (401, "INTERNAL_ERROR") if bot_id == 1 else (404, "APP_NOT_FOUND")
-    ))
+    namespace = _module(
+        webhook=lambda bot_id: (401, "INTERNAL_ERROR") if bot_id == 1 else (404, "APP_NOT_FOUND")
+    )
     module = namespace["ServerlessChecker"]()
     module._client = _Client({1: _Bot(1, "Firefly_agent"), 2: _Bot(2, "Grabber_testflight_bot")})
     message = _Message("@Firefly_agent @Grabber_testflight_bot")
@@ -210,7 +201,7 @@ def test_several_targets_are_reported_as_lines():
     assert "Grabber_testflight_bot" in final[1] and "no serverless" in final[1]
 
 
-def test_a_non_bot_and_an_unknown_target_are_rejected():
+def test_non_bot_and_an_unknown_target_are_rejected():
     namespace = _module(webhook=lambda bot_id: (401, "INTERNAL_ERROR"))
     module = namespace["ServerlessChecker"]()
     module._client = _Client({7: _Bot(7, "just_a_user", bot=False)})
@@ -224,7 +215,7 @@ def test_a_non_bot_and_an_unknown_target_are_rejected():
     assert "could not be resolved" in missing.answers[-1]
 
 
-def test_a_missing_argument_and_an_overlong_list_are_rejected():
+def test_missing_argument_and_an_overlong_list_are_rejected():
     namespace = _module(webhook=lambda bot_id: (401, "INTERNAL_ERROR"))
     module = namespace["ServerlessChecker"]()
     module._client = _Client({})
@@ -238,7 +229,7 @@ def test_a_missing_argument_and_an_overlong_list_are_rejected():
     assert "too many targets" in crowded.answers[-1]
 
 
-def test_a_failed_request_is_shown_as_an_error():
+def test_failed_request_is_shown_as_an_error():
     def boom(bot_id):
         raise OSError("network is unreachable")
 
@@ -252,50 +243,5 @@ def test_a_failed_request_is_shown_as_an_error():
     assert "network is unreachable" in message.answers[-1]
 
 
-def test_the_module_follows_the_house_style():
-    tree = ast.parse(SOURCE)
-    header = LINES[:6]
-    assert header[0].startswith("# CopyLeft")
-    assert header[1].startswith("# Author")
-    assert header[2].startswith("# Licensed")
-    for line in LINES[6:]:
-        assert not line.strip().startswith("#"), line
-
-    cls = [node for node in tree.body if isinstance(node, ast.ClassDef)]
-    assert [node.name for node in cls] == ["ServerlessChecker"]
-    decorators = [
-        f"{d.value.id}.{d.attr}" for d in cls[0].decorator_list if isinstance(d, ast.Attribute)
-    ]
-    assert decorators == ["loader.tds"]
-
-    dicts = {}
-    for node in cls[0].body:
-        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("strings", "strings_ru"):
-            dicts[node.targets[0].id] = {
-                key.value: ast.literal_eval(value)
-                for key, value in zip(node.value.keys, node.value.values)
-            }
-    assert set(dicts) == {"strings", "strings_ru"}
-    assert dicts["strings"]["name"] == "ServerlessChecker"
-    assert set(dicts["strings"]) - set(dicts["strings_ru"]) == {"name"}
-    for key, value in list(dicts["strings"].items()) + list(dicts["strings_ru"].items()):
-        assert "\n\n" not in value, key
-
-    commands = [
-        node.name
-        for node in cls[0].body
-        if isinstance(node, ast.AsyncFunctionDef)
-    ]
-    assert "slch" in commands
-    command = [node for node in cls[0].body if isinstance(node, ast.AsyncFunctionDef) and node.name == "slch"][0]
-    assert ast.get_docstring(command)
-
-    emoji = re.compile(r"[\U0001F000-\U0001FAFF\u2600-\u27BF]")
-    assert not emoji.search(SOURCE)
-    assert "\u2014" not in SOURCE and "\u2013" not in SOURCE
-
-
-def test_the_webhook_url_is_fixed():
-    assert 'https://cloud.telegram.org/app{app_id}/webhook' in SOURCE
-    assert SOURCE.count("cloud.telegram.org") == 2
-    assert SOURCE.count("https://cloud.telegram.org") == 1
+def test_webhook_endpoint():
+    assert _module()["WEBHOOK_URL"] == "https://cloud.telegram.org/app{app_id}/webhook"

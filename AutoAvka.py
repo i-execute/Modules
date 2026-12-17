@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AutoAvka/MetaBanner.jpeg
 
@@ -102,10 +102,9 @@ import logging
 import asyncio
 import aiohttp
 import io
-import time
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
-from telethon import TelegramClient, functions, types
+from telethon import functions, types
 from telethon.errors import FloodWaitError
 
 from .. import loader, utils
@@ -118,6 +117,9 @@ class AutoAvka(loader.Module):
     """Automatic avatar changer based on session activity"""
 
     strings = {
+        "sessions_loading": "Loading sessions…",
+        "sessions_empty": "No sessions available",
+        "session_missing": "Session no longer available",
         "name": "AutoAvka",
         "help": (
             "<b>AutoAvka Help</b>\n"
@@ -203,6 +205,9 @@ class AutoAvka(loader.Module):
     }
 
     strings_ru = {
+        "sessions_loading": "Загружаю список сессий…",
+        "sessions_empty": "Нет доступных сессий",
+        "session_missing": "Сессия больше недоступна",
         "help": (
             "<b>AutoAvka</b>\n"
             "<blockquote><code>.avka</code> - Открыть меню управления\n"
@@ -556,14 +561,27 @@ class AutoAvka(loader.Module):
     async def _cb_select_session(self, call):
         await self._show_session_list(call, 0)
 
-    async def _show_session_list(self, call, page):
-        auths = await self._get_authorizations()
+    async def _menu_sessions(self, call):
+        await call.edit(self.strings("sessions_loading"), reply_markup=[])
+        try:
+            auths = await self._get_authorizations()
+        except FloodWaitError:
+            auths = []
         if not auths:
-            await call.answer("No sessions found", show_alert=True)
+            await call.edit(
+                self.strings("sessions_empty"),
+                reply_markup=[[{"text": self.strings("btn_back"), "callback": self._show_main_menu, "style": "primary"}]],
+            )
+        return auths
+
+    async def _show_session_list(self, call, page):
+        auths = await self._menu_sessions(call)
+        if not auths:
             return
 
         per_page = 3
         total_pages = (len(auths) + per_page - 1) // per_page
+        page = max(0, min(page, total_pages - 1))
         start = page * per_page
         end = start + per_page
         sessions = auths[start:end]
@@ -581,13 +599,16 @@ class AutoAvka(loader.Module):
         if nav_row:
             markup.append(nav_row)
 
+        markup.append([{"text": self.strings("btn_cancel"), "callback": self._show_main_menu, "style": "danger"}])
         await call.edit(self.strings("session_list_title"), reply_markup=markup)
 
     async def _cb_session_page(self, call, page):
         await self._show_session_list(call, page)
 
     async def _cb_session_info(self, call, session_hash):
-        auths = await self._get_authorizations()
+        auths = await self._menu_sessions(call)
+        if not auths:
+            return
         target = None
         for auth in auths:
             if auth.hash == session_hash:
@@ -595,7 +616,10 @@ class AutoAvka(loader.Module):
                 break
 
         if not target:
-            await call.answer("Session not found", show_alert=True)
+            await call.edit(
+                self.strings("session_missing"),
+                reply_markup=[[{"text": self.strings("btn_back"), "callback": self._cb_select_session, "style": "primary"}]],
+            )
             return
 
         now = datetime.now(timezone.utc)
@@ -623,7 +647,7 @@ class AutoAvka(loader.Module):
             [{"text": self.strings("btn_cancel"), "callback": self._cb_cancel, "style": "danger"}],
         ]
 
-        await call.edit(self.strings("session_info_title").format(info), reply_markup=markup)
+        await call.edit(self.strings("session_info_title").format(utils.escape_html(info)), reply_markup=markup)
 
     async def _cb_confirm_select(self, call, session_hash):
         self._set_session_hash(session_hash)

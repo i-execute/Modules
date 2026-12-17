@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 0)
+__version__ = (2, 0, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -14,8 +14,7 @@ import random
 import re
 import struct
 import tempfile
-import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 import aiohttp
 from telethon.tl.types import Message
@@ -193,7 +192,6 @@ async def _detect_proxy_type(host: str, port: int, username: Optional[str] = Non
 
 async def _test_proxy(proxy_type: str, host: str, port: int, username: str = None, password: str = None, timeout: int = 6) -> bool:
     try:
-        t0 = time.monotonic()
         if proxy_type == "SOCKS5":
             ok, _ = await _check_socks5(host, port, username, password, timeout)
             return ok

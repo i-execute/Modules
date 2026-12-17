@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 3)
+__version__ = (1, 3, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DevTool/MetaBanner.jpeg
 
@@ -10,11 +10,7 @@ import time
 import html
 import logging
 import asyncio
-import os
-import sys
 import aiohttp
-import subprocess
-import importlib
 from html.parser import HTMLParser
 
 from telethon.tl.types import (
@@ -24,7 +20,7 @@ from telethon.tl.types import (
 )
 from telethon.utils import html as tl_html
 
-from .. import loader, utils
+from .. import loader
 
 logger = logging.getLogger(__name__)
 

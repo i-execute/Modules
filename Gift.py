@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 0)
+__version__ = (1, 1, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -25,7 +25,7 @@ from telethon.tl.functions.payments import (
 from telethon.tl.types import InputInvoiceStarGift
 from telethon.errors import BadRequestError
 
-from .. import loader, utils
+from .. import loader
 from ..inline.types import InlineCall
 
 logger = logging.getLogger(__name__)
@@ -72,6 +72,8 @@ class Gift(loader.Module):
     """Send Telegram Star gifts via inline form"""
 
     strings = {
+        "profile_loading": "Loading profile…",
+        "profile_error": "Unable to load profile",
         "name": "Gift",
         "main_menu": (
             "<b>Gift</b>\n"
@@ -98,7 +100,7 @@ class Gift(loader.Module):
         ),
         "bot_valid": (
             "<b>Bot Connected</b>\n"
-            "<blockquote>@{username} — ready to send gifts</blockquote>"
+            "<blockquote>@{username} - ready to send gifts</blockquote>"
         ),
         "connected_menu": (
             "<b>Connected Accounts</b>\n"
@@ -247,6 +249,8 @@ class Gift(loader.Module):
     }
 
     strings_ru = {
+        "profile_loading": "Загружаю профиль…",
+        "profile_error": "Не удалось загрузить профиль",
         "main_menu": (
             "<b>Gift</b>\n"
             "<blockquote>Выберите тип аккаунта отправителя</blockquote>"
@@ -272,7 +276,7 @@ class Gift(loader.Module):
         ),
         "bot_valid": (
             "<b>Бот подключён</b>\n"
-            "<blockquote>@{username} — готов к отправке подарков</blockquote>"
+            "<blockquote>@{username} - готов к отправке подарков</blockquote>"
         ),
         "connected_menu": (
             "<b>Подключённые аккаунты</b>\n"
@@ -308,7 +312,7 @@ class Gift(loader.Module):
             "<b>ID подарка</b>\n"
             "<blockquote>Получатель: {target_name}\n"
             "Введите ID подарка\n"
-            "Каталог с ID — по кнопке ниже</blockquote>"
+            "Каталог с ID - по кнопке ниже</blockquote>"
         ),
         "input_gift_id": "Отправьте ID подарка (числовой):",
         "btn_enter_gift_id": "Ввести ID подарка",
@@ -361,7 +365,7 @@ class Gift(loader.Module):
         ),
         "sent_ok": (
             "<b>Готово</b>\n"
-            "<blockquote>Успешно отправлено {count} подарок(ов) — {target_name}</blockquote>"
+            "<blockquote>Успешно отправлено {count} подарок(ов) - {target_name}</blockquote>"
         ),
         "sent_partial": (
             "<b>Частично отправлено</b>\n"
@@ -673,7 +677,12 @@ class Gift(loader.Module):
         await call.delete()
 
     async def _cb_select_user(self, call: InlineCall):
-        me = await self._client.get_me()
+        await call.edit(self.strings["profile_loading"], reply_markup=[])
+        try:
+            me = await self._client.get_me()
+        except Exception:
+            await call.edit(self.strings["profile_error"], reply_markup=self._main_markup())
+            return
         state = {
             "from_type": "user",
             "from_info": _esc(_get_full_name(me)),

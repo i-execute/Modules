@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 8, 1)
+__version__ = (1, 8, 2)
 # meta developer: Execute_forge.t.me
 
 import os
@@ -115,12 +115,12 @@ class NetTester(loader.Module):
             "Generating result link...</blockquote>"
         ),
         "ookla_all_stage": (
-            "<b>Ookla Speedtest — all servers</b>\n"
+            "<b>Ookla Speedtest - all servers</b>\n"
             "<blockquote>Testing {i}/{n}: <code>{server}</code>\n"
             "Done: <b>{done}</b> · Failed: <b>{failed}</b></blockquote>"
         ),
         "ookla_all_result": (
-            "<b>Ookla Speedtest — summary</b>\n"
+            "<b>Ookla Speedtest - summary</b>\n"
             "<blockquote>Servers: <b>{done}/{n}</b> (failed: <b>{failed}</b>)\n"
             "Best download: <b>{best}</b>\n"
             "Average: ↓ <code>{avg_dl}</code> · ↑ <code>{avg_ul}</code> · ping <code>{avg_ping} ms</code></blockquote>\n"
@@ -260,12 +260,12 @@ class NetTester(loader.Module):
             "Генерируем ссылку на результат...</blockquote>"
         ),
         "ookla_all_stage": (
-            "<b>Ookla Speedtest — все серверы</b>\n"
+            "<b>Ookla Speedtest - все серверы</b>\n"
             "<blockquote>Тестирую {i}/{n}: <code>{server}</code>\n"
             "Готово: <b>{done}</b> · Ошибок: <b>{failed}</b></blockquote>"
         ),
         "ookla_all_result": (
-            "<b>Ookla Speedtest — сводка</b>\n"
+            "<b>Ookla Speedtest - сводка</b>\n"
             "<blockquote>Серверов: <b>{done}/{n}</b> (ошибок: <b>{failed}</b>)\n"
             "Лучший даунлоад: <b>{best}</b>\n"
             "Среднее: ↓ <code>{avg_dl}</code> · ↑ <code>{avg_ul}</code> · пинг <code>{avg_ping} ms</code></blockquote>\n"
@@ -978,7 +978,7 @@ class NetTester(loader.Module):
             )
         best = results[0] if results else None
         best_txt = (
-            f"{_escape(best['name'])} — ↓ <code>{self._format_mbps(best['dl'])}</code>"
+            f"{_escape(best['name'])} - ↓ <code>{self._format_mbps(best['dl'])}</code>"
             if best else "n/a"
         )
         await call.edit(
@@ -1400,7 +1400,10 @@ class NetTester(loader.Module):
     async def _cb_close(self, call: InlineCall):
         await call.delete()
 
-    @loader.command()
+    @loader.command(
+        ru_doc="Мониторинг сети и проверка скорости",
+        en_doc="Network monitoring and speed tests",
+    )
     async def nt(self, message: Message):
         """Network monitoring and speed tests"""
         await self.inline.form(

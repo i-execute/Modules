@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 3)
+__version__ = (1, 0, 4)
 # meta developer: Execute_forge.t.me
 
 import os
@@ -204,7 +204,7 @@ class Voices(loader.Module):
         en_doc="Convert video/circle/audio to voice (reply)",
     )
     async def vtv(self, message: Message):
-        """Convert video/circle/audio to voice message"""
+        """Convert video/circle/audio to voice (reply)"""
         reply = await message.get_reply_message()
 
         if not reply or not (reply.video or reply.video_note or reply.voice or reply.audio):

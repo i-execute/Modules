@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 0)
+__version__ = (1, 2, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Chunker/MetaBanner.jpeg
 
@@ -139,8 +139,8 @@ class Chunker(loader.Module):
         "btn_back": "Back",
         "btn_close": "Close",
         "btn_cancel": "Cancel",
-        "btn_left": "⬅️",
-        "btn_right": "➡️",
+        "btn_left": "«",
+        "btn_right": "»",
         "btn_install_other": "Choose Version",
         "btn_reinstall_other": "Choose Version",
         "btn_set_token": "Set GitHub Token",
@@ -233,8 +233,8 @@ class Chunker(loader.Module):
         "btn_back": "Назад",
         "btn_close": "Закрыть",
         "btn_cancel": "Отмена",
-        "btn_left": "⬅️",
-        "btn_right": "➡️",
+        "btn_left": "«",
+        "btn_right": "»",
         "btn_install_other": "Выбрать версию",
         "btn_reinstall_other": "Выбрать версию",
         "btn_set_token": "Установить GitHub токен",

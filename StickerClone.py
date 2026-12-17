@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 1)
+__version__ = (1, 2, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -10,7 +10,6 @@ import io
 import os
 import re
 import random
-import string
 import logging
 import tempfile
 import sys
@@ -525,6 +524,10 @@ class StickerClone(loader.Module):
             return None
 
     async def _to_webm(self, raw: bytes, mime: str, size: int = 512):
+        return await asyncio.to_thread(self._encode_webm, raw, mime, size)
+
+    @staticmethod
+    def _encode_webm(raw: bytes, mime: str, size: int):
         import subprocess
         ext_map = {
             "video/webm": ".webm",

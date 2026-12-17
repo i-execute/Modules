@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 
 import logging
@@ -10,7 +10,6 @@ import io
 import os
 import sys
 import subprocess
-import importlib
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +104,7 @@ async def _decode_qr(image_data: bytes):
     if not PYZBAR_OK or not PIL_OK:
         logger.error(
             "SwiftQR: pyzbar_ok=%s pil_ok=%s (pyzbar needs the system libzbar0 "
-            "shared library, not just the pip package — run: apt install -y libzbar0)",
+            "shared library, not just the pip package - run: apt install -y libzbar0)",
             PYZBAR_OK, PIL_OK,
         )
         return None

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 2)
+__version__ = (1, 1, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Rofls/MetaBanner.jpeg
 
@@ -269,6 +269,8 @@ class Rofls(loader.Module):
     """PetPet stickers and Down meme"""
 
     strings = {
+        "clearing_pack": "Clearing sticker pack…",
+        "clear_failed": "Could not remove all stickers. Try again.",
         "name": "Rofls",
         "no_reply": "<b>Error:</b> Reply to a user",
         "no_uid": "<b>Error:</b> Cannot get user ID",
@@ -301,6 +303,8 @@ class Rofls(loader.Module):
     }
 
     strings_ru = {
+        "clearing_pack": "Очищаю набор стикеров…",
+        "clear_failed": "Не удалось удалить все стикеры. Повторите попытку.",
         "no_reply": "<b>Ошибка:</b> Ответьте на сообщение пользователя",
         "no_uid": "<b>Ошибка:</b> Не удалось получить ID пользователя",
         "no_avatar": "<b>Ошибка:</b> Нет аватара",
@@ -555,22 +559,21 @@ class Rofls(loader.Module):
             )
 
     async def _cb_delete_pack(self, call):
+        await call.edit(self.strings["clearing_pack"], reply_markup=[])
+        close = [[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "primary"}]]
         client = self._client
-        sn = await self._get_sn(client)
-        ss = InputStickerSetShortName(sn)
-
         try:
-            sticker_set = await client(GetStickerSetRequest(ss, 0))
-            for doc in _as_list(sticker_set.documents):
-                try:
-                    inp = get_input_document(doc)
-                    await client(RemoveStickerFromSetRequest(inp))
-                except Exception:
-                    pass
-        except StickersetInvalidError:
-            pass
-        except Exception as e:
-            await call.edit(self.strings["error"].format(e))
+            sn = await self._get_sn(client)
+            ss = InputStickerSetShortName(sn)
+            try:
+                sticker_set = await client(GetStickerSetRequest(ss, 0))
+            except StickersetInvalidError:
+                sticker_set = None
+            if sticker_set:
+                for doc in _as_list(sticker_set.documents):
+                    await client(RemoveStickerFromSetRequest(get_input_document(doc)))
+        except Exception:
+            await call.edit(self.strings["clear_failed"], reply_markup=close)
             return
 
         self.set("sticker_ids", [])

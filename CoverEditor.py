@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 4, 1)
+__version__ = (1, 4, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -1069,7 +1069,7 @@ class CoverEditor(loader.Module):
         en_doc="Reply to a track - title, artist and cover editor. Reply to a picture (or append add) - add a cover to the cache while editing. The picture can also be attached to the command message itself",
     )
     async def ce(self, message: Message):
-        """Reply to a track - title, artist and cover editor. Reply to a picture (or ce add) - add a cover to the cache (only while editing). The picture can also be attached to the command message"""
+        """Reply to a track - title, artist and cover editor. Reply to a picture (or append add) - add a cover to the cache while editing. The picture can also be attached to the command message itself"""
         args = (utils.get_args_raw(message) or "").strip().lower()
         reply = None
         try:

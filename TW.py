@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 2)
+__version__ = (1, 5, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -345,7 +345,6 @@ class TW(loader.Module):
         if not self.config["notify_tags"]:
             return
         chat_id = utils.get_chat_id(message)
-        chat = await message.get_chat()
         sender = await utils.get_user(message)
         sender_id = getattr(sender, "id", None)
         if chat_id in self.config["ignore_chats"] or sender_id in self.config["ignore_users"]:
@@ -386,7 +385,6 @@ class TW(loader.Module):
             if reply:
                 reply_content = reply.message or self.strings["no_message_content"]
         text = self.config["custom_notif_text"] or self.strings["mentioned"]
-        sender_uname = getattr(sender, "username", None)
         chat_uname = getattr(chat, "username", None)
         values = {
             "title": html.escape(str(title), quote=True),

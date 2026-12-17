@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 0)
+__version__ = (2, 0, 1)
 # meta developer: Execute_forge.t.me forked from @dev_angel_7553
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Telega/MetaBanner.jpeg
 
@@ -40,6 +40,7 @@ class Telega(loader.Module):
     """Telega user detector forked from @dev_angel_7553"""
 
     strings = {
+        "file_caption": "Telega users found: {count}",
         "name": "Telega",
         "help": (
             "<b>TelegaDetector - find Telega users</b>\n\n"
@@ -52,7 +53,7 @@ class Telega(loader.Module):
         "searching": "<b>Searching: {count} members found</b>",
         "not_found": "<b>No Telega users detected</b>",
         "found_private": (
-            "<b>⚠️ Telega detected</b>\n\n"
+            "<b>Telega detected</b>\n\n"
             "<b>Name:</b> {name}\n"
             "<b>ID:</b> <code>{uid}</code>\n"
             "<b>Username:</b> {username}"
@@ -65,6 +66,7 @@ class Telega(loader.Module):
     }
 
     strings_ru = {
+        "file_caption": "Найдено пользователей Telega: {count}",
         "help": (
             "<b>TelegaDetector - поиск пользователей Telega</b>\n\n"
             "<code>{prefix}telega now</code> - сканировать текущий чат или диалог\n"
@@ -76,7 +78,7 @@ class Telega(loader.Module):
         "searching": "<b>Поиск: найдено {count} участников</b>",
         "not_found": "<b>Пользователи Telega не обнаружены</b>",
         "found_private": (
-            "<b>⚠️ Telega обнаружен</b>\n\n"
+            "<b>Telega обнаружен</b>\n\n"
             "<b>Имя:</b> {name}\n"
             "<b>ID:</b> <code>{uid}</code>\n"
             "<b>Username:</b> {username}"
@@ -296,7 +298,7 @@ class Telega(loader.Module):
         await self._client.send_file(
             message.chat_id,
             buf,
-            caption=f"⚠️ Telega users found: {len(telega_users)}",
+            caption=self.strings["file_caption"].format(count=len(telega_users)),
         )
 
     @loader.command(

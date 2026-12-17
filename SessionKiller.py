@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 0)
+__version__ = (1, 0, 1)
 # meta developer: Execute_forge.t.me
 
 try:
@@ -95,7 +95,7 @@ except Exception:
 
 import asyncio
 import logging
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from telethon import functions
 from telethon.errors import FloodWaitError

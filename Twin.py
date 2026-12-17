@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 1, 0)
+__version__ = (2, 1, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -29,6 +29,7 @@ class Twin(loader.Module):
     """Twin account manager with auto-reply and online status control"""
 
     strings = {
+        "media_updating": "Updating media…",
         "name": "Twin",
         
         "session_success": (
@@ -173,6 +174,7 @@ class Twin(loader.Module):
     }
 
     strings_ru = {
+        "media_updating": "Обновляю медиа…",
         "session_success": (
             "<b>Twin</b> | сессия подключена\n"
             "<blockquote>"
@@ -787,36 +789,25 @@ class Twin(loader.Module):
         await self._cb_text_menu(call)
 
     async def _cb_set_media(self, call: InlineCall, url: str):
-        old_msg_id = self._get_saved_msg_id()
-        if old_msg_id:
-            try:
-                old_msg = await self._client.get_messages("me", ids=old_msg_id)
-                if old_msg:
-                    await old_msg.delete()
-            except:
-                pass
-        
-        self._set_saved_msg_id(0)
-        self._set_media_url(url.strip())
-        
-        await call.answer(self.strings["media_set"], show_alert=True)
-        await self._cb_media_menu(call)
+        await self._replace_media(call, url.strip())
 
     async def _cb_remove_media(self, call: InlineCall):
+        await self._replace_media(call, "")
+
+    async def _replace_media(self, call, url):
         old_msg_id = self._get_saved_msg_id()
         if old_msg_id:
+            await call.edit(self.strings["media_updating"], reply_markup=[])
             try:
                 old_msg = await self._client.get_messages("me", ids=old_msg_id)
                 if old_msg:
                     await old_msg.delete()
-            except:
+            except Exception:
                 pass
-        
         self._set_saved_msg_id(0)
-        self._set_media_url("")
-        
-        await call.answer(self.strings["media_removed"], show_alert=True)
+        self._set_media_url(url)
         await self._cb_media_menu(call)
+        await call.answer(self.strings["media_set" if url else "media_removed"], show_alert=True)
 
     async def _cb_triggers_menu(self, call: InlineCall):
         targets = self._get_targets()
@@ -907,7 +898,10 @@ class Twin(loader.Module):
     async def _cb_close(self, call: InlineCall):
         await call.delete()
 
-    @loader.command()
+    @loader.command(
+        ru_doc="Управление аккаунтами Twin",
+        en_doc="Twin account management",
+    )
     async def twin(self, message: Message):
         """Twin account management"""
         reply = await message.get_reply_message()

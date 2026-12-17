@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 1)
+__version__ = (1, 3, 2)
 # meta developer: Execute_forge.t.me
 
 import random
@@ -88,6 +88,8 @@ class FAD(loader.Module):
     """Feroku Admin Tools: local/global ban, mute, swmute"""
 
     strings = {
+        "rights_loading": "Checking permissions…",
+        "rights_failed": "Could not load chats",
         "name": "FAD",
 
         "not_group": "<b>This command works only in groups</b>",
@@ -210,6 +212,8 @@ class FAD(loader.Module):
     }
 
     strings_ru = {
+        "rights_loading": "Проверяю права…",
+        "rights_failed": "Не удалось загрузить чаты",
         "not_group": "<b>Эта команда работает только в группах</b>",
         "no_target": "<b>Ответь на сообщение или укажи юзернейм/id</b>",
         "resolve_fail": "<b>Не удалось найти пользователя</b> <code>{arg}</code>",
@@ -733,7 +737,7 @@ class FAD(loader.Module):
 
     @loader.command(ru_doc="<реплай|юзер> [время] [причина] - бан в этом чате", en_doc="<reply|user> [time] [reason] - ban in this chat")
     async def ban(self, message: Message):
-        """Ban in this chat: .ban <reply|user> [time] [reason]"""
+        """<reply|user> [time] [reason] - ban in this chat"""
         if not self._group_check(message):
             await utils.answer(message, self.strings["not_group"])
             return
@@ -746,7 +750,7 @@ class FAD(loader.Module):
 
     @loader.command(ru_doc="<реплай|юзер> - разбан в этом чате", en_doc="<reply|user> - unban in this chat")
     async def unban(self, message: Message):
-        """Unban in this chat: .unban <reply|user>"""
+        """<reply|user> - unban in this chat"""
         if not self._group_check(message):
             await utils.answer(message, self.strings["not_group"])
             return
@@ -759,7 +763,7 @@ class FAD(loader.Module):
 
     @loader.command(ru_doc="<реплай|юзер> [время] [причина] - мут в этом чате", en_doc="<reply|user> [time] [reason] - mute in this chat")
     async def mute(self, message: Message):
-        """Mute in this chat: .mute <reply|user> [time] [reason]"""
+        """<reply|user> [time] [reason] - mute in this chat"""
         if not self._group_check(message):
             await utils.answer(message, self.strings["not_group"])
             return
@@ -772,7 +776,7 @@ class FAD(loader.Module):
 
     @loader.command(ru_doc="<реплай|юзер> - снять мут в этом чате", en_doc="<reply|user> - unmute in this chat")
     async def unmute(self, message: Message):
-        """Unmute in this chat: .unmute <reply|user>"""
+        """<reply|user> - unmute in this chat"""
         if not self._group_check(message):
             await utils.answer(message, self.strings["not_group"])
             return
@@ -785,7 +789,7 @@ class FAD(loader.Module):
 
     @loader.command(ru_doc="<реплай|юзер> [причина] - кик из этого чата", en_doc="<reply|user> [reason] - kick from this chat")
     async def kick(self, message: Message):
-        """Kick from this chat: .kick <reply|user> [reason]"""
+        """<reply|user> [reason] - kick from this chat"""
         if not self._group_check(message):
             await utils.answer(message, self.strings["not_group"])
             return
@@ -798,7 +802,7 @@ class FAD(loader.Module):
 
     @loader.command(ru_doc="<реплай|юзер> [время] - свмут в этом чате (удаление сообщений)", en_doc="<reply|user> [time] - swmute in this chat (delete messages)")
     async def swmute(self, message: Message):
-        """Swmute in this chat (auto-delete messages): .swmute <reply|user> [time]"""
+        """<reply|user> [time] - swmute in this chat (delete messages)"""
         if not self._group_check(message):
             await utils.answer(message, self.strings["not_group"])
             return
@@ -806,7 +810,7 @@ class FAD(loader.Module):
 
     @loader.command(ru_doc="<реплай|юзер> - снять свмут в этом чате", en_doc="<reply|user> - remove swmute in this chat")
     async def swunmute(self, message: Message):
-        """Remove swmute in this chat: .swunmute <reply|user>"""
+        """<reply|user> - remove swmute in this chat"""
         if not self._group_check(message):
             await utils.answer(message, self.strings["not_group"])
             return
@@ -823,32 +827,32 @@ class FAD(loader.Module):
 
     @loader.command(ru_doc="<реплай|юзер> [время] [причина] [-s] [-f] - бан во всех чатах, где ты админ", en_doc="<reply|user> [time] [reason] [-s] [-f] - ban in all your admin chats")
     async def gban(self, message: Message):
-        """Global ban in all your admin chats: .gban <reply|user> [time] [reason] [-s] [-f]"""
+        """<reply|user> [time] [reason] [-s] [-f] - ban in all your admin chats"""
         await self._global_run(message, "ban")
 
     @loader.command(ru_doc="<реплай|юзер> [-s] [-f] - разбан во всех чатах, где ты админ", en_doc="<reply|user> [-s] [-f] - unban in all your admin chats")
     async def gunban(self, message: Message):
-        """Global unban in all your admin chats: .gunban <reply|user> [-s] [-f]"""
+        """<reply|user> [-s] [-f] - unban in all your admin chats"""
         await self._global_run(message, "unban", allow_time=False)
 
     @loader.command(ru_doc="<реплай|юзер> [время] [причина] [-s] [-f] - мут во всех чатах, где ты админ", en_doc="<reply|user> [time] [reason] [-s] [-f] - mute in all your admin chats")
     async def gmute(self, message: Message):
-        """Global mute in all your admin chats: .gmute <reply|user> [time] [reason] [-s] [-f]"""
+        """<reply|user> [time] [reason] [-s] [-f] - mute in all your admin chats"""
         await self._global_run(message, "mute")
 
     @loader.command(ru_doc="<реплай|юзер> [-s] [-f] - размут во всех чатах, где ты админ", en_doc="<reply|user> [-s] [-f] - unmute in all your admin chats")
     async def gunmute(self, message: Message):
-        """Global unmute in all your admin chats: .gunmute <reply|user> [-s] [-f]"""
+        """<reply|user> [-s] [-f] - unmute in all your admin chats"""
         await self._global_run(message, "unmute", allow_time=False)
 
     @loader.command(ru_doc="<реплай|юзер> [время] - глобальный свмут (удаление сообщений везде)", en_doc="<reply|user> [time] - global swmute (delete messages everywhere)")
     async def gswmute(self, message: Message):
-        """Global swmute (delete user messages everywhere): .gswmute <reply|user> [time]"""
+        """<reply|user> [time] - global swmute (delete messages everywhere)"""
         await self._sw_do(message, "global", True)
 
     @loader.command(ru_doc="<реплай|юзер> - снять глобальный свмут", en_doc="<reply|user> - remove global swmute")
     async def gswunmute(self, message: Message):
-        """Remove global swmute: .gswunmute <reply|user>"""
+        """<reply|user> - remove global swmute"""
         await self._sw_do(message, "global", False)
 
     @loader.command(ru_doc="Глобальный свмут-список", en_doc="Global swmute list")
@@ -961,13 +965,28 @@ class FAD(loader.Module):
     async def _cb_rights_menu(self, call: InlineCall):
         await call.edit(self.strings["rights_menu"], reply_markup=self._mode_select_markup())
 
+    async def _load_rights(self, call):
+        if self._rights_cache["chats"] and self._rights_cache["exp"] > time.time():
+            return True
+        await call.edit(self.strings["rights_loading"], reply_markup=[])
+        try:
+            await self._get_rights_chats()
+        except Exception:
+            await call.edit(
+                self.strings["rights_failed"],
+                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_rights_menu, "style": "primary"}]],
+            )
+            return False
+        return True
+
     async def _cb_rights_list(self, call: InlineCall, mode="ban", page=0):
         mode = "mute" if str(mode) == "mute" else "ban"
         try:
             page = int(page)
         except (TypeError, ValueError):
             page = 0
-        await self._get_rights_chats()
+        if not await self._load_rights(call):
+            return
         chats = self._rights_mode_chats(mode)
         back_close = [
             [{"text": self.strings["btn_back"], "callback": self._cb_rights_menu, "style": "primary"}],
@@ -996,9 +1015,10 @@ class FAD(loader.Module):
             page = int(page)
         except (TypeError, ValueError):
             page = 0
-        await self._get_rights_chats()
+        if not await self._load_rights(call):
+            return
         chats = self._rights_mode_chats(mode)
-        if not chats or idx >= len(chats):
+        if not 0 <= idx < len(chats):
             await self._cb_rights_menu(call)
             return
         text, _ = self._rights_detail_text(chats[idx])
@@ -1030,7 +1050,7 @@ class FAD(loader.Module):
         en_doc="Your admin rights browser (.rights now - this chat, -f refresh cache)",
     )
     async def rights(self, message: Message):
-        """Admin rights browser: .rights [now] [-f]"""
+        """Your admin rights browser (.rights now - this chat, -f refresh cache)"""
         args = utils.get_args_raw(message).split()
         force = "-f" in args
         plain = [a for a in args if a != "-f"]
@@ -1063,7 +1083,7 @@ class FAD(loader.Module):
         en_doc="Chats where you are admin (inline rights browser)",
     )
     async def gchats(self, message: Message):
-        """Chats where you are admin: opens inline rights browser"""
+        """Chats where you are admin (inline rights browser)"""
         await self._open_rights_menu(message, force="-f" in utils.get_args_raw(message))
 
 

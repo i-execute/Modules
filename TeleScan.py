@@ -2,14 +2,12 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 0)
+__version__ = (1, 0, 1)
 # meta developer: Execute_forge.t.me
 
-import asyncio
 import io
 import json
 import logging
-import time
 import uuid
 from collections import Counter
 from datetime import datetime
@@ -42,7 +40,7 @@ def _num(n):
         return str(n)
 
 
-def _dt(s, dash="—"):
+def _dt(s, dash="-"):
     if not s:
         return dash
     try:
@@ -51,7 +49,7 @@ def _dt(s, dash="—"):
         return str(s)
 
 
-def _date(s, dash="—"):
+def _date(s, dash="-"):
     if not s:
         return dash
     try:
@@ -174,7 +172,7 @@ class TeleScan(loader.Module):
             "By weekday:\n{days_body}"
             "</blockquote>"
         ),
-        "empty": "—",
+        "empty": "-",
         "no_messages": "<b>Messages</b>\n<blockquote>No messages found</blockquote>",
         "no_reactions": "<b>Reactions</b>\n<blockquote>No reactions found</blockquote>",
         "input_username": "Enter @username:",
@@ -287,7 +285,7 @@ class TeleScan(loader.Module):
             "По дням недели:\n{days_body}"
             "</blockquote>"
         ),
-        "empty": "—",
+        "empty": "-",
         "no_messages": "<b>Сообщения</b>\n<blockquote>Сообщений не найдено</blockquote>",
         "no_reactions": "<b>Реакции</b>\n<blockquote>Реакций не найдено</blockquote>",
         "input_username": "Введи @username:",
@@ -629,7 +627,7 @@ class TeleScan(loader.Module):
         pc_str = self.strings["empty"]
         if pc:
             pc_name = pc.get("username")
-            pc_str = f"@{_escape(pc_name)}" if pc_name else _escape(pc.get("title") or "—")
+            pc_str = f"@{_escape(pc_name)}" if pc_name else _escape(pc.get("title") or "-")
         name = f"{res.get('first_name') or ''} {res.get('last_name') or ''}".strip() or "Unknown"
         await call.edit(
             self.strings["profile"].format(
@@ -668,7 +666,7 @@ class TeleScan(loader.Module):
             lines.append("")
             lines.append("<b>Names:</b>")
             for n in names:
-                nm = f"{n.get('first_name') or ''} {n.get('last_name') or ''}".strip() or "—"
+                nm = f"{n.get('first_name') or ''} {n.get('last_name') or ''}".strip() or "-"
                 lines.append(
                     f"{_escape(nm)}  "
                     f"<code>{_date(n.get('first_seen'))} - {_date(n.get('last_seen'))}</code>"

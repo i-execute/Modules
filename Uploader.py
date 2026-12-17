@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 0)
+__version__ = (1, 5, 1)
 # meta developer: I_execute.t.me
 
 import os
@@ -19,7 +19,7 @@ import string
 
 from telethon.tl.types import MessageMediaWebPage
 
-from .. import loader, utils
+from .. import loader
 from ..inline.types import InlineCall
 
 logger = logging.getLogger(__name__)

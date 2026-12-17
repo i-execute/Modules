@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 0)
+__version__ = (3, 2, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 
@@ -20,7 +20,6 @@ import shutil
 import asyncio
 import subprocess
 import sys
-import traceback
 import uuid
 
 from telethon.tl.types import Message, DocumentAttributeAudio
@@ -94,7 +93,6 @@ import aiohttp
 from yandex_music import ClientAsync
 from yandex_music.exceptions import TimedOutError as YMTimedOutError
 from yandex_music.utils.request_async import Request as _YMRequest
-from yandex_music.exceptions import TimedOutError as _YMTimedOutError, NetworkError as _YMNetworkError
 
 from curl_cffi.requests import AsyncSession as _CurlSession
 
@@ -132,7 +130,6 @@ async def _yndx_curl_get(url, headers=None, timeout=10, attempts=3):
 
 
 if not getattr(_YMRequest, "_yndx_curl_patched", False):
-    import asyncio as _asyncio
 
     async def _yndx_curl_request_wrapper(self, *args, **kwargs):
         method = args[0] if args else kwargs.pop("method", "GET")
@@ -167,7 +164,7 @@ if not getattr(_YMRequest, "_yndx_curl_patched", False):
                 except Exception as e:
                     last_exc = e
                     continue
-        raise _YMTimedOutError from last_exc
+        raise YMTimedOutError from last_exc
 
     _YMRequest._request_wrapper = _yndx_curl_request_wrapper
     _YMRequest._yndx_curl_patched = True
@@ -736,9 +733,9 @@ class YNDXMusic(loader.Module):
             "</blockquote>"
         ),
         "yms_searching": "<b>Searching</b> <code>{query}</code>",
-        "yms_download": "⬇️ Download",
-        "yms_cancel": "✖️ Close",
-        "yms_new_search": "🔍 New search",
+        "yms_download": "Download",
+        "yms_cancel": "Close",
+        "yms_new_search": "New search",
         "yms_downloading": "Downloading...",
         "yms_edit_dl": "<b>Downloading</b> <code>{title}</code>",
         "yms_no_results": "<b>Nothing found</b>",
@@ -792,8 +789,8 @@ class YNDXMusic(loader.Module):
         "yma_cancel": "Cancel",
         "yma_kill": "Kill",
         "yma_stopped": "<b>Download stopped: {done}/{total} tracks sent.</b>\n<blockquote>Failed on track {idx}: {name}\nReason: {error}</blockquote>",
-        "btn_left": "⬅️",
-        "btn_right": "➡️",
+        "btn_left": "«",
+        "btn_right": "»",
         "unknown_device": "Unknown",
         "source_liked": "Liked",
         "link_text": "Song",
@@ -840,9 +837,9 @@ class YNDXMusic(loader.Module):
             "</blockquote>"
         ),
         "yms_searching": "<b>Поиск</b> <code>{query}</code>",
-        "yms_download": "⬇️ Скачать",
-        "yms_cancel": "✖️ Закрыть",
-        "yms_new_search": "🔍 Новый поиск",
+        "yms_download": "Скачать",
+        "yms_cancel": "Закрыть",
+        "yms_new_search": "Новый поиск",
         "yms_downloading": "Загрузка...",
         "yms_edit_dl": "<b>Загружаю</b> <code>{title}</code>",
         "yms_no_results": "<b>Ничего не найдено</b>",
@@ -896,8 +893,8 @@ class YNDXMusic(loader.Module):
         "yma_cancel": "Отмена",
         "yma_kill": "Остановить",
         "yma_stopped": "<b>Загрузка остановлена: {done}/{total} треков отправлено.</b>\n<blockquote>Ошибка на треке {idx}: {name}\nПричина: {error}</blockquote>",
-        "btn_left": "⬅️",
-        "btn_right": "➡️",
+        "btn_left": "«",
+        "btn_right": "»",
         "unknown_device": "Неизвестно",
         "source_liked": "Мне нравится",
         "link_text": "Песня",
@@ -1173,9 +1170,9 @@ class YNDXMusic(loader.Module):
                         fo = from_optional.lower()
                         if "liked" in fo or "my_vibe" in fo or "myvibe" in fo or "favorite" in fo:
                             return self.strings["source_liked"]
-                    return "—"
+                    return "-"
         except Exception:
-            return "—"
+            return "-"
 
     async def _is_forum_chat(self, message):
         try:
@@ -1459,7 +1456,7 @@ class YNDXMusic(loader.Module):
         en_doc="Current track. Flag -f to send file",
     )
     async def ymt(self, message: Message):
-        """Current track. Use -f to send audio file."""
+        """Current track. Flag -f to send file"""
         prefix = self.get_prefix()
         args = utils.get_args_raw(message).strip()
         send_file_only = "-f" in args.split()
@@ -2890,7 +2887,6 @@ class YNDXMusic(loader.Module):
             await call.answer()
             return
         album_title = sess["title"]
-        artist = sess["artist"]
         tracks = sess["tracks"]
         count = sess["count"]
         chat_id = sess["chat_id"]

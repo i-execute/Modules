@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 0)
+__version__ = (1, 2, 1)
 # meta developer: Execute_forge.t.me
 
 import json
@@ -250,7 +250,6 @@ class PackDumper(loader.Module):
             DocumentAttributeSticker,
             DocumentAttributeCustomEmoji,
             DocumentAttributeAnimated,
-            DocumentAttributeVideo,
             InputStickerSetID,
             InputStickerSetShortName,
             InputStickerSetEmpty,

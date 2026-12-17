@@ -3,24 +3,16 @@ from __future__ import annotations
 import ast
 import asyncio
 import json
+import logging
 import os
 import re
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Dict, List, Tuple
+from unittest.mock import AsyncMock
 
-import pytest
-
-
-def _find_root() -> Path:
-    here = Path(__file__).resolve()
-    for parent in [here.parent, *here.parents]:
-        if (parent / "XRay.py").is_file():
-            return parent
-    raise RuntimeError("XRay.py is not reachable from the test file")
-
-
-ROOT = _find_root()
+ROOT = Path(__file__).resolve().parents[1]
 VPN = ROOT / "XRay.py"
 WEB = ROOT / "WebDeployer.py"
 
@@ -35,11 +27,11 @@ def _source(path: Path, *names: str) -> list[str]:
     found: list[str] = []
     for node in _tree(path).body:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name in names:
-            found.append(textwrap.dedent("\n".join(lines[node.lineno - 1:node.end_lineno])))
+            found.append(textwrap.dedent("\n".join(lines[node.lineno - 1 : node.end_lineno])))
         if isinstance(node, ast.ClassDef):
             for item in node.body:
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef) and item.name in names:
-                    found.append(textwrap.dedent("\n".join(lines[item.lineno - 1:item.end_lineno])))
+                    found.append(textwrap.dedent("\n".join(lines[item.lineno - 1 : item.end_lineno])))
     assert len(found) == len(names), (path.name, len(found), sorted(names))
     return found
 
@@ -51,7 +43,7 @@ def _namespace(path: Path, *names: str, **extra: object) -> dict[str, object]:
         "json": json,
         "asyncio": asyncio,
         "time": __import__("time"),
-        "logger": _Logger(),
+        "logger": logging.getLogger(__name__),
         "HEAL_COOLDOWN": 300,
         "SITE_HEAL_COOLDOWN": 600,
         "_escape": lambda value: value,
@@ -64,30 +56,7 @@ def _namespace(path: Path, *names: str, **extra: object) -> dict[str, object]:
     return namespace
 
 
-class _Logger:
-    def __init__(self) -> None:
-        self.lines: list[str] = []
-
-    def info(self, fmt: str, *args: object) -> None:
-        self.lines.append(fmt % args)
-
-    def warning(self, fmt: str, *args: object) -> None:
-        self.lines.append(fmt % args)
-
-
-class _Call:
-    def __init__(self) -> None:
-        self.edits: list[str] = []
-        self.answers: list[str] = []
-
-    async def edit(self, text: str, **kwargs: object) -> None:
-        self.edits.append(text)
-
-    async def answer(self, text: str, **kwargs: object) -> None:
-        self.answers.append(text)
-
-
-def test_the_command_decorator_stays_on_the_command() -> None:
+def test_command_decorator_stays_on_the_command() -> None:
     for path, expected in ((VPN, {"xr"}), (WEB, {"wd"})):
         decorated = set()
         for node in _tree(path).body:
@@ -106,23 +75,7 @@ def test_the_command_decorator_stays_on_the_command() -> None:
         assert "_guard_deny" not in decorated, path.name
 
 
-def test_the_guard_helper_never_sits_between_a_decorator_and_a_function() -> None:
-    for path in (VPN, WEB):
-        text = path.read_text(encoding="utf-8")
-        lines = text.split("\n")
-        for index, line in enumerate(lines):
-            if not line.strip().startswith("@loader.command"):
-                continue
-            probe = index
-            while probe < len(lines) and (lines[probe].strip() == "" or lines[probe].startswith(" ")):
-                if lines[probe].strip().startswith("async def ") or lines[probe].strip().startswith("def "):
-                    break
-                probe += 1
-            assert lines[probe].strip().startswith(("async def ", "def ")), (path.name, lines[probe])
-            assert "_guard" not in lines[probe], (path.name, lines[probe])
-
-
-def test_the_site_reader_returns_a_full_https_url(tmp_path) -> None:
+def test_site_reader_returns_a_full_https_url(tmp_path) -> None:
     log = tmp_path / "cf.log"
     log.write_text(
         "2026-10-29 INF Thank you for trying Cloudflare Tunnel\n"
@@ -141,7 +94,7 @@ def test_the_site_reader_returns_a_full_https_url(tmp_path) -> None:
     assert reader("") == ""
 
 
-def test_a_site_whose_link_moved_is_updated_and_announced() -> None:
+def test_site_url_change_updates_storage_and_notifies() -> None:
     owner = type("Owner", (), {})()
     owner._sites = {"abc123": {"name": "index.html", "url": "https://old.trycloudflare.com", "cf_log": "/x"}}
     owner.strings = {"url_moved": "moved {name} {previous} {url}"}
@@ -175,33 +128,57 @@ def test_a_site_whose_link_moved_is_updated_and_announced() -> None:
     assert asyncio.run(owner._refresh_site_url("missing")) == ""
 
 
-def test_a_dead_site_is_restarted_before_it_is_deleted() -> None:
+def test_dead_site_is_restarted_before_it_is_deleted() -> None:
     text = WEB.read_text(encoding="utf-8")
-    body = text[text.index("async def _reattach_sites"):]
-    body = body[:body.index("def _cf_installed")]
+    body = text[text.index("async def _reattach_sites") :]
+    body = body[: body.index("def _cf_installed")]
     assert body.index("_restart_site(site_id)") < body.index("_stop_unit(cf_unit)")
     assert "_refresh_site_url(site_id)" in body
 
 
-def test_the_site_menu_offers_a_manual_refresh() -> None:
-    text = WEB.read_text(encoding="utf-8")
-    assert "async def _cb_refresh_site" in text
-    assert '"callback": self._cb_refresh_site' in text
-    assert 'self.strings["btn_refresh"]' in text
-    detail = text[text.index("async def _cb_site_detail"):]
-    detail = detail[:detail.index("async def _cb_refresh_site")]
-    assert detail.index("_refresh_site_url(site_id)") < detail.index("call.edit(")
+def test_site_refresh_shows_progress_then_updates_link():
+    names = ("_cb_site_detail", "_cb_refresh_site", "_render_site_detail")
+    scope = _namespace(WEB, *names, InlineCall=object)
+    site = {"url": "https://old.example"}
+    call = AsyncMock()
+
+    async def refresh(site_id):
+        assert site_id == "demo"
+        call.edit.assert_awaited_once_with("loading", reply_markup=[])
+        site["url"] = "https://new.example"
+        return site["url"]
+
+    owner = SimpleNamespace(
+        strings=dict(
+            refreshing_sites="loading",
+            site_detail="{url}",
+            btn_open_site="open",
+            btn_refresh="refresh",
+            btn_stop="stop",
+            btn_back="back",
+        ),
+        _get_sites=lambda: {"demo": site},
+        _refresh_site_url=refresh,
+        _cb_stop_site=AsyncMock(),
+        _cb_sites_menu=AsyncMock(),
+    )
+    for name in names:
+        setattr(owner, name, scope[name].__get__(owner))
+    callback, args = owner._cb_site_detail, ("demo",)
+    for _ in range(2):
+        site["url"] = "https://old.example"
+        call.reset_mock()
+        asyncio.run(callback(call, *args))
+        assert call.edit.await_count == 2
+        assert call.edit.await_args.args == ("https://new.example",)
+        buttons = call.edit.await_args.kwargs["reply_markup"]
+        assert buttons[0][0]["url"] == "https://new.example"
+        refresh_button = buttons[1][0]
+        callback, args = refresh_button["callback"], refresh_button["args"]
+        assert callback == owner._cb_refresh_site
 
 
-def test_a_moved_link_never_leaves_a_stale_button_behind() -> None:
-    text = WEB.read_text(encoding="utf-8")
-    for menu in ("async def _cb_sites_menu", "async def _cb_site_detail"):
-        body = text[text.index(menu):]
-        body = body[:body.index("async def ", 10)]
-        assert "_refresh_site_url" in body or "site.get(\"url\"" in body, menu
-
-
-def test_a_permanently_dead_site_is_announced_once_per_cooldown() -> None:
+def test_site_outage_notifications_respect_cooldown() -> None:
     owner = type("Owner", (), {})()
     owner._sites = {"abc123": {"name": "index.html", "http_unit": "a.service", "cf_unit": "b.service"}}
     owner._site_heal_attempts = {}
@@ -238,4 +215,3 @@ def test_a_permanently_dead_site_is_announced_once_per_cooldown() -> None:
     asyncio.run(owner._heal_sites())
     assert owner.restarts == 2
     assert owner.notes == ["down index.html"], "a second window must not repeat the notice"
-

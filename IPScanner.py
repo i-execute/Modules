@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 0)
+__version__ = (2, 0, 1)
 # meta developer: Execute_forge.t.me
 
 import time
@@ -22,7 +22,7 @@ from telethon.tl.types import (
 )
 from telethon.utils import html as tl_html
 
-from .. import loader, utils
+from .. import loader
 
 logger = logging.getLogger(__name__)
 

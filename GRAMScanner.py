@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 0)
+__version__ = (1, 3, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/GRAMScanner/MetaBanner.jpeg
 
@@ -21,7 +21,7 @@ from telethon.tl.types import (
 )
 from telethon.utils import html as tl_html
 
-from .. import loader, utils
+from .. import loader
 
 logger = logging.getLogger(__name__)
 

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 2)
+__version__ = (2, 6, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/MetaBanner.jpeg
 
@@ -28,7 +28,7 @@ from telethon.tl.types import (
     MessageService,
     PeerUser,
 )
-from telethon.errors import ChatWriteForbiddenError, FloodWaitError, RPCError
+from telethon.errors import ChatWriteForbiddenError, RPCError
 from telethon.utils import get_display_name
 
 from .. import loader, utils

@@ -2,10 +2,9 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 1, 0)
+__version__ = (3, 1, 1)
 # meta developer: Execute_forge.t.me
 
-import contextlib
 import json
 import logging
 import os

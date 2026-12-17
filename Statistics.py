@@ -2,11 +2,10 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 1)
+__version__ = (1, 1, 2)
 # meta developer: Execute_forge.t.me
 
 import logging
-import time
 
 from datetime import datetime, timezone, timedelta
 

@@ -2,19 +2,19 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 1)
+__version__ = (1, 1, 2)
 # meta developer: Execute_forge.t.me
 
 from telethon.tl.types import Message
 from telethon.tl.functions.payments import GetUniqueStarGiftRequest, GetSavedStarGiftsRequest, GetStarGiftsRequest
 from telethon.tl.functions.payments import GetPaymentFormRequest
-from telethon.tl.types import InputPeerSelf, TextWithEntities
+from telethon.tl.types import TextWithEntities
 from telethon.tl.types import InputInvoiceStarGift
 import io
 import re
 import asyncio
 
-from .. import loader, utils
+from .. import loader
 from ..inline.types import InlineCall
 
 NFT_LINK_PATTERN = re.compile(r'(?:https?://)?(?:t\.me/nft/)?([A-Za-z][\w-]+-\d+)$')

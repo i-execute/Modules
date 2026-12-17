@@ -2,11 +2,10 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 0)
+__version__ = (1, 1, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
 
-import asyncio
 import logging
 import re
 
@@ -309,7 +308,7 @@ class AntiAccessHash(loader.Module):
         en_doc="Reply to a user: expose their profile via the supergroup ban trick",
     )
     async def aah(self, message: Message):
-        """AntiAccessHash: resolve unresolvable user or give access to another account"""
+        """Reply to a user: expose their profile via the supergroup ban trick"""
         reply = await message.get_reply_message()
         if not reply or not getattr(reply, "sender_id", None):
             await utils.answer(message, self.strings["no_reply"])

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 0)
+__version__ = (1, 1, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -266,11 +266,11 @@ class SQLDumper(loader.Module):
                 pass
 
     @loader.command(
-        ru_doc="[реплай] — дамп SQL/SQLite в CSV",
-        en_doc="[reply] — dump SQL/SQLite to CSV",
+        ru_doc="[реплай] - дамп SQL/SQLite в CSV",
+        en_doc="[reply] - dump SQL/SQLite to CSV",
     )
     async def sqld(self, message):
-        """[reply] — dump SQL/SQLite to CSV"""
+        """[reply] - dump SQL/SQLite to CSV"""
         reply = await message.get_reply_message()
         if not reply:
             await utils.answer(message, self.strings["no_reply"])

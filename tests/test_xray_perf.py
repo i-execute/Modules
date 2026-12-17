@@ -8,12 +8,16 @@ import time
 import typing
 import urllib.parse
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
+
+import pytest
 
 
-def _scope():
+@lru_cache(maxsize=1)
+def _module_code():
     path = Path(__file__).resolve().parents[1] / "XRay.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     tree.body = [
@@ -21,6 +25,9 @@ def _scope():
         for node in tree.body
         if not isinstance(node, (ast.Import, ast.ImportFrom))
     ]
+    return compile(tree,str(path),'exec')
+
+def _scope():
     loader = SimpleNamespace(
         Module=object,
         tds=lambda cls: cls,
@@ -51,7 +58,7 @@ def _scope():
         "utils": SimpleNamespace(escape_html=lambda text: text, answer=AsyncMock()),
         "subprocess": __import__("subprocess"),
     }
-    exec(compile(tree, str(path), "exec"), scope)
+    exec(_module_code(), scope)
     return scope
 
 
@@ -133,7 +140,7 @@ def test_socks5_gets_sockopt_and_policy_without_vless_parts():
     assert inbound["streamSettings"]["sockopt"] == {"tcpFastOpen": True}
     assert config["policy"]["levels"]["0"] == {"handshake": 8}
     assert config["outbounds"][0]["settings"] == {"domainStrategy": "UseIP"}
-    assert "clients" not in inbound["settings"]
+    assert inbound["settings"] == {"auth":"password","accounts":[{"user":"u","pass":"p"}],"udp": True}
 
 
 def test_xhttp_mode_and_padding_wiring():
@@ -240,7 +247,7 @@ def test_unit_env_rejects_newline_injection():
     assert "Environment=GOOD=ok\n" in lines
 
 
-def test_unit_env_per_user_threads_overrides_global(tmp_path):
+def test_unit_env_per_user_threads_overrides_global():
     module, _ = _module()
     module.config = {"XRAY_GOMAXPROCS": 8, "XRAY_UNIT_ENV": ""}
     user = {"perf": {"threads": 2}}
@@ -516,3 +523,26 @@ def test_global_settings_restart_only_affected_active_profiles():
     module.config["XRAY_UNIT_ENV"] = "GOGC=70"
     asyncio.run(module._global_settings_changed())
     assert module._start_user_impl.await_count == 3
+
+
+@pytest.mark.parametrize("failure", ["monitor", "unit"])
+def test_unload_preserves_resume_state_after_failure(failure):
+    module, _ = _module()
+    module._processes = {"alice":"unit"}
+    module._users = {"alice":_user()}
+    module._save_users = Mock()
+    module._stop_user = AsyncMock(side_effect=FileNotFoundError() if failure == "unit" else None)
+    async def scenario():
+        async def monitor():
+            if failure == "monitor":
+                raise FileNotFoundError()
+        task = asyncio.create_task(monitor())
+        module._monitor_task = task
+        await asyncio.sleep(0)
+        await module.on_unload()
+        assert task.done()
+    asyncio.run(scenario())
+    assert module._closing and module._monitor_task is None
+    module._stop_user.assert_awaited_once_with("alice")
+    assert module._users["alice"]["resume_on_module_load"] is True
+    module._save_users.assert_called_once_with()

@@ -2,21 +2,19 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 1)
+__version__ = (1, 5, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
 import logging
-import os
 import re
-import sys
 import time
 import typing
 
 import aiohttp
 from telethon import events
 
-from .. import loader, utils
+from .. import loader
 from ..inline.types import InlineCall
 
 logger = logging.getLogger(__name__)

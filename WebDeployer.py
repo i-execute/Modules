@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 1)
+__version__ = (1, 2, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -16,7 +16,6 @@ import re
 import secrets
 import shutil
 import socket
-import stat
 import subprocess
 import sys
 import tarfile
@@ -475,6 +474,8 @@ class WebDeployer(loader.Module):
     """Deploy .js/.jsx/.ts/.tsx/.html files or archives (.zip, .tar.gz, .tgz, .gz, full-stack Node/Vite) to temporary Cloudflare domains"""
 
     strings = {
+        "refreshing_sites": "Refreshing site links…",
+        "stopping_site": "Stopping site…",
         "name": "WebDeployer",
         "url_moved": "<b>The site link changed</b>\n<blockquote>Site: {name}\nBefore: <code>{previous}</code>\nNow: {url}</blockquote>",
         "site_down": "<b>The site did not come back by itself</b>\n<blockquote>Site: {name}\nOpen the sites menu and deploy it again, the log is in its directory.</blockquote>",
@@ -607,6 +608,8 @@ class WebDeployer(loader.Module):
     }
 
     strings_ru = {
+        "refreshing_sites": "Обновляю ссылки на сайты…",
+        "stopping_site": "Останавливаю сайт…",
         "url_moved": "<b>Ссылка сайта изменилась</b>\n<blockquote>Сайт: {name}\nБыло: <code>{previous}</code>\nСтало: {url}</blockquote>",
         "site_down": "<b>Сайт сам не поднялся</b>\n<blockquote>Сайт: {name}\nОткройте меню сайтов и задеплойте заново, лог лежит в его каталоге.</blockquote>",
         "btn_refresh": "Обновить ссылку",
@@ -1914,6 +1917,7 @@ if (typeof App !== 'undefined') {{
         )
 
     async def _cb_sites_menu(self, call: InlineCall):
+        await call.edit(self.strings["refreshing_sites"], reply_markup=[])
         for site_id in list(self._get_sites()):
             await self._refresh_site_url(site_id)
         sites = self._get_sites()
@@ -1941,7 +1945,11 @@ if (typeof App !== 'undefined') {{
         )
 
     async def _cb_site_detail(self, call: InlineCall, site_id: str):
+        await call.edit(self.strings["refreshing_sites"], reply_markup=[])
         await self._refresh_site_url(site_id)
+        await self._render_site_detail(call, site_id)
+
+    async def _render_site_detail(self, call: InlineCall, site_id: str):
         site = self._get_sites().get(site_id)
         if not site:
             await call.edit(
@@ -1953,7 +1961,7 @@ if (typeof App !== 'undefined') {{
         await call.edit(
             self.strings["site_detail"].format(
                 name=_escape(site.get("name", "?")),
-                url=site.get("url", "?"),
+                url=_escape(site.get("url", "?")),
                 port=site.get("port", "?"),
             ),
             reply_markup=[
@@ -1965,6 +1973,7 @@ if (typeof App !== 'undefined') {{
         )
 
     async def _cb_refresh_site(self, call: InlineCall, site_id: str):
+        await call.edit(self.strings["refreshing_sites"], reply_markup=[])
         site = self._get_sites().get(site_id)
         if not site:
             await call.edit(
@@ -1974,11 +1983,11 @@ if (typeof App !== 'undefined') {{
             return
         fresh = await self._refresh_site_url(site_id)
         if not fresh and not await self._unit_active(site.get("cf_unit") or ""):
-            if await self._restart_site(site_id):
-                fresh = self._get_sites().get(site_id, {}).get("url", "")
-        await self._cb_site_detail(call, site_id)
+            await self._restart_site(site_id)
+        await self._render_site_detail(call, site_id)
 
     async def _cb_stop_site(self, call: InlineCall, site_id: str):
+        await call.edit(self.strings["stopping_site"], reply_markup=[])
         site = self._get_sites().get(site_id, {})
         url = site.get("url", "?")
         await self._stop_site(site_id)

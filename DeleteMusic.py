@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DeleteMusic/MetaBanner.jpeg
 
@@ -70,7 +70,7 @@ class DeleteMusic(loader.Module):
         en_doc="Delete all music from your profile",
     )
     async def musicrm(self, message):
-        """Delete all saved music from your profile"""
+        """Delete all music from your profile"""
         await utils.answer(message, self.strings["processing"])
         try:
             me = await self.client.get_input_entity("me")

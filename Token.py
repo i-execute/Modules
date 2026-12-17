@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 0)
+__version__ = (2, 3, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -15,7 +15,7 @@ import re
 import shutil
 import subprocess
 import urllib.request
-from telethon import TelegramClient, types
+from telethon import TelegramClient
 from telethon.tl.functions.messages import GetMessagesRequest
 from telethon.tl.types import (
     Message,
@@ -53,7 +53,7 @@ HEALTH_PAGE_HTML = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<title>Token Dumps — Health</title>
+<title>Token Dumps - Health</title>
 <style>
 body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;background:#0e1621;color:#f1f3f5;margin:0;padding:18px}
 h1{font-size:17px;margin:0 0 14px}
@@ -67,7 +67,7 @@ pre{margin-top:16px;background:#17212b;padding:12px;border-radius:12px;font-size
 </style>
 </head>
 <body>
-<h1>Token Dumps — Health</h1>
+<h1>Token Dumps - Health</h1>
 <div class="muted" id="meta">Loading…</div>
 <table id="t" style="display:none">
 <thead><tr><th>Bot</th><th>Chats</th><th>Messages</th><th>Token</th><th>Checked</th></tr></thead>
@@ -82,7 +82,7 @@ window.Telegram.WebApp.Serverless.call('health',{},function(res,err){
 if(err){document.getElementById('err').textContent='Error: '+(err.message||err);document.getElementById('meta').textContent='Open this page inside Telegram as the dump owner.';return}
 var rows=res.dumps.map(function(d){
 var cls=d.token_status==='active'?'ok':(d.token_status==='dead'?'dead':'unknown');
-var when=d.checked_at?new Date(d.checked_at*1000).toUTCString():'—';
+var when=d.checked_at?new Date(d.checked_at*1000).toUTCString():'-';
 return '<tr><td><b>'+esc(d.name)+'</b> @'+esc(d.username)+'<br><span class="muted">'+esc(d.bot_id)+'</span></td><td>'+d.chats+'</td><td>'+d.messages+'</td><td class="'+cls+'">'+esc(d.token_status)+'</td><td class="muted">'+when+'</td></tr>'
 }).join('');
 document.getElementById('rows').innerHTML=rows;
@@ -198,11 +198,11 @@ class Token(loader.Module):
         "main_menu_empty": (
             "<b>Token Dumper</b>\n"
             "<blockquote>No bots dumped yet\n"
-            "Press the button below and send a bot token from @BotFather — its dialogs will be dumped into a serverless Mini App</blockquote>"
+            "Press the button below and send a bot token from @BotFather - its dialogs will be dumped into a serverless Mini App</blockquote>"
         ),
         "btn_add_token": "Add Bot Token",
         "token_alive": "active",
-        "token_dead": "revoked — re-dump with a fresh token",
+        "token_dead": "revoked - re-dump with a fresh token",
         "token_unknown": "check failed",
         "btn_refresh": "Refresh",
         "btn_back": "Back",
@@ -273,11 +273,11 @@ class Token(loader.Module):
         "main_menu_empty": (
             "<b>Token Dumper</b>\n"
             "<blockquote>Пока нет сохранённых ботов\n"
-            "Нажми кнопку ниже и пришли токен бота из @BotFather — его диалоги будут выгружены в serverless Mini App</blockquote>"
+            "Нажми кнопку ниже и пришли токен бота из @BotFather - его диалоги будут выгружены в serverless Mini App</blockquote>"
         ),
         "btn_add_token": "Ввести токен бота",
         "token_alive": "активен",
-        "token_dead": "отозван — передампи со свежим токеном",
+        "token_dead": "отозван - передампи со свежим токеном",
         "token_unknown": "не удалось проверить",
         "btn_refresh": "Обновить",
         "btn_back": "Назад",
@@ -1259,7 +1259,7 @@ class Token(loader.Module):
                 {
                     "text": self._s("btn_back"),
                     "callback": self._cb_main_menu,
-                    "style": "secondary",
+                    "style": "primary",
                 }
             ],
         ]
@@ -1328,7 +1328,7 @@ class Token(loader.Module):
                     "text": self._s("btn_refresh"),
                     "callback": self._cb_bot_view,
                     "args": (bot_id,),
-                    "style": "secondary",
+                    "style": "primary",
                 },
             ],
             [
@@ -1400,7 +1400,10 @@ class Token(loader.Module):
             ],
         )
 
-    @loader.command()
+    @loader.command(
+        ru_doc="Открыть менеджер дампа ботов и Mini App",
+        en_doc="Open Bot Dumper and Serverless Mini App manager",
+    )
     async def t(self, message: Message):
         """Open Bot Dumper and Serverless Mini App manager"""
         text, markup = await self._build_main_menu()

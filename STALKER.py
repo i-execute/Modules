@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 3)
+__version__ = (1, 0, 4)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -17,7 +17,6 @@ from herokutl.tl.types import (
     UpdateChatUserTyping,
     UpdateChannelUserTyping,
     SendMessageCancelAction,
-    User,
     Channel,
 )
 

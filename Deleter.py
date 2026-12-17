@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 0)
+__version__ = (2, 10, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/MetaBanner.jpeg
 
@@ -116,6 +116,8 @@ class Deleter(loader.Module):
     """Swift deleting messages"""
 
     strings = {
+        "fetching_chat": "Loading chat…",
+        "checking_access": "Checking permissions…",
         "name": "Deleter",
         "reloaded": "<blockquote><b>Deleter reloaded</b></blockquote>\n<blockquote>Version: <b>{version}</b>\nTimezone: <b>UTC{timezone:+}</b>\nWipe memory limit: <b>{ram_limit} MB</b>\nEverything works</blockquote>",
         "greeting": "<blockquote><b>Deleter is ready</b></blockquote>\n<blockquote>Version: <b>{version}</b>\nTimezone: <b>UTC{timezone:+}</b>\nWipe memory limit: <b>{ram_limit} MB</b>\nUse <code>{prefix}del</code> to manage and schedule message deletion.\nEverything works</blockquote>",
@@ -262,6 +264,8 @@ class Deleter(loader.Module):
     }
 
     strings_ru = {
+        "fetching_chat": "Загружаю чат…",
+        "checking_access": "Проверяю права…",
         "reloaded": "<blockquote><b>Deleter перезагружен</b></blockquote>\n<blockquote>Версия: <b>{version}</b>\nЧасовой пояс: <b>UTC{timezone:+}</b>\nЛимит памяти для очистки: <b>{ram_limit} MB</b>\nВсё работает</blockquote>",
         "greeting": "<blockquote><b>Deleter готов к работе</b></blockquote>\n<blockquote>Версия: <b>{version}</b>\nЧасовой пояс: <b>UTC{timezone:+}</b>\nЛимит памяти для очистки: <b>{ram_limit} MB</b>\nИспользуйте <code>{prefix}del</code> для управления удалением сообщений.\nВсё работает</blockquote>",
         "help": (
@@ -428,7 +432,6 @@ class Deleter(loader.Module):
         self._purger_chats = set()
         self._purger_locks = {}
         self._purger_protected = {}
-        self._wipe_form_topics = {}
         self._purge_del_tasks = set()
         self._admin_cache = {}
         self._reported = {}
@@ -1054,9 +1057,10 @@ class Deleter(loader.Module):
 
     async def _cb_wipe_confirm(self, call: InlineCall, target_chat=None, topic_id=None):
         if target_chat is None:
+            await call.edit(self.strings["fetching_chat"], reply_markup=[])
             target_chat = call.form["chat"]
-        if topic_id is None:
-            topic_id = self._wipe_form_topics.get(call.form.get("id") or call.form.get("message_id"))
+            if topic_id is None:
+                topic_id = call.form.get("top_msg_id")
         _, title, cid, ctype = await self._get_chat_info(target_chat)
         if topic_id:
             scope = self.strings["scope_topic"].format(topic_id=topic_id)
@@ -1082,6 +1086,7 @@ class Deleter(loader.Module):
         await call.edit(text, reply_markup=markup)
 
     async def _ih_wipe_chat_id(self, call: InlineCall, raw_id: str):
+        await call.edit(self.strings["fetching_chat"], reply_markup=[])
         raw_id = raw_id.strip()
         target = raw_id
         if re.match(r"^-?\d+$", raw_id):
@@ -1089,7 +1094,7 @@ class Deleter(loader.Module):
         try:
             entity = await self._client.get_entity(target)
             await self._cb_wipe_confirm(call, target_chat=utils.get_chat_id(entity), topic_id=None)
-        except Exception as e:
+        except Exception:
             await call.edit(
                 self.strings["wipe_chat_not_found"].format(chat=utils.escape_html(raw_id)),
                 reply_markup=[
@@ -1117,6 +1122,7 @@ class Deleter(loader.Module):
         if task and not task.done():
             await call.answer(self.strings["wipe_running"], show_alert=True)
             return
+        await call.edit(self.strings["checking_access"], reply_markup=[])
         if not await self._wipe_allowed(chat_id):
             await call.edit(
                 self.strings["wipe_no_rights"],
@@ -1298,17 +1304,12 @@ class Deleter(loader.Module):
         args_list = args.split() if args else []
 
         if not args_list:
-            topic_id = self._topic_from_message(message)
-            form = await self.inline.form(
+            await self.inline.form(
                 text=self.strings["main_menu"],
                 message=message,
                 reply_markup=self._main_markup(),
                 silent=True,
             )
-            if topic_id and form:
-                form_id = (getattr(form, "form", None) or {}).get("message_id")
-                if form_id:
-                    self._wipe_form_topics[form_id] = topic_id
             return
 
         cmd = args_list[0].lower()
@@ -1352,7 +1353,6 @@ class Deleter(loader.Module):
         """Enable Purger in current chat"""
         chat_id = message.chat_id
         topic_id = self._topic_from_message(message)
-        key = f"{chat_id}:{topic_id}" if topic_id else str(chat_id)
         async with self._purger_lock(chat_id):
             if chat_id not in self._purger_chats:
                 top = 0
@@ -1431,11 +1431,10 @@ class Deleter(loader.Module):
         cmd_msg_id = message.id
         topic_id = self._topic_from_message(message)
 
+        await message.delete()
         chat_name = await self._get_chat_name(message)
         if topic_id:
             chat_name = f"{chat_name} (topic #{topic_id})"
-
-        await message.delete()
 
         try:
             if leave:
@@ -1530,6 +1529,14 @@ class Deleter(loader.Module):
             except Exception as e:
                 logger.error("[Deleter] leave error: %s", e)
 
+    async def _delete_command(self, message: Message) -> list:
+        try:
+            await message.delete()
+        except Exception as exc:
+            logger.warning("[Deleter] Retrying command deletion in batch: %s", exc)
+            return [message.id]
+        return []
+
     async def _delete_own_n(self, message: Message, count: int):
         if count <= 0:
             return await utils.answer(message, self.strings["no_count"])
@@ -1538,18 +1545,19 @@ class Deleter(loader.Module):
         cmd_msg_id = message.id
 
         try:
-            ids = [cmd_msg_id]
+            ids = await self._delete_command(message)
             kwargs = {"entity": chat_id, "from_user": "me"}
             topic_id = self._topic_from_message(message)
             if topic_id:
                 kwargs["reply_to"] = topic_id
+            target = len(ids) + count
             if message.is_reply:
                 kwargs["max_id"] = message.reply_to_msg_id
 
             async for msg in message.client.iter_messages(**kwargs):
                 if msg.id != cmd_msg_id:
                     ids.append(msg.id)
-                    if len(ids) - 1 >= count:
+                    if len(ids) >= target:
                         break
 
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
@@ -1571,13 +1579,14 @@ class Deleter(loader.Module):
         cmd_msg_id = message.id
 
         try:
-            ids = [cmd_msg_id]
+            ids = await self._delete_command(message)
             topic_id = self._topic_from_message(message)
             kwargs = {"entity": chat_id, "max_id": reply_id}
             if topic_id:
                 kwargs["reply_to"] = topic_id
             async for msg in message.client.iter_messages(**kwargs):
-                ids.append(msg.id)
+                if msg.id != cmd_msg_id:
+                    ids.append(msg.id)
 
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
 
@@ -1598,7 +1607,7 @@ class Deleter(loader.Module):
         cmd_msg_id = message.id
 
         try:
-            ids = [cmd_msg_id]
+            ids = await self._delete_command(message)
             topic_id = self._topic_from_message(message)
             kwargs = {"entity": chat_id, "min_id": reply_id}
             if topic_id:
@@ -1624,7 +1633,7 @@ class Deleter(loader.Module):
         cutoff = cmd_time - timedelta(minutes=5)
 
         try:
-            ids = [cmd_msg_id]
+            ids = await self._delete_command(message)
             topic_id = self._topic_from_message(message)
             kwargs = {"entity": chat_id, "from_user": "me"}
             if topic_id:
@@ -1656,7 +1665,7 @@ class Deleter(loader.Module):
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
         try:
-            ids = [cmd_msg_id]
+            ids = await self._delete_command(message)
             topic_id = self._topic_from_message(message)
             kwargs = {"entity": chat_id, "from_user": "me"}
             if topic_id:
@@ -1694,13 +1703,14 @@ class Deleter(loader.Module):
         cmd_msg_id = message.id
 
         try:
-            ids = [cmd_msg_id]
+            ids = await self._delete_command(message)
             topic_id = self._topic_from_message(message)
             kwargs = {"entity": chat_id, "from_user": entity.id}
             if topic_id:
                 kwargs["reply_to"] = topic_id
             async for msg in message.client.iter_messages(**kwargs):
-                ids.append(msg.id)
+                if msg.id != cmd_msg_id:
+                    ids.append(msg.id)
 
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
 

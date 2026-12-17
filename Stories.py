@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 0)
+__version__ = (1, 2, 1)
 # meta developer: Execute_forge.t.me 
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Stories/MetaBanner.jpeg
 
@@ -12,7 +12,7 @@ import asyncio
 from telethon import functions, types
 from PIL import Image
 
-from .. import loader, utils
+from .. import loader
 from ..inline.types import InlineCall
 
 
@@ -21,6 +21,10 @@ class Stories(loader.Module):
     """Post photo in stories like grid, make albums, post new photos in early created albums and more other"""
 
     strings = {
+        "loading_albums": "Loading albums…",
+        "albums_failed": "Could not load albums",
+        "archive_album_label": "Archive: {name}",
+        "delete_album_label": "Delete: {name}",
         "name": "Stories",
         
         "main_menu": (
@@ -192,6 +196,10 @@ class Stories(loader.Module):
     }
 
     strings_ru = {
+        "loading_albums": "Загружаю альбомы…",
+        "albums_failed": "Не удалось загрузить альбомы",
+        "archive_album_label": "Архивировать: {name}",
+        "delete_album_label": "Удалить: {name}",
         "main_menu": (
             "<b>Менеджер историй</b>\n"
             "<blockquote>Выберите операцию</blockquote>"
@@ -820,8 +828,21 @@ class Stories(loader.Module):
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
 
+    async def _load_menu_albums(self, call):
+        await call.edit(self.strings["loading_albums"], reply_markup=[])
+        try:
+            return await self._get_albums()
+        except Exception:
+            await call.edit(
+                self.strings["albums_failed"],
+                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
+            )
+            return None
+
     async def _cb_archive_menu(self, call: InlineCall):
-        albums = await self._get_albums()
+        albums = await self._load_menu_albums(call)
+        if albums is None:
+            return
         
         markup = [
             [{"text": self.strings["btn_archive_all"], "callback": self._cb_archive_all, "style": "primary"}],
@@ -830,7 +851,7 @@ class Stories(loader.Module):
         if albums:
             for album in albums:
                 markup.append([
-                    {"text": f"Archive: {album.title}", "callback": self._cb_archive_album, "args": (album.title, album.album_id), "style": "primary"}
+                    {"text": self.strings["archive_album_label"].format(name=album.title), "callback": self._cb_archive_album, "args": (album.title, album.album_id), "style": "primary"}
                 ])
         
         markup.append([{"text": self.strings["btn_unarchive_all"], "callback": self._cb_unarchive_all, "style": "success"}])
@@ -950,7 +971,9 @@ class Stories(loader.Module):
             )
 
     async def _cb_delete_menu(self, call: InlineCall):
-        albums = await self._get_albums()
+        albums = await self._load_menu_albums(call)
+        if albums is None:
+            return
         
         markup = [
             [{"text": self.strings["btn_delete_all"], "callback": self._cb_delete_all, "style": "danger"}],
@@ -961,7 +984,7 @@ class Stories(loader.Module):
         if albums:
             for album in albums:
                 markup.append([
-                    {"text": f"Delete: {album.title}", "callback": self._cb_delete_album, "args": (album.title, album.album_id), "style": "danger"}
+                    {"text": self.strings["delete_album_label"].format(name=album.title), "callback": self._cb_delete_album, "args": (album.title, album.album_id), "style": "danger"}
                 ])
         
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}])
@@ -1050,7 +1073,10 @@ class Stories(loader.Module):
     async def _cb_close(self, call: InlineCall):
         await call.delete()
 
-    @loader.command()
+    @loader.command(
+        ru_doc="Управление историями",
+        en_doc="Stories manager",
+    )
     async def st(self, message):
         """Stories manager"""
         reply = await message.get_reply_message()

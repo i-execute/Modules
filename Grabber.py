@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 0)
+__version__ = (4, 2, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -31,7 +31,7 @@ except Exception:
     pass
 
 from telethon import TelegramClient, events, Button
-from telethon.tl import functions, types
+from telethon.tl import functions
 from telethon.tl.types import (
     DocumentAttributeVideo,
     DocumentAttributeAudio,
@@ -488,9 +488,9 @@ class Grabber(loader.Module):
         "grab_failed": "<b>Error</b>\n<blockquote><code>{error}</code></blockquote>",
         "queue_pos": "<b>Queue: #{pos}</b>",
         "starting": "<b>Starting download!</b>",
-        "too_large_bot": "<b>File too large for bot API</b>\n<blockquote>{size_mb:.1f} MB — uploading via userbot...</blockquote>",
-        "too_large_no_premium": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB — Telegram Premium required on userbot account.</blockquote>",
-        "too_large_over_limit": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB — max is 4096 MB.</blockquote>",
+        "too_large_bot": "<b>File too large for bot API</b>\n<blockquote>{size_mb:.1f} MB - uploading via userbot...</blockquote>",
+        "too_large_no_premium": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB - Telegram Premium required on userbot account.</blockquote>",
+        "too_large_over_limit": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB - max is 4096 MB.</blockquote>",
         "cancelled": "<b>Cancelled</b>",
         "already_processing": "Already processing!",
         "hello": "<b>Hello, {user_link}!</b>\n<blockquote>Send a video link!</blockquote>",
@@ -615,7 +615,7 @@ class Grabber(loader.Module):
         "enabled": "включён",
         "autostart_failed": (
             "<blockquote><b>Grabber: автозапуск не удался</b>\n"
-            "Токен отклонён или сеть лежит; вотчдог будет пробовать каждую минуту. Если не поднимется — задай токен заново.</blockquote>"
+            "Токен отклонён или сеть лежит; вотчдог будет пробовать каждую минуту. Если не поднимется - задай токен заново.</blockquote>"
         ),
         "disabled": "выключен",
         "reloaded": (
@@ -685,9 +685,9 @@ class Grabber(loader.Module):
         "grab_failed": "<b>Ошибка</b>\n<blockquote><code>{error}</code></blockquote>",
         "queue_pos": "<b>Очередь: #{pos}</b>",
         "starting": "<b>Начинаю загрузку!</b>",
-        "too_large_bot": "<b>Файл слишком большой для bot API</b>\n<blockquote>{size_mb:.1f} МБ — загружаю через юзербот...</blockquote>",
-        "too_large_no_premium": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ — нужен Telegram Premium на аккаунте юзербота.</blockquote>",
-        "too_large_over_limit": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ — максимум 4096 МБ.</blockquote>",
+        "too_large_bot": "<b>Файл слишком большой для bot API</b>\n<blockquote>{size_mb:.1f} МБ - загружаю через юзербот...</blockquote>",
+        "too_large_no_premium": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ - нужен Telegram Premium на аккаунте юзербота.</blockquote>",
+        "too_large_over_limit": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ - максимум 4096 МБ.</blockquote>",
         "cancelled": "<b>Отменено</b>",
         "already_processing": "Уже обрабатывается!",
         "hello": "<b>Привет, {user_link}!</b>\n<blockquote>Отправь ссылку на видео!</blockquote>",
@@ -706,16 +706,12 @@ class Grabber(loader.Module):
             "<pre><code class=\"language-grabber\">{size_mb:.1f} MB</code></pre>"
         ),
         "progress_title": "<b>{title}</b>",
-        "video_waiting": "Видео: ожидание...",
-        "video_done": "Видео: готово {size:.1f} MB",
-        "video_progress": "Видео: {pct:.1f}% ({size:.1f}/{total:.1f} MB) | {speed}",
-        "audio_waiting": "Аудио: ожидание...",
-        "audio_done": "Аудио: готово {size:.1f} MB",
-        "audio_progress": "Аудио: {pct:.1f}% ({size:.1f}/{total:.1f} MB) | {speed}",
+        "dl_waiting": "Загрузка: ожидание...",
+        "dl_progress": "Загрузка: {pct:.1f}% ({size:.1f}/{total:.1f} МБ)",
+        "dl_done": "Загружено {size:.1f} МБ",
         "merge_waiting": "Слияние: ожидание...",
         "merge_done": "Слияние: готово {size:.1f} MB",
         "merge_active": "Слияние: FFmpeg работает...",
-        "merge_starting": "Слияние: запуск...",
         "convert_waiting": "Конвертация: ожидание...",
         "convert_done": "Конвертация: готово {size:.1f} MB",
         "convert_active": "Конвертация: FFmpeg...",
@@ -1446,7 +1442,7 @@ class Grabber(loader.Module):
 
     @loader.command(ru_doc="Добавить куки (реплай на .txt)", en_doc="Add cookies (reply to .txt file)")
     async def cookie(self, message):
-        """Add cookies from .txt file reply"""
+        """Add cookies (reply to .txt file)"""
         reply = await message.get_reply_message()
         if not reply or not reply.media:
             await utils.answer(message, self.strings["no_reply_file"])
@@ -2830,10 +2826,7 @@ class Grabber(loader.Module):
             await done_event.wait()
             await fut
             up_task.cancel()
-            try:
-                await up_task
-            except Exception:
-                pass
+            await asyncio.gather(up_task, return_exceptions=True)
             if dl_error[0]:
                 raise dl_error[0]
 
@@ -2871,10 +2864,7 @@ class Grabber(loader.Module):
                 await done_event.wait()
                 await fut
                 up_task.cancel()
-                try:
-                    await up_task
-                except Exception:
-                    pass
+                await asyncio.gather(up_task, return_exceptions=True)
                 if dl_error[0]:
                     raise dl_error[0]
 
@@ -2903,10 +2893,7 @@ class Grabber(loader.Module):
                 await done_v.wait()
                 await fut_v
                 up_task_v.cancel()
-                try:
-                    await up_task_v
-                except Exception:
-                    pass
+                await asyncio.gather(up_task_v, return_exceptions=True)
                 if dl_error[0]:
                     raise dl_error[0]
 
@@ -2937,10 +2924,7 @@ class Grabber(loader.Module):
                 await done_a.wait()
                 await fut_a
                 up_task_a.cancel()
-                try:
-                    await up_task_a
-                except Exception:
-                    pass
+                await asyncio.gather(up_task_a, return_exceptions=True)
 
                 dl["audio_done"] = True
                 dl["audio_percent"] = 100.0
@@ -3030,7 +3014,6 @@ class Grabber(loader.Module):
                 ]
 
                 up_loop = asyncio.create_task(self._upload_progress_loop(task_id, chat_id, msg_id, upload_start))
-                next_task = asyncio.ensure_future(self._prefetch_next())
                 try:
                     sent_msg = await self._send_or_forward(
                         task_id, chat_id, final_path, caption, attrs,
@@ -3038,10 +3021,7 @@ class Grabber(loader.Module):
                     )
                 finally:
                     up_loop.cancel()
-                    try:
-                        await up_loop
-                    except Exception:
-                        pass
+                    await asyncio.gather(up_loop, return_exceptions=True)
 
                 final_caption = self.strings["file_caption"].format(
                     title=_escape_html(title[:120]),
@@ -3169,7 +3149,6 @@ class Grabber(loader.Module):
             )
 
         up_loop = asyncio.create_task(self._upload_progress_loop(task_id, chat_id, msg_id, upload_start))
-        asyncio.ensure_future(self._prefetch_next())
         try:
             sent_msg = await self._send_or_forward(
                 task_id, chat_id, filepath, caption, attrs,
@@ -3177,10 +3156,7 @@ class Grabber(loader.Module):
             )
         finally:
             up_loop.cancel()
-            try:
-                await up_loop
-            except Exception:
-                pass
+            await asyncio.gather(up_loop, return_exceptions=True)
 
         if not is_audio:
             final_caption = self.strings["file_caption"].format(
@@ -3199,9 +3175,6 @@ class Grabber(loader.Module):
         await asyncio.sleep(3)
         await self._safe_delete(chat_id, msg_id)
         await self._try_delete_orig(chat_id, orig_msg_id)
-
-    async def _prefetch_next(self):
-        pass
 
     def _get_video_info_ffprobe(self, filepath):
         try:
