@@ -2,39 +2,34 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 2, 1)
+__version__ = (7, 3, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
-import os
-import hashlib
 import asyncio
-import base64
-import io
-import logging
-import signal
-import socket
-import ssl
-import time
-import platform
-import json
-import subprocess
-import shutil
-import uuid
-import sys
+import hashlib
 import ipaddress
-import tempfile
-import re
+import json
+import logging
+import os
+import platform
 import random
+import re
 import secrets
+import shutil
 import string
+import subprocess
+import sys
+import tempfile
+import time
 import urllib.error
-import urllib.request
 import urllib.parse
-from datetime import datetime, timedelta
-from typing import Optional, Dict, List, Tuple
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from typing import Dict, List, Optional, Tuple
 
-from telethon.tl.functions.messages import EditMessageRequest, EditForumTopicRequest
+from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
 from telethon.tl.types import InputMediaWebPage
 
 from .. import loader, utils
@@ -157,17 +152,34 @@ PERF_INT_LIMITS = {
     "downlink_only": (0, 600),
     "buffer_size": (0, 8192),
     "tcp_keepalive_interval": (0, 7200),
-    "threads": (0, 256),
+    "threads": (0, 512),
     "sc_max_buffered_posts": (1, 512),
 }
 
 PERF_RANGE_KEYS = ("sc_stream_up_server_secs", "sc_max_each_post_bytes")
-PERF_THREADS_PRESETS = (0, 1, 2, 4, 8)
+PERF_THREADS_PRESETS = (0, 1, 2, 4, 8, 12, 16, 32, 64, 128, 256, 512)
 
 PERF_BOOL_KEYS = ("tcp_fastopen",)
 PERF_CONGESTION_CHOICES = ("", "bbr")
 PERF_DS_CHOICES = ("AsIs", "UseIP", "UseIPv4", "UseIPv6")
 PERF_XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
+PERF_CHOICES = {
+    "tcp_congestion": PERF_CONGESTION_CHOICES,
+    "domain_strategy": PERF_DS_CHOICES,
+    "xhttp_mode": PERF_XHTTP_MODES,
+}
+POLICY_FIELDS = {
+    "handshake": "handshake",
+    "conn_idle": "connIdle",
+    "uplink_only": "uplinkOnly",
+    "downlink_only": "downlinkOnly",
+    "buffer_size": "bufferSize",
+}
+XHTTP_FIELDS = {
+    "sc_max_buffered_posts": "scMaxBufferedPosts",
+    "sc_stream_up_server_secs": "scStreamUpServerSecs",
+    "sc_max_each_post_bytes": "scMaxEachPostBytes",
+}
 
 
 def _escape(text):
@@ -176,26 +188,11 @@ def _escape(text):
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 def _strip_md(text: str) -> str:
-    import re
     return re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'', text).strip()
 
 def _gen_secret(length: int) -> str:
     alphabet = string.ascii_letters + string.digits
     return "".join(secrets.choice(alphabet) for _ in range(length))
-
-def _fmt_bytes(value: int) -> str:
-    try:
-        size = float(value or 0)
-    except (TypeError, ValueError):
-        return "0 B"
-    units = ("B", "KB", "MB", "GB", "TB", "PB")
-    idx = 0
-    while size >= 1024 and idx < len(units) - 1:
-        size /= 1024
-        idx += 1
-    if idx == 0:
-        return f"{int(size)} {units[idx]}"
-    return f"{size:.2f} {units[idx]}"
 
 def _guard_reason() -> str:
     if os.name == "posix" and os.geteuid() == 0:
@@ -333,6 +330,17 @@ class XRay(loader.Module):
         ),
 
         "loading": "<b>Loading...</b>",
+        "fetching": "<b>Fetching data…</b>",
+        "applying": "<b>Applying settings…</b>",
+        "restarting": "<b>Restarting Xray…</b>",
+        "generating": "<b>Generating keys…</b>",
+        "rolled_back": "<b>Could not apply settings.</b> The previous configuration is running.",
+        "apply_error": "<b>Could not apply settings.</b> Check the service and its logs.",
+        "key_error": "<b>Key generation failed.</b> Check the installed Xray version.",
+        "busy": "An operation is already in progress",
+        "automatic": "Automatic",
+        "inherited": "Inherit",
+        "invalid_entry": "Enter a valid value",
 
         "collecting_versions": "<b>Collecting versions...</b>",
 
@@ -499,25 +507,26 @@ class XRay(loader.Module):
             "XHTTP mode: <code>{xhttp_mode}</code>\n"
             "Core threads (GOMAXPROCS): <code>{threads}</code>"
             "</blockquote>\n"
-            "<blockquote>Values are per-user. Core defaults are used for untouched fields; changing anything marks the user for restart.</blockquote>"
+            "<blockquote>Changes restart the active process automatically. Offline profiles use the new settings on next start.</blockquote>"
         ),
         "perf_input": (
             "<b>Performance: {name}</b>\n"
             "<blockquote>Send new value for <code>{field}</code> (integer, {min}..{max}):</blockquote>"
         ),
         "perf_invalid": "Invalid value: integer in {min}..{max} required",
+        "missing_user": "User not found",
         "perf_invalid_range": "Invalid value: number or range like 20-80 required",
         "perf_input_range": (
             "<b>Performance: {name}</b>\n"
             "<blockquote>Send new value for <code>{field}</code> (number or range, e.g. 20-80):</blockquote>"
         ),
-        "perf_saved": "Performance updated. Restart the user to apply",
+        "perf_saved": "Performance settings saved",
         "perf_reset": "Performance reset to core defaults",
         "btn_perf_reset": "Reset to defaults",
         "threads_menu": (
             "<b>Performance: {name}</b>\n"
             "<blockquote>Core threads (GOMAXPROCS) for this user's xray process: <code>{threads}</code>.\n"
-            "0 means auto (all CPU cores). This is the OS-thread pool of the Go runtime, not connections or streams. Changing it marks the user for restart.</blockquote>"
+            "0 inherits the global setting or Go defaults. This limits parallel Go execution. Active processes restart automatically.</blockquote>"
         ),
         "threads_saved": "Core threads set to {value}",
         "perf_name_handshake": "Handshake timeout",
@@ -703,24 +712,6 @@ class XRay(loader.Module):
         ),
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     }
 
     strings_ru = {
@@ -762,6 +753,17 @@ class XRay(loader.Module):
         ),
 
         "loading": "<b>Загрузка...</b>",
+        "fetching": "<b>Получаю данные…</b>",
+        "applying": "<b>Применяю настройки…</b>",
+        "restarting": "<b>Перезапускаю Xray…</b>",
+        "generating": "<b>Генерирую ключи…</b>",
+        "rolled_back": "<b>Изменения не применены.</b> Процесс работает с прежними настройками.",
+        "apply_error": "<b>Не удалось применить настройки.</b> Проверьте состояние процесса и логи.",
+        "key_error": "<b>Не удалось создать ключи.</b> Проверьте версию Xray.",
+        "busy": "Операция уже выполняется",
+        "automatic": "Автоматически",
+        "inherited": "Наследовать",
+        "invalid_entry": "Введите корректное значение",
 
         "collecting_versions": "<b>Сбор версий...</b>",
 
@@ -791,7 +793,7 @@ class XRay(loader.Module):
             "Транспорт: {transport}\n"
             "{rows}"
             "Encryption: {encryption}\n"
-            "Restart: {restart}\n"
+            "Перезапуск: {restart}\n"
             "Лимит: {limit}"
             "</blockquote>"
         ),
@@ -918,25 +920,26 @@ class XRay(loader.Module):
             "Режим XHTTP: <code>{xhttp_mode}</code>\n"
             "Потоки ядра (GOMAXPROCS): <code>{threads}</code>"
             "</blockquote>\n"
-            "<blockquote>Значения индивидуальны для каждого юзера. Нетронутые поля используют дефолты ядра; любое изменение помечает юзера на рестарт.</blockquote>"
+            "<blockquote>Активный процесс перезапускается автоматически. Остановленный профиль применит настройки при запуске.</blockquote>"
         ),
         "perf_input": (
             "<b>Производительность: {name}</b>\n"
             "<blockquote>Отправь новое значение для <code>{field}</code> (целое, {min}..{max}):</blockquote>"
         ),
         "perf_invalid": "Неверное значение: нужно целое в диапазоне {min}..{max}",
+        "missing_user": "Пользователь не найден",
         "perf_invalid_range": "Неверное значение: число или диапазон вида 20-80",
         "perf_input_range": (
             "<b>Производительность: {name}</b>\n"
             "<blockquote>Введите новое значение для <code>{field}</code> (число или диапазон, напр. 20-80):</blockquote>"
         ),
-        "perf_saved": "Производительность обновлена. Перезапусти юзера для применения",
+        "perf_saved": "Настройки производительности сохранены",
         "perf_reset": "Производительность сброшена на дефолты ядра",
         "btn_perf_reset": "Сбросить по умолчанию",
         "threads_menu": (
             "<b>Производительность: {name}</b>\n"
             "<blockquote>Потоки ядра (GOMAXPROCS) для xray-процесса этого юзера: <code>{threads}</code>.\n"
-            "0 означает авто (все ядра CPU). Это пул OS-потоков Go-рантайма, а не соединения или стримы. Изменение требует рестарта юзера.</blockquote>"
+            "0 наследует общую настройку или выбор Go. Параметр ограничивает параллельное выполнение кода Go. Активный процесс перезапустится автоматически.</blockquote>"
         ),
         "threads_saved": "Потоки ядра: {value}",
         "perf_name_handshake": "Время хендшейка",
@@ -1135,42 +1138,27 @@ class XRay(loader.Module):
         ),
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     }
 
     def __init__(self):
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
                 "XRAY_GOMAXPROCS", 0,
-                "GOMAXPROCS for each xray-core process (OS threads for goroutines). 0 = auto (all CPU cores). Requires user restart",
-                validator=loader.validators.Integer(minimum=0, maximum=256),
+                "Go parallelism per xray-core process. 0 uses the runtime default unless overridden. Active processes restart automatically",
+                validator=loader.validators.Integer(minimum=0, maximum=PERF_INT_LIMITS["threads"][1]),
+                on_change=self._global_settings_changed,
             ),
             loader.ConfigValue(
                 "XRAY_UNIT_ENV", "",
-                "Extra environment variables for xray systemd units, format KEY=VALUE,KEY2=VALUE2 (empty = none). Requires user restart",
+                "Extra environment variables for xray systemd units, format KEY=VALUE,KEY2=VALUE2 (empty = none). Active processes restart automatically",
                 validator=loader.validators.String(),
+                on_change=self._global_settings_changed,
             ),
             loader.ConfigValue(
                 "MAX_LOG_FILE_SIZE", 50,
                 "Maximum size of each Xray/daemon log file in megabytes",
                 validator=loader.validators.Integer(minimum=11, maximum=2048),
+                on_change=self._global_settings_changed,
             ),
         )
         self._root = None
@@ -1180,7 +1168,10 @@ class XRay(loader.Module):
         self._monitor_task = None
         self._closing = False
         self._external_ip = ""
-        self._link_cache: Dict[str, str] = {}
+        self._unit_locks = {}
+        self._global_env = None
+        self._applied_log_limit = None
+        self._global_lock = asyncio.Lock()
         self._logger_topic = None
         self._asset_channel = None
         self._event_offsets: Dict[str, int] = {}
@@ -1229,6 +1220,8 @@ class XRay(loader.Module):
             shutil.rmtree(os.path.join(self._root, "users", name), ignore_errors=True)
             logger.info("[XR] dropped outdated user %s", name)
             await self._cleanup_stale_units(name)
+        self._global_env = self._unit_environment()
+        self._applied_log_limit = self.config.get("MAX_LOG_FILE_SIZE")
         self._start_monitor()
         try:
             await self._stop_unit("xray-sub-tunnel.service")
@@ -1411,14 +1404,6 @@ class XRay(loader.Module):
         }
         return labels.get(transport, str(transport).upper())
 
-    def _find_free_loopback_port(self) -> int:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        try:
-            sock.bind(("127.0.0.1", 0))
-            return sock.getsockname()[1]
-        finally:
-            sock.close()
-
     def _unit_name(self, name: str, kind: str = "xray") -> str:
         """Return a stable user-systemd unit name for a module user."""
         safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", name)
@@ -1520,26 +1505,28 @@ class XRay(loader.Module):
         except Exception as e:
             return False, str(e)
 
-    def _unit_env_lines(self, user: Optional[Dict] = None) -> str:
-        pairs = []
+    def _unit_environment(self, user: Optional[Dict] = None) -> Dict[str, str]:
+        env = {}
+        for item in str(self.config.get("XRAY_UNIT_ENV") or "").split(","):
+            key, sep, value = item.strip().partition("=")
+            key, value = key.strip(), value.strip()
+            if sep and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) and re.fullmatch(r"[\w @%+=:,./-]*", value):
+                env[key] = value
         threads = self._get_perf(user)["threads"] if user else 0
-        if threads > 0:
-            pairs.append(f"GOMAXPROCS={threads}")
-        else:
-            gmp = int(self.config["XRAY_GOMAXPROCS"] or 0)
-            if gmp > 0:
-                pairs.append(f"GOMAXPROCS={gmp}")
-        extra = str(self.config["XRAY_UNIT_ENV"] or "")
-        for item in extra.split(","):
-            item = item.strip()
-            if not item or "=" not in item:
-                continue
-            key, _, value = item.partition("=")
-            key = key.strip()
-            value = value.strip()
-            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) and re.fullmatch(r"[\w @%+=:,./-]*", value):
-                pairs.append(f"{key}={value}")
-        return "".join(f"Environment={pair}\n" for pair in pairs)
+        threads = threads or self._validate_perf_int("threads", self.config.get("XRAY_GOMAXPROCS"))
+        threads = threads or self._validate_perf_int("threads", env.pop("GOMAXPROCS", None))
+        if threads:
+            env["GOMAXPROCS"] = str(threads)
+        return env
+
+    def _unit_env_lines(self, user: Optional[Dict] = None) -> str:
+        lines = []
+        for key, value in self._unit_environment(user).items():
+            pair = f"{key}={value.replace('%', '%%')}"
+            if " " in value:
+                pair = f'"{pair}"'
+            lines.append(f"Environment={pair}\n")
+        return "".join(lines)
 
     def _write_unit(self, unit: str, description: str, command: List[str], log_path: str, user: Optional[Dict] = None):
         os.makedirs(self._systemd_user_dir, mode=0o700, exist_ok=True)
@@ -1553,6 +1540,7 @@ class XRay(loader.Module):
             f"WorkingDirectory={os.path.dirname(log_path)}\n"
             f"ExecStart={quoted}\n"
             f"{self._unit_env_lines(user)}"
+            "LimitNOFILE=65536\n"
             "Restart=on-failure\nRestartSec=3\n"
             f"StandardOutput=append:{log_path}\nStandardError=append:{log_path}\n\n"
             "[Install]\nWantedBy=default.target\n"
@@ -1570,19 +1558,108 @@ class XRay(loader.Module):
         return await self._systemctl("start", unit)
 
     async def _stop_unit(self, unit: str, disable: bool = False):
-        await self._systemctl("stop", unit)
+        ok, _ = await self._systemctl("stop", unit)
         if disable:
             await self._systemctl("disable", unit)
+        return ok
 
-    async def _mark_restart_required(self, name: str):
-        user = self._users.get(name)
-        if not user:
+    async def _global_settings_changed(self):
+        if getattr(self, "_global_env", None) is None or self._closing:
             return
-        if name in self._processes or await self._unit_active(self._unit_name(name)):
-            await self._stop_user(name, reason="configuration changed")
-        user["restart_required"] = True
-        self._save_users()
+        async with self._global_lock:
+            previous = self._global_env
+            current = self._unit_environment()
+            limit = self.config.get("MAX_LOG_FILE_SIZE")
+            limit_changed = limit != self._applied_log_limit
+            self._applied_log_limit = limit
+            if previous == current and not limit_changed:
+                return
+            self._global_env = current
+            for name in list(self._users):
+                if self._closing:
+                    return
+                async with self._unit_locks.setdefault(name, asyncio.Lock()):
+                    user = self._users.get(name)
+                    if not user:
+                        continue
+                    old = dict(previous)
+                    threads = self._get_perf(user)["threads"]
+                    if threads:
+                        old["GOMAXPROCS"] = str(threads)
+                    if not limit_changed and old == self._unit_environment(user):
+                        continue
+                    try:
+                        if await self._is_user_running(name):
+                            ok, _ = await self._restart_locked(name)
+                            if not ok:
+                                logger.error("[XR] Global settings restart failed for %s", name)
+                    except Exception:
+                        logger.exception("[XR] Failed to apply global settings for %s", name)
 
+    async def _restart_locked(self, name: str):
+        if self._closing or _guard_reason():
+            return False, "unavailable"
+        stopped = await self._stop_user_impl(name, self.strings["log_reason_restart"])
+        if not stopped and name in self._processes:
+            return False, "stop_failed"
+        if self._closing:
+            return False, "closing"
+        return await self._start_user_impl(name)
+
+    async def _settings_error(self, call, name, key):
+        await call.edit(self.strings[key], reply_markup=[[
+            {"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}
+        ]])
+        return False
+
+    async def _apply_settings(self, call, name, **changes):
+        lock = self._unit_locks.setdefault(name, asyncio.Lock())
+        if lock.locked():
+            return await self._settings_error(call, name, "busy")
+        async with lock:
+            user = self._users.get(name)
+            if not user or self._closing:
+                return await self._settings_error(call, name, "missing_user")
+            if all(user.get(key) == value for key, value in changes.items()):
+                return True
+            await call.edit(self.strings["applying"], reply_markup=[])
+            running = await self._is_user_running(name)
+            if running and _guard_reason():
+                return await self._settings_error(call, name, "apply_error")
+            if running:
+                await call.edit(self.strings["restarting"], reply_markup=[])
+            previous = dict(user)
+            user.update(changes)
+            if user.get("perf") is None:
+                user.pop("perf", None)
+            user.pop("restart_required", None)
+            try:
+                if running:
+                    ok, _ = await self._restart_locked(name)
+                    if not ok:
+                        raise RuntimeError("Restart failed")
+                self._save_users()
+                return True
+            except Exception:
+                logger.warning("[XR] Reverting changes for %s", name, exc_info=True)
+                user.clear()
+                user.update(previous)
+                restored = False
+                if running and not self._closing:
+                    try:
+                        await self._stop_unit(self._unit_name(name, "gate"))
+                        await self._stop_unit(self._unit_name(name))
+                        self._processes.pop(name, None)
+                        restored, _ = await self._start_user_impl(name)
+                    except Exception:
+                        logger.exception("[XR] Recovery failed for %s", name)
+                try:
+                    self._save_users()
+                except Exception:
+                    logger.exception("[XR] Could not persist restored settings for %s", name)
+                return await self._settings_error(call, name, "rolled_back" if restored else "apply_error")
+
+    @staticmethod
     def _html_to_plain(text: str) -> str:
         """Strip HTML tags and unescape entities for plain-text log files."""
         text = re.sub(r"<[^>]+>", "", text)
@@ -1597,7 +1674,7 @@ class XRay(loader.Module):
             log_file = os.path.join(user_dir, "daemon.log")
             try:
                 plain = self._html_to_plain(text)
-                ts = datetime.utcfromtimestamp(int(time.time())).strftime("%Y-%m-%d %H:%M:%S")
+                ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
                 with open(log_file, "a") as f:
                     f.write(f"[{ts}] {plain}\n")
             except Exception as e:
@@ -1632,7 +1709,7 @@ class XRay(loader.Module):
         }
 
     async def _reattach_processes(self):
-        for name, user in self._users.items():
+        for name in list(self._users):
             unit = self._unit_name(name)
             if await self._unit_active(unit):
                 self._processes[name] = unit
@@ -1645,7 +1722,7 @@ class XRay(loader.Module):
 
     async def _get_active_count(self) -> int:
         count = 0
-        for name in self._users:
+        for name in list(self._users):
             if await self._is_user_running(name):
                 count += 1
         return count
@@ -1702,7 +1779,7 @@ class XRay(loader.Module):
                         try:
                             ipaddress.IPv4Address(ip)
                             return ip
-                        except:
+                        except ValueError:
                             continue
                 except FileNotFoundError:
                     continue
@@ -1737,7 +1814,7 @@ class XRay(loader.Module):
             data = json.loads(out.decode())
             if isinstance(data, list):
                 return data[:5]
-        except:
+        except ValueError:
             pass
 
         return []
@@ -1754,6 +1831,7 @@ class XRay(loader.Module):
             )
             return
 
+        await call.edit(self.strings["fetching"], reply_markup=[])
         client_id = "178c6fc778ccc68e1d6a"
 
         p = await asyncio.create_subprocess_exec(
@@ -2044,7 +2122,7 @@ class XRay(loader.Module):
                     public_key = stripped.split(":", 1)[1].strip()
 
             return private_key, public_key
-        except:
+        except (OSError, ValueError):
             return None, None
 
     def _generate_short_id(self) -> str:
@@ -2062,7 +2140,7 @@ class XRay(loader.Module):
             if port not in used_ports and await self._check_port_available(port):
                 return port
 
-        return port
+        raise RuntimeError("No available port")
 
     @staticmethod
     def _ss_local_ports(output: str):
@@ -2107,10 +2185,20 @@ class XRay(loader.Module):
     def _get_perf(self, user: Dict) -> Dict:
         perf = dict(PERF_DEFAULTS)
         stored = user.get("perf")
-        if isinstance(stored, dict):
-            for key in PERF_DEFAULTS:
-                if key in stored:
-                    perf[key] = stored[key]
+        if not isinstance(stored, dict):
+            return perf
+        for key, value in stored.items():
+            if key in PERF_INT_LIMITS:
+                value = self._validate_perf_int(key, value)
+            elif key in PERF_RANGE_KEYS:
+                value = self._validate_perf_range(key, value)
+            elif key in PERF_BOOL_KEYS:
+                if not isinstance(value, bool):
+                    continue
+            elif key not in PERF_CHOICES or value not in PERF_CHOICES[key]:
+                continue
+            if value is not None:
+                perf[key] = value
         return perf
 
     def _apply_perf(self, config: Dict, user: Dict) -> None:
@@ -2126,17 +2214,7 @@ class XRay(loader.Module):
         if sockopt:
             stream = inbound.setdefault("streamSettings", {})
             stream["sockopt"] = sockopt
-        level = {}
-        if perf["handshake"] != PERF_DEFAULTS["handshake"]:
-            level["handshake"] = int(perf["handshake"])
-        if perf["conn_idle"] != PERF_DEFAULTS["conn_idle"]:
-            level["connIdle"] = int(perf["conn_idle"])
-        if perf["uplink_only"] != PERF_DEFAULTS["uplink_only"]:
-            level["uplinkOnly"] = int(perf["uplink_only"])
-        if perf["downlink_only"] != PERF_DEFAULTS["downlink_only"]:
-            level["downlinkOnly"] = int(perf["downlink_only"])
-        if perf["buffer_size"] != PERF_DEFAULTS["buffer_size"]:
-            level["bufferSize"] = int(perf["buffer_size"])
+        level = {field: perf[key] for key, field in POLICY_FIELDS.items() if perf[key] != PERF_DEFAULTS[key]}
         if level:
             config["policy"] = {"levels": {"0": level}}
         ds = perf["domain_strategy"]
@@ -2149,13 +2227,7 @@ class XRay(loader.Module):
                 xhttp_settings["xPaddingBytes"] = padding
             if perf["xhttp_mode"] != PERF_DEFAULTS["xhttp_mode"]:
                 xhttp_settings["mode"] = perf["xhttp_mode"]
-            extra = {}
-            if perf["sc_max_buffered_posts"] != PERF_DEFAULTS["sc_max_buffered_posts"]:
-                extra["scMaxBufferedPosts"] = int(perf["sc_max_buffered_posts"])
-            if perf["sc_stream_up_server_secs"] != PERF_DEFAULTS["sc_stream_up_server_secs"]:
-                extra["scStreamUpServerSecs"] = perf["sc_stream_up_server_secs"]
-            if perf["sc_max_each_post_bytes"] != PERF_DEFAULTS["sc_max_each_post_bytes"]:
-                extra["scMaxEachPostBytes"] = perf["sc_max_each_post_bytes"]
+            extra = {field: perf[key] for key, field in XHTTP_FIELDS.items() if perf[key] != PERF_DEFAULTS[key]}
             if extra:
                 xhttp_settings["extra"] = extra
 
@@ -2213,10 +2285,14 @@ class XRay(loader.Module):
             self._apply_perf(socks_config, user)
             return socks_config
 
-        sni = user.get("sni", "www.cloudflare.com")
-        dest = user.get("dest", "www.cloudflare.com:443")
-        short_id = user["short_id"]
-
+        reality = {
+            "show": False,
+            "target": user.get("dest", "www.cloudflare.com:443"),
+            "xver": 0,
+            "serverNames": [user.get("sni", "www.cloudflare.com")],
+            "privateKey": user["private_key"],
+            "shortIds": [user["short_id"]],
+        }
         config = {
             "log": {
                 "loglevel": "warning",
@@ -2252,14 +2328,7 @@ class XRay(loader.Module):
                 "xhttpSettings": {
                     "path": user.get("path", "/xhttps"),
                 },
-                "realitySettings": {
-                    "show": False,
-                    "target": dest,
-                    "xver": 0,
-                    "serverNames": [sni],
-                    "privateKey": user["private_key"],
-                    "shortIds": [short_id],
-                },
+                "realitySettings": reality,
             }
         else:
             if user.get("vless_decryption", "none") == "none":
@@ -2271,22 +2340,13 @@ class XRay(loader.Module):
                     "acceptProxyProtocol": False,
                     "header": {"type": "none"},
                 },
-                "realitySettings": {
-                    "show": False,
-                    "target": dest,
-                    "xver": 0,
-                    "serverNames": [sni],
-                    "privateKey": user["private_key"],
-                    "shortIds": [short_id],
-                },
+                "realitySettings": reality,
             }
 
         self._apply_perf(config, user)
         return config
 
     def _build_vless_link(self, user: Dict) -> str:
-        import urllib.parse
-
         name = user["name"]
         uuid_str = user["uuid"]
         ip = self._external_ip
@@ -2335,7 +2395,10 @@ class XRay(loader.Module):
     async def _start_user(self, name: str) -> Tuple[bool, str]:
         if _guard_reason():
             return False, "refused: root or container detected"
-        return await self._start_user_impl(name)
+        async with self._unit_locks.setdefault(name, asyncio.Lock()):
+            if self._closing:
+                return False, "closing"
+            return await self._start_user_impl(name)
 
     async def _start_user_impl(self, name: str) -> Tuple[bool, str]:
         unit = self._unit_name(name)
@@ -2349,7 +2412,7 @@ class XRay(loader.Module):
         if not self._xray_installed():
             return False, "xray_not_installed"
 
-        if user["transport"] == "socks5" and user.get("fw_enabled") and not user.get("backend_port"):
+        if user["transport"] == "socks5" and user.get("fw_enabled") and user.get("backend_port") in (None, 0, user["port"]):
             user["backend_port"] = await self._get_next_port()
             self._save_users()
 
@@ -2387,17 +2450,16 @@ class XRay(loader.Module):
                             break
                 return False, tail or "startup_failed"
 
-            self._processes[name] = unit
-            user["start_time"] = time.time()
-            user["restart_required"] = False
-
             if user["transport"] == "socks5" and user.get("fw_enabled"):
                 ok, error = await self._start_gate(name, user_dir)
                 if not ok:
+                    await self._stop_unit(self._unit_name(name, "gate"))
                     await self._stop_unit(unit)
-                    self._processes.pop(name, None)
                     return False, error
 
+            self._processes[name] = unit
+            user["start_time"] = time.time()
+            user.pop("restart_required", None)
             self._save_users()
             await self._send_log(
                 self.strings["log_user_started"].format(**self._log_user_data(user)),
@@ -2410,11 +2472,18 @@ class XRay(loader.Module):
             return False, str(e)
 
     async def _stop_user(self, name: str, reason: str = "manual") -> bool:
+        async with self._unit_locks.setdefault(name, asyncio.Lock()):
+            return await self._stop_user_impl(name, reason)
+
+    async def _stop_user_impl(self, name: str, reason: str) -> bool:
         unit = self._unit_name(name)
         if name not in self._processes and not await self._unit_active(unit):
             return False
-        await self._stop_unit(unit)
-        await self._stop_unit(self._unit_name(name, "gate"))
+        gate = self._unit_name(name, "gate")
+        if not await self._stop_unit(unit) and await self._unit_active(unit):
+            return False
+        if not await self._stop_unit(gate) and await self._unit_active(gate):
+            return False
         self._processes.pop(name, None)
 
         if name in self._users:
@@ -2465,14 +2534,42 @@ class XRay(loader.Module):
                     continue
 
             return len(unique_ips)
-        except:
+        except OSError:
             return 0
 
+    async def _refresh_unit_states(self):
+        tracked = self._processes.copy()
+        if not tracked:
+            return
+        ok, output = await self._systemctl("show", "--property=Id,ActiveState", *tracked.values())
+        if not ok:
+            return
+        stopped = set()
+        for block in output.split("\n\n"):
+            fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+            if fields.get("ActiveState") in ("failed", "inactive"):
+                stopped.add(fields.get("Id"))
+        for name, unit in tracked.items():
+            if unit not in stopped or self._closing:
+                continue
+            async with self._unit_locks.setdefault(name, asyncio.Lock()):
+                if self._processes.get(name) != unit:
+                    continue
+                ok, state = await self._systemctl("show", "--property=ActiveState", "--value", unit)
+                if not ok or state not in ("failed", "inactive"):
+                    continue
+                user = self._users.get(name, {})
+                if user.get("transport") == "socks5" and user.get("fw_enabled"):
+                    await self._stop_unit(self._unit_name(name, "gate"))
+                self._processes.pop(name, None)
+                logger.warning("[XR] %s is %s", unit, state)
+
     async def _monitor_cycle(self):
+        await self._refresh_unit_states()
         for name in self._users:
             self._trim_user_logs(name)
 
-        for name, proc in list(self._processes.items()):
+        for name in list(self._processes):
             user = self._users.get(name)
             if not user:
                 continue
@@ -2605,32 +2702,8 @@ class XRay(loader.Module):
     def _save_users(self):
         self._db.set("XR", "users", self._users)
 
-    def _get_user_uptime(self, name: str) -> str:
-        user = self._users.get(name)
-        if not user or name not in self._processes:
-            return "offline"
-
-        start = user.get("start_time", 0)
-        if start == 0:
-            return "n/a"
-
-        elapsed = int(time.time() - start)
-        d, rem = divmod(elapsed, 86400)
-        h, rem = divmod(rem, 3600)
-        m, s = divmod(rem, 60)
-
-        parts = []
-        if d:
-            parts.append(f"{d}d")
-        if h:
-            parts.append(f"{h}h")
-        if m:
-            parts.append(f"{m}m")
-        parts.append(f"{s}s")
-
-        return " ".join(parts)
-
     async def _cb_setup_menu(self, call: InlineCall):
+        await call.edit(self.strings["fetching"], reply_markup=[])
         xray_status = await self._get_version("xray") if self._xray_installed() else "Not installed"
 
         gh_token = self._gh_token()
@@ -2677,7 +2750,7 @@ class XRay(loader.Module):
         await call.edit(text, reply_markup=markup)
 
     async def _cb_xray_install_menu(self, call: InlineCall):
-        await call.edit(self.strings["collecting_versions"])
+        await call.edit(self.strings["collecting_versions"], reply_markup=[])
 
         current_version = await self._get_version("xray")
 
@@ -2753,6 +2826,7 @@ class XRay(loader.Module):
         )
 
     async def _cb_users_menu(self, call: InlineCall):
+        await call.edit(self.strings["fetching"], reply_markup=[])
         await self._reattach_processes()
         total = len(self._users)
         active = await self._get_active_count()
@@ -2792,7 +2866,9 @@ class XRay(loader.Module):
 
         await call.edit(text, reply_markup=markup)
 
-    async def _cb_main_menu(self, call: InlineCall):
+    async def _cb_main_menu(self, call: InlineCall, loading=True):
+        if loading:
+            await call.edit(self.strings["fetching"], reply_markup=[])
         await self._reattach_processes()
         total = len(self._users)
         active = await self._get_active_count()
@@ -2825,16 +2901,16 @@ class XRay(loader.Module):
         await call.edit(text, reply_markup=markup)
 
     async def _cb_user_menu(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"])
+        await call.edit(self.strings["loading"], reply_markup=[])
 
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
 
         await self._reattach_processes()
         is_running = await self._is_user_running(name)
-        status = "STOPPED AND WAITING FOR RESTART" if user.get("restart_required") else (self.strings["status_online"] if is_running else self.strings["status_offline"])
+        status = self.strings["status_online"] if is_running else self.strings["status_offline"]
         transport = user["transport"].upper()
         limit = user.get("device_limit", 0)
         limit_text = "Unlimited" if limit == 0 else str(limit)
@@ -2910,16 +2986,16 @@ class XRay(loader.Module):
     async def _cb_toggle_autostart(self, call: InlineCall, name: str):
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
 
-        user["autostart"] = not user.get("autostart", False)
-        self._save_users()
+        if not await self._apply_settings(call, name, autostart=not user.get("autostart", False)):
+            return
 
         await self._cb_user_menu(call, name)
 
     async def _cb_start_user(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"])
+        await call.edit(self.strings["loading"], reply_markup=[])
 
         ok, err = await self._start_user(name)
 
@@ -2939,7 +3015,7 @@ class XRay(loader.Module):
         )
 
     async def _cb_stop_user(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"])
+        await call.edit(self.strings["loading"], reply_markup=[])
 
         ok = await self._stop_user(name)
 
@@ -2954,11 +3030,10 @@ class XRay(loader.Module):
         )
 
     async def _cb_restart_user(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"])
+        await call.edit(self.strings["restarting"], reply_markup=[])
 
-        await self._stop_user(name, self.strings["log_reason_restart"])
-        await asyncio.sleep(1)
-        ok, err = await self._start_user(name)
+        async with self._unit_locks.setdefault(name, asyncio.Lock()):
+            ok, err = await self._restart_locked(name)
 
         if ok:
             text = self.strings["user_started"].format(name=_escape(name))
@@ -2971,11 +3046,11 @@ class XRay(loader.Module):
         )
 
     async def _cb_delete_user(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"])
+        await call.edit(self.strings["loading"], reply_markup=[])
 
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
 
         await self._stop_user(name, self.strings["log_reason_manual"])
@@ -3005,11 +3080,11 @@ class XRay(loader.Module):
         )
 
     async def _cb_get_user_link(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"])
+        await call.edit(self.strings["loading"], reply_markup=[])
 
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
 
         if not self._external_ip:
@@ -3034,7 +3109,6 @@ class XRay(loader.Module):
                 "}\n"
             )
 
-            import tempfile, os
             tmp = tempfile.NamedTemporaryFile(
                 mode="w",
                 suffix=".txt",
@@ -3086,7 +3160,6 @@ class XRay(loader.Module):
 
         link = self._build_vless_link(user)
 
-        import tempfile, os
         tmp = tempfile.NamedTemporaryFile(
             mode="w",
             suffix=".txt",
@@ -3186,7 +3259,7 @@ class XRay(loader.Module):
                 pass
 
     async def _cb_get_user_logs(self, call: InlineCall, name: str, kind: str = "xray"):
-        await call.edit(self.strings["loading"])
+        await call.edit(self.strings["loading"], reply_markup=[])
 
         user_dir = os.path.join(self._root, "users", name)
         names = ["start.log", "error.log", "access.log"] if kind == "xray" else ["daemon.log"]
@@ -3274,7 +3347,7 @@ class XRay(loader.Module):
     async def _cb_user_settings(self, call: InlineCall, name: str):
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
 
         is_socks5 = user["transport"] == "socks5"
@@ -3288,7 +3361,7 @@ class XRay(loader.Module):
                 rows.append(self.strings["settings_row_padding"].format(value=_escape(user.get("padding", "100-1000"))))
             rows.append(self.strings["settings_row_fp"].format(value=_escape(user.get("fingerprint", "firefox"))))
         encryption = user.get("encryption_mode", "none")
-        restart = "Need restart for updating changes" if user.get("restart_required") else "Not required"
+        restart = self.strings["automatic"]
         limit = user.get("device_limit", 0)
         limit_text = "Unlimited" if limit == 0 else str(limit)
 
@@ -3322,31 +3395,44 @@ class XRay(loader.Module):
 
         await call.edit(text, reply_markup=markup)
 
+    def _thread_label(self, user: Dict) -> str:
+        return self._unit_environment(user).get("GOMAXPROCS", "auto")
+
     def _perf_text(self, name: str, user: Dict) -> str:
         perf = self._get_perf(user)
         view = dict(perf)
-        view["buffer_size"] = "core default" if perf["buffer_size"] < 0 else f"{perf['buffer_size']} KB"
+        view["buffer_size"] = f"{perf['buffer_size']} KB"
         view["tcp_fastopen"] = "on" if perf["tcp_fastopen"] else "off"
         view["tcp_congestion"] = perf["tcp_congestion"] or "core default"
-        view["threads"] = perf["threads"] or "auto"
+        view["threads"] = self._thread_label(user)
         return self.strings["perf_menu"].format(name=_escape(name), **view)
 
     async def _cb_perf_menu(self, call: InlineCall, name: str):
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
         perf = self._get_perf(user)
         markup = []
-        for key in ("handshake", "conn_idle", "uplink_only", "downlink_only", "buffer_size", "tcp_keepalive_interval"):
-            low, high = PERF_INT_LIMITS[key]
-            markup.append([{
+        def input_row(key):
+            field = self.strings[f"perf_name_{key}"]
+            args = {"name": _escape(name), "field": field}
+            if key in PERF_RANGE_KEYS:
+                prompt = self.strings["perf_input_range"].format(**args)
+                handler = self._cb_perf_set_range
+            else:
+                low, high = PERF_INT_LIMITS[key]
+                prompt = self.strings["perf_input"].format(**args, min=low, max=high)
+                handler = self._cb_perf_set_int
+            return [{
                 "text": self.strings[f"perf_btn_{key}"].format(value=perf[key]),
-                "input": self.strings["perf_input"].format(name=_escape(name), field=self.strings[f"perf_name_{key}"], min=low, max=high),
-                "handler": self._cb_perf_set_int,
+                "input": prompt,
+                "handler": handler,
                 "args": (name, key),
                 "style": "primary",
-            }])
+            }]
+
+        markup.extend(input_row(key) for key in (*POLICY_FIELDS, "tcp_keepalive_interval"))
         for key in PERF_BOOL_KEYS:
             markup.append([{
                 "text": self.strings[f"perf_btn_{key}"].format(value="on" if perf[key] else "off"),
@@ -3358,36 +3444,16 @@ class XRay(loader.Module):
         markup.append([{"text": f"{self.strings['btn_domain_strategy']}: {perf['domain_strategy']}", "callback": self._cb_perf_ds_menu, "args": (name,), "style": "primary"}])
         if user["transport"] == "xhttp":
             markup.append([{"text": f"{self.strings['btn_xhttp_mode']}: {perf['xhttp_mode']}", "callback": self._cb_perf_mode_menu, "args": (name,), "style": "primary"}])
-            markup.append([{
-                "text": self.strings["perf_btn_sc_max_buffered_posts"].format(value=perf["sc_max_buffered_posts"]),
-                "input": self.strings["perf_input"].format(name=_escape(name), field=self.strings["perf_name_sc_max_buffered_posts"], min=1, max=512),
-                "handler": self._cb_perf_set_int,
-                "args": (name, "sc_max_buffered_posts"),
-                "style": "primary",
-            }])
-            markup.append([{
-                "text": self.strings["perf_btn_sc_stream_up_server_secs"].format(value=perf["sc_stream_up_server_secs"]),
-                "input": self.strings["perf_input_range"].format(name=_escape(name), field=self.strings["perf_name_sc_stream_up_server_secs"]),
-                "handler": self._cb_perf_set_range,
-                "args": (name, "sc_stream_up_server_secs"),
-                "style": "primary",
-            }])
-            markup.append([{
-                "text": self.strings["perf_btn_sc_max_each_post_bytes"].format(value=perf["sc_max_each_post_bytes"]),
-                "input": self.strings["perf_input_range"].format(name=_escape(name), field=self.strings["perf_name_sc_max_each_post_bytes"]),
-                "handler": self._cb_perf_set_range,
-                "args": (name, "sc_max_each_post_bytes"),
-                "style": "primary",
-            }])
-        markup.append([{"text": self.strings["perf_btn_threads"].format(value=perf["threads"] or "auto"), "callback": self._cb_perf_threads_menu, "args": (name,), "style": "primary"}])
+            markup.extend(input_row(key) for key in XHTTP_FIELDS)
+        markup.append([{"text": self.strings["perf_btn_threads"].format(value=self._thread_label(user)), "callback": self._cb_perf_threads_menu, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_perf_reset"], "callback": self._cb_perf_reset, "args": (name,), "style": "danger"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}])
         await call.edit(self._perf_text(name, user), reply_markup=markup)
 
     def _store_perf(self, user: Dict, key: str, value) -> None:
-        perf = dict(user.get("perf") or {})
-        defaults = PERF_DEFAULTS[key]
-        if value == defaults:
+        stored = user.get("perf")
+        perf = dict(stored) if isinstance(stored, dict) else {}
+        if value == PERF_DEFAULTS[key]:
             perf.pop(key, None)
         else:
             perf[key] = value
@@ -3395,7 +3461,20 @@ class XRay(loader.Module):
             user["perf"] = perf
         else:
             user.pop("perf", None)
-        self._save_users()
+
+    async def _change_perf(self, call: InlineCall, name: str, key: str, value):
+        user = self._users.get(name)
+        if not user:
+            await call.answer(self.strings["missing_user"], show_alert=True)
+            return
+        updated = dict(user)
+        self._store_perf(updated, key, value)
+        if not await self._apply_settings(call, name, perf=updated.get("perf")):
+            return
+        if key == "threads":
+            await self._cb_perf_threads_menu(call, name)
+        else:
+            await self._cb_perf_menu(call, name)
 
     async def _cb_perf_set_int(self, call: InlineCall, raw: str, name: str, key: str):
         user = self._users.get(name)
@@ -3406,47 +3485,43 @@ class XRay(loader.Module):
             low, high = PERF_INT_LIMITS[key]
             await call.answer(self.strings["perf_invalid"].format(min=low, max=high), show_alert=True)
             return
-        self._store_perf(user, key, value)
-        await self._mark_restart_required(name)
-        await call.answer(self.strings["perf_saved"], show_alert=False)
-        await self._cb_perf_menu(call, name)
+        await self._change_perf(call, name, key, value)
 
     async def _cb_perf_toggle(self, call: InlineCall, name: str, key: str):
         user = self._users.get(name)
         if not user or key not in PERF_BOOL_KEYS:
             return
         current = self._get_perf(user)[key]
-        self._store_perf(user, key, not current)
-        await self._mark_restart_required(name)
-        await self._cb_perf_menu(call, name)
+        await self._change_perf(call, name, key, not current)
 
-    async def _cb_perf_choice_menu(self, call: InlineCall, name: str, key: str, choices: list, back_cb):
+    async def _cb_perf_choice_menu(self, call: InlineCall, name: str, key: str):
         user = self._users.get(name)
         if not user:
             return
         current = self._get_perf(user)[key]
         markup = []
-        for value in choices:
+        for value in PERF_CHOICES[key]:
             label = value or "default"
             text = f"[ {label} ]" if value == current else label
             markup.append([{"text": text, "callback": self._cb_perf_set_choice, "args": (name, key, value), "style": "primary"}])
-        markup.append([{"text": self.strings["btn_back"], "callback": back_cb, "args": (name,), "style": "primary"}])
+        markup.append([{"text": self.strings["btn_back"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"}])
         await call.edit(self._perf_text(name, user), reply_markup=markup)
 
     async def _cb_perf_congestion_menu(self, call: InlineCall, name: str):
-        await self._cb_perf_choice_menu(call, name, "tcp_congestion", list(PERF_CONGESTION_CHOICES), self._cb_perf_menu)
+        await self._cb_perf_choice_menu(call, name, "tcp_congestion")
 
     async def _cb_perf_ds_menu(self, call: InlineCall, name: str):
-        await self._cb_perf_choice_menu(call, name, "domain_strategy", list(PERF_DS_CHOICES), self._cb_perf_menu)
+        await self._cb_perf_choice_menu(call, name, "domain_strategy")
 
     async def _cb_perf_mode_menu(self, call: InlineCall, name: str):
-        await self._cb_perf_choice_menu(call, name, "xhttp_mode", list(PERF_XHTTP_MODES), self._cb_perf_menu)
+        await self._cb_perf_choice_menu(call, name, "xhttp_mode")
 
     def _validate_perf_range(self, key: str, raw: str):
         value = str(raw).strip()
-        if re.fullmatch(r"[0-9]+(-[0-9]+)?", value):
-            return value
-        return None
+        if key not in PERF_RANGE_KEYS or not re.fullmatch(r"[0-9]{1,10}(-[0-9]{1,10})?", value):
+            return None
+        low, _, high = value.partition("-")
+        return value if int(low) <= int(high or low) <= 2147483647 else None
 
     async def _cb_perf_set_range(self, call: InlineCall, raw: str, name: str, key: str):
         user = self._users.get(name)
@@ -3456,64 +3531,53 @@ class XRay(loader.Module):
         if value is None:
             await call.answer(self.strings["perf_invalid_range"], show_alert=True)
             return
-        self._store_perf(user, key, value)
-        await self._mark_restart_required(name)
-        await call.answer(self.strings["perf_saved"], show_alert=False)
-        await self._cb_perf_menu(call, name)
+        await self._change_perf(call, name, key, value)
 
     async def _cb_perf_set_choice(self, call: InlineCall, name: str, key: str, value: str):
-        user = self._users.get(name)
-        if not user:
-            return
-        self._store_perf(user, key, value)
-        await self._mark_restart_required(name)
-        await call.answer(self.strings["perf_saved"], show_alert=False)
-        await self._cb_perf_menu(call, name)
+        if value in PERF_CHOICES.get(key, ()):
+            await self._change_perf(call, name, key, value)
 
     async def _cb_perf_threads_menu(self, call: InlineCall, name: str):
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
-        perf = self._get_perf(user)
         low, high = PERF_INT_LIMITS["threads"]
-        markup = [[{
-            "text": str(v) if v else "auto",
-            "callback": self._cb_perf_threads_set,
-            "args": (name, v),
-            "style": "primary",
-        } for v in PERF_THREADS_PRESETS]]
+        selected = self._get_perf(user)["threads"]
+        markup = []
+        for offset in range(0, len(PERF_THREADS_PRESETS), 3):
+            row = []
+            for value in PERF_THREADS_PRESETS[offset:offset + 3]:
+                label = str(value) if value else self.strings["inherited"]
+                row.append({
+                    "text": f"[ {label} ]" if selected == value else label,
+                    "callback": self._cb_perf_threads_set,
+                    "args": (name, value),
+                    "style": "success" if selected == value else "primary",
+                })
+            markup.append(row)
         markup.append([{
             "text": self.strings["btn_custom_value"],
-            "input": self.strings["perf_input"].format(name=_escape(name), field="threads", min=low, max=high),
+            "input": self.strings["perf_input"].format(name=_escape(name), field="GOMAXPROCS", min=low, max=high),
             "handler": self._cb_perf_set_int,
             "args": (name, "threads"),
             "style": "primary",
         }])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"}])
         await call.edit(
-            self.strings["threads_menu"].format(name=_escape(name), threads=perf["threads"]),
+            self.strings["threads_menu"].format(name=_escape(name), threads=self._thread_label(user)),
             reply_markup=markup,
         )
 
     async def _cb_perf_threads_set(self, call: InlineCall, name: str, value: int):
-        user = self._users.get(name)
-        if not user:
-            return
-        self._store_perf(user, "threads", int(value))
-        self._mark_restart_required(name)
-        await call.answer(self.strings["threads_saved"].format(value=value or "auto"), show_alert=True)
-        await self._cb_perf_menu(call, name)
+        await self._cb_perf_set_int(call, str(value), name, "threads")
 
     async def _cb_perf_reset(self, call: InlineCall, name: str):
         user = self._users.get(name)
         if not user:
             return
-        user.pop("perf", None)
-        self._save_users()
-        await self._mark_restart_required(name)
-        await call.answer(self.strings["perf_reset"], show_alert=False)
-        await self._cb_perf_menu(call, name)
+        if await self._apply_settings(call, name, perf=None):
+            await self._cb_perf_menu(call, name)
 
     async def _cb_encryption_menu(self, call: InlineCall, name: str):
         user = self._users.get(name)
@@ -3533,22 +3597,22 @@ class XRay(loader.Module):
         user = self._users.get(name)
         if not user:
             return
+        if mode == user.get("encryption_mode", "none"):
+            return await self._cb_user_settings(call, name)
         if mode == "ml-kem-768":
+            await call.edit(self.strings["generating"], reply_markup=[])
             dec, enc = await self._generate_vless_encryption()
             if not dec or not enc:
-                await call.answer("ML-KEM-768 is not supported by the installed Xray core", show_alert=True)
-                return
-            user["vless_decryption"], user["vless_encryption"] = dec, enc
+                return await self._settings_error(call, name, "key_error")
         else:
-            user["vless_decryption"], user["vless_encryption"] = "none", "none"
-        user["encryption_mode"] = mode
-        await self._mark_restart_required(name)
-        await self._cb_user_settings(call, name)
+            dec, enc = "none", "none"
+        if await self._apply_settings(call, name, encryption_mode=mode, vless_decryption=dec, vless_encryption=enc):
+            await self._cb_user_settings(call, name)
 
     async def _cb_transport_menu(self, call: InlineCall, name: str):
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
 
         markup = [
@@ -3566,24 +3630,27 @@ class XRay(loader.Module):
     async def _cb_set_transport(self, call: InlineCall, name: str, transport: str):
         user = self._users.get(name)
         if not user:
-            await call.answer("User not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
 
+        if transport not in ("tcp", "xhttp", "socks5"):
+            return await call.answer(self.strings["invalid_entry"], show_alert=True)
         if user["transport"] == transport:
             await self._cb_user_settings(call, name)
             return
 
-        await call.edit(self.strings["loading"])
-        if name in self._processes:
-            await self._stop_user(name, reason="configuration changed")
-        user["transport"] = transport
-
-        if transport == "socks5" and not user.get("socks_user"):
-            user["socks_user"] = _gen_secret(8)
-            user["socks_pass"] = _gen_secret(14)
-
-        user["restart_required"] = True
-        self._save_users()
+        changes = {"transport": transport}
+        if transport == "socks5":
+            if not user.get("socks_user") or not user.get("socks_pass"):
+                changes.update(socks_user=_gen_secret(8), socks_pass=_gen_secret(14))
+        elif not user.get("private_key") or not user.get("public_key"):
+            await call.edit(self.strings["generating"], reply_markup=[])
+            private, public = await self._generate_x25519()
+            if not private or not public:
+                return await self._settings_error(call, name, "key_error")
+            changes.update(private_key=private, public_key=public)
+        if not await self._apply_settings(call, name, **changes):
+            return
 
         await call.edit(
             self.strings["transport_set"].format(transport=transport.upper()),
@@ -3595,8 +3662,11 @@ class XRay(loader.Module):
         if not user:
             return
 
-        user["sni"] = _strip_md(sni).strip().lower()
-        await self._mark_restart_required(name)
+        sni = _strip_md(sni).strip().lower()
+        if not sni:
+            return await call.answer(self.strings["invalid_entry"], show_alert=True)
+        if not await self._apply_settings(call, name, sni=sni):
+            return
 
         await call.edit(
             self.strings["sni_set"].format(sni=_escape(sni)),
@@ -3611,9 +3681,12 @@ class XRay(loader.Module):
         dest = _strip_md(dest).strip()
         if ":" not in dest:
             dest += ":443"
+        host, _, port = dest.rpartition(":")
+        if not host or not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+            return await call.answer(self.strings["invalid_entry"], show_alert=True)
 
-        user["dest"] = dest
-        await self._mark_restart_required(name)
+        if not await self._apply_settings(call, name, dest=dest):
+            return
 
         await call.edit(
             self.strings["dest_set"].format(dest=_escape(dest)),
@@ -3629,8 +3702,8 @@ class XRay(loader.Module):
         if not path.startswith("/"):
             path = "/" + path
 
-        user["path"] = path
-        await self._mark_restart_required(name)
+        if not await self._apply_settings(call, name, path=path):
+            return
 
         await call.edit(
             self.strings["path_set"].format(path=_escape(path)),
@@ -3660,52 +3733,25 @@ class XRay(loader.Module):
         await call.edit(text, reply_markup=markup)
 
     async def _cb_set_padding_min(self, call: InlineCall, min_str: str, name: str):
-        user = self._users.get(name)
-        if not user:
-            return
-
-        try:
-            min_val = int(min_str.strip())
-        except:
-            await call.answer(self.strings["err_invalid_limit"], show_alert=True)
-            return
-
-        padding = user.get("padding", "100-1000")
-        _, max_val = padding.split("-")
-        max_val = int(max_val)
-
-        if min_val >= max_val:
-            await call.answer(self.strings["err_invalid_padding"], show_alert=True)
-            return
-
-        user["padding"] = f"{min_val}-{max_val}"
-        self._save_users()
-
-        await self._cb_padding_menu(call, name)
+        await self._change_padding(call, name, min_str, 0)
 
     async def _cb_set_padding_max(self, call: InlineCall, max_str: str, name: str):
+        await self._change_padding(call, name, max_str, 1)
+
+    async def _change_padding(self, call, name, raw, index):
         user = self._users.get(name)
         if not user:
-            return
-
+            return await call.answer(self.strings["missing_user"], show_alert=True)
         try:
-            max_val = int(max_str.strip())
-        except:
-            await call.answer(self.strings["err_invalid_limit"], show_alert=True)
-            return
-
-        padding = user.get("padding", "100-1000")
-        min_val, _ = padding.split("-")
-        min_val = int(min_val)
-
-        if max_val <= min_val:
-            await call.answer(self.strings["err_invalid_padding"], show_alert=True)
-            return
-
-        user["padding"] = f"{min_val}-{max_val}"
-        self._save_users()
-
-        await self._cb_padding_menu(call, name)
+            bounds = [int(part) for part in user.get("padding", "100-1000").split("-")]
+            bounds[index] = int(raw.strip())
+            low, high = bounds
+        except (ValueError, IndexError, TypeError):
+            return await call.answer(self.strings["err_invalid_limit"], show_alert=True)
+        if not 0 <= low < high <= 2147483647:
+            return await call.answer(self.strings["err_invalid_padding"], show_alert=True)
+        if await self._apply_settings(call, name, padding=f"{low}-{high}"):
+            await self._cb_padding_menu(call, name)
 
     async def _cb_fp_menu(self, call: InlineCall, name: str):
         markup = [
@@ -3725,8 +3771,8 @@ class XRay(loader.Module):
         if not user:
             return
 
-        user["fingerprint"] = fp
-        await self._mark_restart_required(name)
+        if not await self._apply_settings(call, name, fingerprint=fp):
+            return
 
         await call.edit(
             self.strings["fp_set"].format(fp=fp),
@@ -3742,12 +3788,12 @@ class XRay(loader.Module):
             limit = int(limit_str.strip())
             if limit < 0:
                 raise ValueError
-        except:
+        except (ValueError, TypeError):
             await call.answer(self.strings["err_invalid_limit"], show_alert=True)
             return
 
-        user["device_limit"] = limit
-        self._save_users()
+        if not await self._apply_settings(call, name, device_limit=limit):
+            return
 
         limit_text = "Unlimited" if limit == 0 else str(limit)
 
@@ -3759,7 +3805,7 @@ class XRay(loader.Module):
     async def _cb_fw_menu(self, call: InlineCall, name: str):
         user = self._users.get(name)
         if not user or user["transport"] != "socks5":
-            await call.answer("SOCKS5 user not found", show_alert=True)
+            await call.answer(self.strings["missing_user"], show_alert=True)
             return
         ips = user.get("fw_ips") or []
         enabled = bool(user.get("fw_enabled"))
@@ -3796,9 +3842,8 @@ class XRay(loader.Module):
         user = self._users.get(name)
         if not user:
             return
-        user["fw_enabled"] = not bool(user.get("fw_enabled"))
-        await self._mark_restart_required(name)
-        await self._cb_fw_menu(call, name)
+        if await self._apply_settings(call, name, fw_enabled=not user.get("fw_enabled", False)):
+            await self._cb_fw_menu(call, name)
 
     async def _cb_fw_add(self, call: InlineCall, value: str, name: str):
         user = self._users.get(name)
@@ -3808,22 +3853,22 @@ class XRay(loader.Module):
         if bad:
             await call.answer(self.strings["fw_bad_ip"].format(value=_escape(", ".join(bad[:3]))), show_alert=True)
             return
-        ips = user.setdefault("fw_ips", [])
+        ips = list(user.get("fw_ips") or [])
         for ip in good:
             if ip not in ips:
                 ips.append(ip)
-        await self._mark_restart_required(name)
-        await self._cb_fw_menu(call, name)
+        if await self._apply_settings(call, name, fw_ips=ips):
+            await self._cb_fw_menu(call, name)
 
     async def _cb_fw_del(self, call: InlineCall, name: str, ip: str):
         user = self._users.get(name)
         if not user:
             return
-        ips = user.get("fw_ips") or []
+        ips = list(user.get("fw_ips") or [])
         if ip in ips:
             ips.remove(ip)
-        await self._mark_restart_required(name)
-        await self._cb_fw_menu(call, name)
+        if await self._apply_settings(call, name, fw_ips=ips):
+            await self._cb_fw_menu(call, name)
 
     async def _cb_add_user_name(self, call: InlineCall):
         await call.edit(
@@ -3904,11 +3949,11 @@ class XRay(loader.Module):
             limit = int(limit_str.strip())
             if limit < 0:
                 raise ValueError
-        except:
+        except (ValueError, TypeError):
             await call.answer(self.strings["err_invalid_limit"], show_alert=True)
             return
 
-        await call.edit(self.strings["loading"])
+        await call.edit(self.strings["loading"], reply_markup=[])
 
         if not self._xray_installed():
             await call.edit(
@@ -3937,14 +3982,10 @@ class XRay(loader.Module):
 
         port = await self._get_next_port()
 
-        if transport == "tcp":
-            default_sni = "www.cloudflare.com"
-            default_dest = "www.cloudflare.com:443"
-        else:
-            default_sni = "www.cloudflare.com"
-            default_dest = "www.cloudflare.com:443"
+        default_sni = "www.cloudflare.com"
+        default_dest = "www.cloudflare.com:443"
 
-        backend_port = await self._get_next_port() if transport == "socks5" else None
+        backend_port = None
 
         user = {
             "name": name,
@@ -4001,31 +4042,11 @@ class XRay(loader.Module):
         """- XRay multi-user VPN manager"""
         if await self._guard_deny(message):
             return
-        await self._reattach_processes()
-        active_cnt = await self._get_active_count()
-        await self.inline.form(
-            text=self.strings["main_menu"].format(
-                total=len(self._users),
-                active=active_cnt,
-                version=await self._get_version("xray"),
-            ),
+        form = await self.inline.form(
+            text=self.strings["fetching"],
             message=message,
-            reply_markup=[
-                [{
-                    "text": self.strings["btn_users"],
-                    "callback": self._cb_users_menu,
-                    "style": "primary",
-                }],
-                [{
-                    "text": self.strings["btn_setup"],
-                    "callback": self._cb_setup_menu,
-                    "style": "primary",
-                }],
-                [{
-                    "text": self.strings["btn_close"],
-                    "callback": self._cb_close,
-                    "style": "danger",
-                }],
-            ],
+            reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             silent=True,
         )
+        if form:
+            await self._cb_main_menu(form, loading=False)
