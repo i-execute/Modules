@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 0)
+__version__ = (2, 3, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -18,7 +18,7 @@ import time
 from collections import Counter, OrderedDict
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -46,6 +46,40 @@ TRACKERS = ("messages", "text", "media", "dialogs", "reactions", "commands", "in
 LEGACY = ("messages", "commands", "stickers", "photos", "videos", "inline")
 RANKS = ("chat", "cmd", "mod", "pack", "sticker")
 HISTORY = 730
+ICONS = {
+    "overview": (5936143551854285132, '\U0001f4ca'),
+    "loading": (5891211339170326418, '\u231b\ufe0f'),
+    "settings": (5904258298764334001, '\u2699\ufe0f'),
+    "dialogs": (6032609071373226027, '\U0001f465'),
+    "media": (6030506650522096180, '\U0001f4f7'),
+    "activity": (5938539885907415367, '\U0001f4c8'),
+    "account": (6032994772321309200, '\U0001f464'),
+    "messages": (6030784887093464891, '\U0001f4ac'),
+    "commands": (6039404727542747508, '\u2328'),
+    "more": (5776424837786374634, '\U0001f39b'),
+    "report": (6034969813032374911, '\U0001f4c4'),
+    "app": (6028115612163641653, '\u2601'),
+    "close": (6030757850274336631, '\u274c'),
+    "back": (5960671702059848143, '\u2b05\ufe0f'),
+    "refresh": (6030657343744644592, '\U0001f501'),
+    "modules": (6037475557082403885, '\U0001f4c1'),
+    "inline": (6030400221232501136, '\U0001f916'),
+    "runtime": (6037268453759389862, '\u23f2\ufe0f'),
+    "records": (6037428784888549034, '\U0001f947'),
+    "day": (5850317551090800862, '\u23f0'),
+    "week": (5775896410780079073, '\U0001f553'),
+    "month": (6037268453759389862, '\u23f2\ufe0f'),
+    "year": (5891211339170326418, '\u231b\ufe0f'),
+    "text": (5920046907782074235, '\U0001f4dd'),
+    "reactions": (6037533152593842454, '\u2764\ufe0f'),
+    "chart": (5938539885907415367, '\U0001f4c8'),
+    "heat": (6032949275732742941, '\U0001f3af'),
+    "wrapped": (5773677501825945508, '\U0001f381'),
+    "verify": (6032850693348399258, '\U0001f50e'),
+    "publish": (6039573425268201570, '\U0001f4e4'),
+    "verify_botfather": (6030400221232501136, '\U0001f916'),
+    "register": (6032924188828767321, '\u2795'),
+}
 
 
 @loader.tds
@@ -108,6 +142,7 @@ class Statistics(loader.Module):
         "streak": "Current streak, days",
         "longest": "Longest streak",
         "change": "Sent vs previous period",
+        "periods": "Day Week Month Year",
         "day": "Today",
         "week": "Week",
         "month": "Month",
@@ -227,6 +262,7 @@ class Statistics(loader.Module):
         "streak": "Серия дней",
         "longest": "Лучшая серия",
         "change": "К прошлому периоду",
+        "periods": "День Нед Мес Год",
         "day": "Сегодня",
         "week": "Неделя",
         "month": "Месяц",
@@ -896,6 +932,7 @@ class Statistics(loader.Module):
     def _button(self, key, fn, *args, active=False):
         return {
             "text": self.strings[key],
+            "_icon": key,
             "callback": fn,
             "args": args,
             "style": "success" if active else "primary",
@@ -949,22 +986,27 @@ class Statistics(loader.Module):
         if await call.delete():
             await call.unload()
 
-    def _icon(self, key):
-        icons = {
-            "overview": (5936143551854285132, "\U0001f4ca"),
-            "loading": (5891211339170326418, "\u231b\ufe0f"),
-            "settings": (5904258298764334001, "\u2699\ufe0f"),
-            "dialogs": (6032609071373226027, "\U0001f465"),
-            "media": (6030506650522096180, "\U0001f4f7"),
-            "activity": (5938539885907415367, "\U0001f4c8"),
-            "account": (6028435952299413210, "\u2139"),
-        }
-        doc, alt = icons.get(key, icons["overview"])
-        return f'<tg-emoji emoji-id="{doc}">{alt}</tg-emoji>'
+    def _rich_label(self, key, label, active=False):
+        doc, alt = ICONS.get(key, ICONS["overview"])
+        title = tl.TextPlain(" " + label)
+        return tl.TextConcat([tl.TextCustomEmoji(doc, alt), tl.TextBold(title) if active else title])
 
     @staticmethod
-    def _rich_table(rows):
-        return "<table bordered compact>" + "".join(f"<tr>{row}</tr>" for row in rows) + "</table>"
+    def _rich_text(value):
+        parts = []
+        for chunk in re.split(r'(<(?:b|i|code|a href="[^"]+")>.*?</(?:b|i|code|a)>)', value):
+            if not chunk:
+                continue
+            link = re.fullmatch(r'<a href="([^"]+)">(.*?)</a>', chunk)
+            style = re.fullmatch(r"<(b|i|code)>(.*?)</\1>", chunk)
+            if link:
+                parts.append(tl.TextUrl(tl.TextPlain(unescape(link[2])), unescape(link[1]), 0))
+            elif style:
+                constructor = {"b": tl.TextBold, "i": tl.TextItalic, "code": tl.TextFixed}[style[1]]
+                parts.append(constructor(tl.TextPlain(unescape(style[2]))))
+            else:
+                parts.append(tl.TextPlain(unescape(chunk)))
+        return parts[0] if len(parts) == 1 else tl.TextConcat(parts)
 
     def _rich_group(self, body):
         rows = []
@@ -977,12 +1019,36 @@ class Statistics(loader.Module):
                 label, number, suffix = metric.groups()
                 value = f"<b>{number}</b>{suffix}"
             else:
-                return "<blockquote>" + body.replace("\n", "<br>") + "</blockquote>"
-            rows.append(
-                f'<th align="center" valign="middle"><b>{label}</b></th>'
-                f'<td align="center" valign="middle">{value}</td>'
-            )
-        return self._rich_table(rows)
+                return tl.PageBlockParagraph(self._rich_text(body))
+            rows.append(tl.PageTableRow([
+                tl.PageTableCell(text=self._rich_text(label), valign_middle=True),
+                tl.PageTableCell(text=self._rich_text(value), align_right=True, valign_middle=True),
+            ]))
+        return tl.PageBlockTable(tl.TextPlain(""), rows, compact=True, striped=True)
+
+    def _rich_button(self, screen, button):
+        label = button["text"]
+        key = button.get("_icon", "app")
+        active = button.get("style") == "success"
+        if key in PERIODS and button.get("callback") == self._page:
+            label = self.strings["periods"].split()[PERIODS.index(key)]
+        if "url" in button:
+            action = tl.InlineButtonTypeUrl(button["url"])
+        else:
+            if button.get("action") == "close":
+                key, callback = "close", self._close
+            else:
+                callback = button["callback"]
+            data = secrets.token_hex(15)
+            screen.taps[data] = {
+                "text": label,
+                "callback": callback,
+                "args": button.get("args", ()),
+                "_callback_data": data,
+                "force_me": True,
+            }
+            action = tl.InlineButtonTypeCallback(data.encode())
+        return tl.TextButton(self._rich_label(key, label, active), action)
 
     def _rich_view(self, text, rows):
         from ..inline.screens import Screen
@@ -990,48 +1056,48 @@ class Statistics(loader.Module):
         screen = Screen(premium=True)
         heading, _, body = text.partition("\n")
         title = heading.removeprefix("<b>").removesuffix("</b>")
-        key = next(
-            (k for k in ("account", "dialogs", "settings", "activity", "media")
-             if title.endswith(self.strings[k])),
-            "overview",
-        )
+        section = title.removeprefix("Statistics · ")
+        key = next((k for k in ICONS if section == self.strings[k]), "overview")
         if title.endswith(self.strings["sentmedia"]):
             key = "media"
         if not rows:
             key = "loading"
-        blocks = [f"<h3><b>{self._icon(key)} {title}</b></h3>"]
+        blocks = [tl.PageBlockHeading3(self._rich_label(key, title, True))]
         for part in re.split(r"(<blockquote>.*?</blockquote>)", body, flags=re.S):
             if part.startswith("<blockquote>"):
                 blocks.append(self._rich_group(part[12:-13]))
                 continue
             for line in part.splitlines():
                 if line:
-                    tag = "h5" if line.startswith("<b>") else "p"
-                    blocks.append(f"<{tag}>{line}</{tag}>")
-        cells = []
+                    block = tl.PageBlockHeading5 if line.startswith("<b>") else tl.PageBlockParagraph
+                    blocks.append(block(self._rich_text(line)))
+        if rows and tuple(b.get("_icon") for b in rows[0]) == PERIODS:
+            periods = tl.PageTableRow([
+                tl.PageTableCell(
+                    text=self._rich_button(screen, button), align_center=True,
+                    valign_middle=True, header=button["style"] == "success",
+                )
+                for button in rows[0]
+            ])
+            blocks.insert(2, tl.PageBlockTable(tl.TextPlain(""), [periods], compact=True))
+            rows = rows[1:]
+        controls = []
         for row in rows:
             for button in row:
-                label = button["text"]
-                style = button.get("style")
-                if style == "primary" and "url" not in button:
-                    style = None
-                if "url" in button:
-                    url = escape(button["url"], quote=True)
-                    item = f'<tg-button type="url" url="{url}" style="{style}">{escape(label)}</tg-button>'
-                else:
-                    callback = self._close if button.get("action") == "close" else button["callback"]
-                    item = screen.tap(label, callback, *button.get("args", ()), style=style, force_me=True)
-                cells.append(item)
-        if cells:
+                controls.append(self._rich_button(screen, button))
+        if controls:
             actions = []
-            for index in range(0, len(cells), 2):
-                pair = cells[index:index + 2]
-                span = ' colspan="2"' if len(pair) == 1 else ""
-                actions.append("".join(
-                    f'<td align="center" valign="middle"{span}>{item}</td>' for item in pair
-                ))
-            blocks.append(self._rich_table(actions))
-        return "".join(blocks), screen
+            for index in range(0, len(controls), 2):
+                pair = controls[index:index + 2]
+                actions.append(tl.PageTableRow([
+                    tl.PageTableCell(
+                        text=item, align_center=True, valign_middle=True,
+                        colspan=2 if len(pair) == 1 else None,
+                    )
+                    for item in pair
+                ]))
+            blocks.append(tl.PageBlockTable(tl.TextPlain(""), actions, compact=True, bordered=True))
+        return tl.InputRichMessage(blocks, noautolink=True), screen
 
     async def _edit(self, call, text, reply_markup):
         text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
@@ -1042,8 +1108,15 @@ class Statistics(loader.Module):
                 manager = call.inline_manager
                 bind = manager._bind_screen
                 unit_id = call.unit_id
-                html, screen = self._rich_view(text, reply_markup)
-                if await call.edit(rich_html=html, reply_markup=None) is not False:
+                rich, screen = self._rich_view(text, reply_markup)
+                try:
+                    edited = await call.edit(rich_message=rich, reply_markup=None)
+                except (BadRequestError, TypeError):
+                    from ..utils.rich import rich_message_to_html
+
+                    html = rich_message_to_html(rich)
+                    edited = await call.edit(rich_html=html, reply_markup=None)
+                if edited is not False:
                     bind(unit_id, screen)
                     return
             except Exception as exc:
@@ -1088,7 +1161,7 @@ class Statistics(loader.Module):
             try:
                 stub, _ = self._rich_view(self.strings["loading"], [])
                 form = await self.inline.form(
-                    text=self.strings["loading"], rich_html=stub, reply_markup=[], quiet=True, **options
+                    text=self.strings["loading"], rich_message=stub, reply_markup=[], quiet=True, **options
                 )
             except Exception as exc:
                 logger.debug("Statistics rich form: %s", type(exc).__name__)

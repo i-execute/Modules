@@ -630,10 +630,10 @@ def test_rich_inline_and_html_fallback():
         form = InlineMessage(manager, "uid", "id")
         await m._summary(form, "day", m._report("day"))
         edit = manager.bot.edit_rich_message
-        html = edit.await_args.kwargs["html"]
-        assert "<h3>" in html and "<tg-emoji" in html and "<table bordered compact>" in html
-        assert "<tg-button " in html and edit.await_args.kwargs["reply_markup"] is None
-        assert len(manager._custom_map) == html.count("<tg-button ")
+        rich = edit.await_args.kwargs["rich_message"]
+        assert isinstance(rich.blocks[0], tl.PageBlockHeading3)
+        assert edit.await_args.kwargs["reply_markup"] is None
+        assert len(manager._custom_map) == bytes(rich).count(tl.TextButton.CONSTRUCTOR_ID.to_bytes(4, "little"))
         assert all(row["force_me"] for row in manager._custom_map.values())
         previous = set(manager._custom_map)
         week = next(row for row in manager._custom_map.values() if row["args"] == ("overview", "week"))
@@ -643,10 +643,11 @@ def test_rich_inline_and_html_fallback():
             m.strings = lang
             for section in "messages media dialogs commands modules inline runtime activity more records settings".split():
                 await m._page(form, section, "day")
-                html = edit.await_args.kwargs["html"]
-                assert "<tg-button " in html and "\n" not in html and "<br><br>" not in html
+                rich = edit.await_args.kwargs["rich_message"]
+                assert bytes(rich) and isinstance(rich.blocks[-1], tl.PageBlockTable)
             await m._edit(form, lang["loading"], [])
-            assert not manager._custom_map and "5891211339170326418" in edit.await_args.kwargs["html"]
+            icon = edit.await_args.kwargs["rich_message"].blocks[0].text.texts[0]
+            assert not manager._custom_map and icon.document_id == 5891211339170326418
         call = AsyncMock()
         call.inline_manager = manager
         call.unit_id = "uid"
@@ -683,14 +684,42 @@ def test_statistics_rich_wire_format_and_actions():
     async def scenario(m):
         for size in range(4):
             rows = [[m._button("back", m._page, "overview", "day") for _ in range(size)]] if size else []
-            html, screen = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
-            with BinaryReader(bytes(TelethonBot._rich_input(html=html))) as reader:
+            rich, screen = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
+            with BinaryReader(bytes(TelethonBot._rich_input(rich_message=rich))) as reader:
                 decoded = reader.tgread_object()
-            assert decoded.html == html
-            assert html.count('type="callback_data"') == len(screen.taps) == size
-            assert html.count('colspan="2"') == size % 2
-            assert all(data in html for data in screen.taps)
-        html, screen = m._rich_view("<b>App</b>", [[{"text": "Open", "url": "https://t.me/test/myapp"}]])
-        assert 'type="url" url="https://t.me/test/myapp"' in html and not screen.taps
+            assert decoded.blocks[1].rows[0].cells[0].text.text == "A & B"
+            assert decoded.blocks[1].rows[0].cells[1].text.text.text == "2"
+            cells = [c for row in decoded.blocks[-1].rows for c in row.cells] if size else []
+            assert len(cells) == len(screen.taps) == size
+            assert sum(c.colspan == 2 for c in cells) == size % 2
+            for cell in cells:
+                assert cell.text.type.data.decode() in screen.taps
+                icon = cell.text.text.texts[0]
+                assert isinstance(icon, tl.TextCustomEmoji)
+                assert (icon.document_id, icon.alt) == stats.ICONS["back"]
+        rich, screen = m._rich_view("<b>App</b>", [[{"text": "Open", "url": "https://t.me/test/myapp"}]])
+        assert rich.blocks[-1].rows[0].cells[0].text.type.url == "https://t.me/test/myapp"
+        assert not screen.taps
+
+    run(scenario)
+
+
+def test_premium_html_retry_preserves_icons_and_actions():
+    async def scenario(m):
+        m._premium = True
+        call = AsyncMock()
+        call.inline_manager = SimpleNamespace(_bind_screen=Mock())
+        call.unit_id = "uid"
+        call.edit.side_effect = [TypeError(), True]
+        await m._summary(call, "day", m._report("day"))
+        rich = call.edit.await_args_list[0].kwargs["rich_message"]
+        periods = rich.blocks[2].rows[0].cells
+        assert len(periods) == 4 and periods[0].header
+        html = call.edit.await_args.kwargs["rich_html"]
+        screen = call.inline_manager._bind_screen.call_args.args[1]
+        assert len(screen.taps) == html.count("<tg-button ") == 13
+        assert all(data in html for data in screen.taps)
+        assert html.count("<tg-emoji ") == 14
+        assert call.edit.await_args.kwargs["reply_markup"] is None
 
     run(scenario)
