@@ -620,19 +620,77 @@ def test_dialog_names_and_sticker_links_stay_local():
 
 
 def test_rich_inline_and_html_fallback():
+    from feroku.inline.screens import Screens
     from feroku.inline.types import InlineMessage
 
     async def scenario(m):
-        m.config["RICH_MODE"] = True
-        manager = SimpleNamespace(_units={"uid": {}}, generate_markup=Mock(), bot=AsyncMock())
+        m._premium = True
+        manager = SimpleNamespace(_units={"uid": {"force_me": True}}, _custom_map={}, bot=AsyncMock())
+        manager._bind_screen = Screens._bind_screen.__get__(manager)
         form = InlineMessage(manager, "uid", "id")
         await m._summary(form, "day", m._report("day"))
-        html = manager.bot.edit_rich_message.await_args.kwargs["html"]
-        assert "<h2>Statistics" in html and "<blockquote>" in html
+        edit = manager.bot.edit_rich_message
+        html = edit.await_args.kwargs["html"]
+        assert "<h3>" in html and "<tg-emoji" in html and "<table bordered compact>" in html
+        assert "<tg-button " in html and edit.await_args.kwargs["reply_markup"] is None
+        assert len(manager._custom_map) == html.count("<tg-button ")
+        assert all(row["force_me"] for row in manager._custom_map.values())
+        previous = set(manager._custom_map)
+        week = next(row for row in manager._custom_map.values() if row["args"] == ("overview", "week"))
+        await week["handler"](form, *week["args"])
+        assert manager._custom_map and previous.isdisjoint(manager._custom_map)
+        for lang in (m.strings, m.strings_ru):
+            m.strings = lang
+            for section in "messages media dialogs commands modules inline runtime activity more records settings".split():
+                await m._page(form, section, "day")
+                html = edit.await_args.kwargs["html"]
+                assert "<tg-button " in html and "\n" not in html and "<br><br>" not in html
+            await m._edit(form, lang["loading"], [])
+            assert not manager._custom_map and "5891211339170326418" in edit.await_args.kwargs["html"]
         call = AsyncMock()
+        call.inline_manager = manager
+        call.unit_id = "uid"
         call.edit.side_effect = [ValueError(), True]
         await m._page(call, "more", "day")
         assert call.edit.await_args.args[0].startswith("<b>Statistics")
         assert call.edit.await_args.kwargs["reply_markup"]
+
+    run(scenario)
+
+
+@pytest.mark.parametrize("premium", [True, False])
+def test_account_selects_statistics_ui(premium):
+    async def scenario(m):
+        await m.on_unload()
+        client = m._client
+        client.get_me = AsyncMock(return_value=tl.User(1, premium=premium))
+        await m.client_ready(client, m._db)
+        assert m._premium is premium
+        call = AsyncMock()
+        if not premium:
+            await m._edit(call, "Test\n\nValue", m._markup("overview", "day"))
+            text = call.edit.await_args.args[0]
+            assert "<blockquote>" in text and "\n\n" not in text and "tg-emoji" not in text
+            assert call.edit.await_args.kwargs["reply_markup"]
+
+    run(scenario)
+
+
+def test_statistics_rich_wire_format_and_actions():
+    from feroku.inline.tl import TelethonBot
+    from telethon.extensions import BinaryReader
+
+    async def scenario(m):
+        for size in range(4):
+            rows = [[m._button("back", m._page, "overview", "day") for _ in range(size)]] if size else []
+            html, screen = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
+            with BinaryReader(bytes(TelethonBot._rich_input(html=html))) as reader:
+                decoded = reader.tgread_object()
+            assert decoded.html == html
+            assert html.count('type="callback_data"') == len(screen.taps) == size
+            assert html.count('colspan="2"') == size % 2
+            assert all(data in html for data in screen.taps)
+        html, screen = m._rich_view("<b>App</b>", [[{"text": "Open", "url": "https://t.me/test/myapp"}]])
+        assert 'type="url" url="https://t.me/test/myapp"' in html and not screen.taps
 
     run(scenario)

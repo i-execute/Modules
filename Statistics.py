@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 1, 0)
+__version__ = (2, 2, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -92,8 +92,8 @@ class Statistics(loader.Module):
         "latency": "Mean duration, ms",
         "inline": "Via bots",
         "more": "More",
+        "basic": "Rich view unavailable. Using inline controls.",
         "unknown": "Unavailable",
-        "rich": "Use Rich HTML instead of the summary image",
         "forms": "Forms opened",
         "buttons": "Button taps",
         "inputs": "Input submissions",
@@ -113,10 +113,10 @@ class Statistics(loader.Module):
         "month": "Month",
         "year": "Year",
         "invalid": "Choose two dates in the last 730 days, oldest first.",
-        "loading": "Collecting account statistics…",
-        "drawing": "Rendering report…",
-        "sending": "Report sent to Saved Messages",
-        "failure": "Could not complete the operation. Try again.",
+        "loading": "<b>Statistics</b>\n<blockquote>Collecting account statistics…</blockquote>",
+        "drawing": "<b>Statistics</b>\n<blockquote>Rendering report…</blockquote>",
+        "sending": "<b>Statistics</b>\n<blockquote>Report sent to Saved Messages</blockquote>",
+        "failure": "<b>Statistics</b>\n<blockquote>Could not complete the operation. Try again.</blockquote>",
         "report": "Report",
         "wrapped": "Period recap",
         "chart": "Daily activity",
@@ -135,7 +135,7 @@ class Statistics(loader.Module):
         "verify_botfather": "Check in BotFather",
         "missing_app": "Telegram could not find the Statistics link. BotFather will check for existing apps before registration.",
         "register": "Register Statistics",
-        "checking_bot": "Checking BotFather…",
+        "checking_bot": "<b>Statistics</b>\n<blockquote>Checking BotFather…</blockquote>",
         "exists": "An app may already exist. Set its direct link in MINI_APP_LINK.",
         "stopped": "Unexpected BotFather reply. Registration stopped. Check /myapps before retrying.",
         "verified": "Telegram URL matches. No changes needed.",
@@ -144,11 +144,12 @@ class Statistics(loader.Module):
         "no_link": "Set MINI_APP_LINK to the direct link for this inline bot.",
         "unconfirmed": "Telegram could not confirm the URL. Try again later.",
         "hosting_up": "Serverless page is available.",
+        "publish_failed": "Could not publish the snapshot.",
         "hosting_down": "Serverless health check failed.",
         "preview": "Cover image",
         "publish": "Publish snapshot",
-        "opening": "Checking Mini App…",
-        "deploy": "Publishing Mini App…",
+        "opening": "<b>Statistics</b>\n<blockquote>Checking Mini App…</blockquote>",
+        "deploy": "<b>Statistics</b>\n<blockquote>Publishing Mini App…</blockquote>",
         "configured": "Set TGCLOUD_TOKEN in the module configuration. Use a separate CLI access token.",
         "notice": "Publish anonymous totals for this period to your Telegram Serverless app. Only your account can request the report. Register this URL in BotFather.",
         "conflict": "Unrelated static files found. Deployment stopped to preserve them.",
@@ -210,8 +211,8 @@ class Statistics(loader.Module):
         "latency": "Среднее время, мс",
         "inline": "Через ботов",
         "more": "Ещё",
+        "basic": "Rich недоступен. Включено обычное меню.",
         "unknown": "Нет доступа",
-        "rich": "Rich HTML вместо картинки сводки",
         "forms": "Открыто форм",
         "buttons": "Нажатия",
         "inputs": "Вводы",
@@ -231,10 +232,10 @@ class Statistics(loader.Module):
         "month": "Месяц",
         "year": "Год",
         "invalid": "Укажи две даты за последние 730 дней, сначала раннюю.",
-        "loading": "Собираю статистику аккаунта…",
-        "drawing": "Рисую отчёт…",
-        "sending": "Отчёт отправлен в Избранное",
-        "failure": "Не удалось выполнить операцию. Попробуй ещё раз.",
+        "loading": "<b>Statistics</b>\n<blockquote>Собираю статистику аккаунта…</blockquote>",
+        "drawing": "<b>Statistics</b>\n<blockquote>Рисую отчёт…</blockquote>",
+        "sending": "<b>Statistics</b>\n<blockquote>Отчёт отправлен в Избранное</blockquote>",
+        "failure": "<b>Statistics</b>\n<blockquote>Не удалось выполнить операцию. Попробуй ещё раз.</blockquote>",
         "report": "Отчёт",
         "wrapped": "Итоги периода",
         "chart": "По дням",
@@ -253,7 +254,7 @@ class Statistics(loader.Module):
         "verify_botfather": "Проверить в BotFather",
         "missing_app": "Telegram не нашёл ссылку Statistics. Перед регистрацией проверю список приложений у BotFather.",
         "register": "Создать Statistics",
-        "checking_bot": "Проверяю BotFather…",
+        "checking_bot": "<b>Statistics</b>\n<blockquote>Проверяю BotFather…</blockquote>",
         "exists": "Приложение уже может существовать. Укажи его прямую ссылку в MINI_APP_LINK.",
         "stopped": "Неожиданный ответ BotFather. Регистрация остановлена. Перед повтором проверь /myapps.",
         "verified": "URL в Telegram совпадает. Изменения не нужны.",
@@ -262,11 +263,12 @@ class Statistics(loader.Module):
         "no_link": "Укажи в MINI_APP_LINK прямую ссылку на приложение этого инлайн-бота.",
         "unconfirmed": "Не удалось подтвердить URL через Telegram. Повтори проверку позже.",
         "hosting_up": "Страница Serverless доступна.",
+        "publish_failed": "Не удалось опубликовать сводку.",
         "hosting_down": "Страница Serverless не прошла проверку.",
         "preview": "Обложка",
         "publish": "Обновить снимок",
-        "opening": "Проверяю приложение…",
-        "deploy": "Публикую приложение…",
+        "opening": "<b>Statistics</b>\n<blockquote>Проверяю приложение…</blockquote>",
+        "deploy": "<b>Statistics</b>\n<blockquote>Публикую приложение…</blockquote>",
         "configured": "Укажи TGCLOUD_TOKEN в конфиге модуля. Нужен отдельный токен CLI.",
         "notice": "Опубликуй сводку без имён за выбранный период в Telegram Serverless. Запросить отчёт сможет только твой аккаунт. Укажи этот URL в BotFather.",
         "conflict": "Найдены другие статические файлы. Публикация остановлена, чтобы их сохранить.",
@@ -359,9 +361,9 @@ class Statistics(loader.Module):
         def option(name, default, label, validator):
             return loader.ConfigValue(name, default, lambda: self.strings[label], validator=validator)
 
+        self._premium = False
         self.config = loader.ModuleConfig(
             option("timezone_offset", 3, "tz", loader.validators.Integer(minimum=-12, maximum=14)),
-            option("RICH_MODE", False, "rich", loader.validators.Boolean()),
             option("banner_url", "", "banner", loader.validators.String()),
             option("TGCLOUD_TOKEN", "", "token", loader.validators.Hidden()),
             option("MINI_APP_LINK", "", "link", loader.validators.String()),
@@ -403,6 +405,12 @@ class Statistics(loader.Module):
     async def client_ready(self, client, db):
         self._client, self._db = client, db
         self._owner = client.tg_id
+        if hasattr(client, "get_me"):
+            try:
+                me = await asyncio.wait_for(client.get_me(), 10)
+                self._premium = bool(getattr(me, "premium", False))
+            except Exception as exc:
+                logger.debug("Statistics account status: %s", type(exc).__name__)
         self._data = self.get("activity_v2") or self._initial()
         self._disabled = set(self._data["disabled"])
         self._dirty = True
@@ -835,9 +843,12 @@ class Statistics(loader.Module):
         if section == "more":
             return f"<b>Statistics · {t['more']}</b>"
         heading = t["sentmedia"] if section == "media" else t[section]
+        period = report["start"]
+        if period != report["end"]:
+            period += " / " + report["end"]
         lines = [
             f"<b>Statistics · {heading}</b>",
-            f"<code>{report['start']} / {report['end']} · UTC{self._tz_label()}</code>",
+            f"<code>{period} · UTC{self._tz_label()}</code>",
         ]
         if section == "settings":
             return lines[0] + "\n<blockquote>" + t["settings"] + "</blockquote>"
@@ -858,10 +869,10 @@ class Statistics(loader.Module):
             ranking = []
             for key, n in counts.most_common(5):
                 if kind == "chat":
-                    label = escape(self._names.get(key, t["unknown"])[:32])
+                    label = escape(" ".join(self._names.get(key, t["unknown"]).split())[:32])
                 elif kind == "pack":
                     title, short = self._packs.get(key, (t["unknown"], ""))
-                    label = escape(title[:32])
+                    label = escape(" ".join(title.split())[:32])
                     if re.fullmatch(r"[a-zA-Z0-9_]+", short):
                         label = f'<a href="https://t.me/addstickers/{short}">{label}</a>'
                 else:
@@ -934,18 +945,111 @@ class Statistics(loader.Module):
         self._flush()
         await self._page(call, "settings", period)
 
-    async def _edit(self, call, text, reply_markup):
-        if self.config["RICH_MODE"]:
-            title, _, body = text.partition("\n")
-            if title.startswith("<b>") and title.endswith("</b>"):
-                html = f"<h2>{title[3:-4]}</h2>" + body.replace("\n", "<br>")
+    async def _close(self, call):
+        if await call.delete():
+            await call.unload()
+
+    def _icon(self, key):
+        icons = {
+            "overview": (5936143551854285132, "\U0001f4ca"),
+            "loading": (5891211339170326418, "\u231b\ufe0f"),
+            "settings": (5904258298764334001, "\u2699\ufe0f"),
+            "dialogs": (6032609071373226027, "\U0001f465"),
+            "media": (6030506650522096180, "\U0001f4f7"),
+            "activity": (5938539885907415367, "\U0001f4c8"),
+            "account": (6028435952299413210, "\u2139"),
+        }
+        doc, alt = icons.get(key, icons["overview"])
+        return f'<tg-emoji emoji-id="{doc}">{alt}</tg-emoji>'
+
+    @staticmethod
+    def _rich_table(rows):
+        return "<table bordered compact>" + "".join(f"<tr>{row}</tr>" for row in rows) + "</table>"
+
+    def _rich_group(self, body):
+        rows = []
+        for line in body.splitlines():
+            account = re.fullmatch(r"<b>(.+?):</b> (.+)", line)
+            metric = re.fullmatch(r"(.+?) (?:· )?<b>(.+?)</b>(.*)", line)
+            if account:
+                label, value = account.groups()
+            elif metric:
+                label, number, suffix = metric.groups()
+                value = f"<b>{number}</b>{suffix}"
             else:
-                html = text.replace("\n", "<br>")
+                return "<blockquote>" + body.replace("\n", "<br>") + "</blockquote>"
+            rows.append(
+                f'<th align="center" valign="middle"><b>{label}</b></th>'
+                f'<td align="center" valign="middle">{value}</td>'
+            )
+        return self._rich_table(rows)
+
+    def _rich_view(self, text, rows):
+        from ..inline.screens import Screen
+
+        screen = Screen(premium=True)
+        heading, _, body = text.partition("\n")
+        title = heading.removeprefix("<b>").removesuffix("</b>")
+        key = next(
+            (k for k in ("account", "dialogs", "settings", "activity", "media")
+             if title.endswith(self.strings[k])),
+            "overview",
+        )
+        if title.endswith(self.strings["sentmedia"]):
+            key = "media"
+        if not rows:
+            key = "loading"
+        blocks = [f"<h3><b>{self._icon(key)} {title}</b></h3>"]
+        for part in re.split(r"(<blockquote>.*?</blockquote>)", body, flags=re.S):
+            if part.startswith("<blockquote>"):
+                blocks.append(self._rich_group(part[12:-13]))
+                continue
+            for line in part.splitlines():
+                if line:
+                    tag = "h5" if line.startswith("<b>") else "p"
+                    blocks.append(f"<{tag}>{line}</{tag}>")
+        cells = []
+        for row in rows:
+            for button in row:
+                label = button["text"]
+                style = button.get("style")
+                if style == "primary" and "url" not in button:
+                    style = None
+                if "url" in button:
+                    url = escape(button["url"], quote=True)
+                    item = f'<tg-button type="url" url="{url}" style="{style}">{escape(label)}</tg-button>'
+                else:
+                    callback = self._close if button.get("action") == "close" else button["callback"]
+                    item = screen.tap(label, callback, *button.get("args", ()), style=style, force_me=True)
+                cells.append(item)
+        if cells:
+            actions = []
+            for index in range(0, len(cells), 2):
+                pair = cells[index:index + 2]
+                span = ' colspan="2"' if len(pair) == 1 else ""
+                actions.append("".join(
+                    f'<td align="center" valign="middle"{span}>{item}</td>' for item in pair
+                ))
+            blocks.append(self._rich_table(actions))
+        return "".join(blocks), screen
+
+    async def _edit(self, call, text, reply_markup):
+        text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
+        if not text.startswith("<b>"):
+            text = f"<b>Statistics</b>\n<blockquote>{text}</blockquote>"
+        if self._premium:
             try:
-                if await call.edit(rich_html=html, reply_markup=reply_markup) is not False:
+                manager = call.inline_manager
+                bind = manager._bind_screen
+                unit_id = call.unit_id
+                html, screen = self._rich_view(text, reply_markup)
+                if await call.edit(rich_html=html, reply_markup=None) is not False:
+                    bind(unit_id, screen)
                     return
             except Exception as exc:
                 logger.debug("Statistics rich edit: %s", type(exc).__name__)
+            if reply_markup:
+                text += f"\n<i>{self.strings['basic']}</i>"
         await call.edit(text, reply_markup=reply_markup)
 
     async def _page(self, call, section, period, refresh=False):
@@ -978,13 +1082,20 @@ class Statistics(loader.Module):
         """Open account and activity statistics."""
         await utils.answer(message, self.strings["loading"])
         report = self._report("day")
-        form = await self.inline.form(
-            text=self.strings["drawing"],
-            message=message,
-            reply_markup=self._markup("overview", "day"),
-            force_me=True,
-            silent=True,
-        )
+        options = dict(message=message, force_me=True, silent=True)
+        form = None
+        if self._premium:
+            try:
+                stub, _ = self._rich_view(self.strings["loading"], [])
+                form = await self.inline.form(
+                    text=self.strings["loading"], rich_html=stub, reply_markup=[], quiet=True, **options
+                )
+            except Exception as exc:
+                logger.debug("Statistics rich form: %s", type(exc).__name__)
+        if not form:
+            form = await self.inline.form(
+                text=self.strings["drawing"], reply_markup=self._markup("overview", "day"), **options
+            )
         if not form:
             await utils.answer(message, self.strings["failure"])
             return
@@ -993,7 +1104,7 @@ class Statistics(loader.Module):
     async def _summary(self, form, period, report):
         text = self._render("overview", report)
         markup = self._markup("overview", period)
-        if self.config["RICH_MODE"]:
+        if self._premium:
             await self._edit(form, text, markup)
             return
         try:
@@ -1570,11 +1681,11 @@ class Statistics(loader.Module):
             hosting = "conflict"
         except Exception as exc:
             logger.warning("Statistics Mini App: %s", type(exc).__name__)
-            hosting = "failure" if publish else "hosting_down"
+            hosting = "publish_failed" if publish else "hosting_down"
         lines = [
             f"<b>{t['app']}</b>",
             f"<blockquote>{t[status]}\n{t[hosting]}</blockquote>",
-            f"<code>{url}</code>",
+            f"<code>{escape(url)}</code>",
         ]
         if status != "verified":
             lines.append(t["notice"])
