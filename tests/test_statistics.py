@@ -151,7 +151,7 @@ def test_views_use_existing_form():
                 await m._page(form, section, "day")
                 assert form.edit.await_args.kwargs["reply_markup"]
             rows = m._markup("overview", "day")
-            assert len(rows) == 4 and all("input" not in b for row in rows for b in row)
+            assert [len(row) for row in rows] == [4] * 4 and all("input" not in b for row in rows for b in row)
             m._account = AsyncMock(side_effect=TimeoutError())
             await m._page(form, "account", "day")
             assert form.edit.await_args_list[-2].args == (lang["loading"],)
@@ -160,17 +160,17 @@ def test_views_use_existing_form():
     run(scenario)
 
 
-def test_reports_are_png_and_sent_to_saved_messages():
+def test_charts_edit_existing_form_without_sending_messages():
     async def scenario(m):
         await m.watcher(message(message="hello"))
-        for kind in "overview chart heat records modules dialogs media commands wrapped".split():
-            await m._send_report(AsyncMock(), kind, "day")
-            peer, image = m._client.send_file.await_args.args
-            assert peer == "me"
+        form = AsyncMock()
+        for kind in "overview chart activity records modules dialogs media commands wrapped".split():
+            await m._page(form, kind, "day")
+            image = form.edit.await_args.kwargs["photo"]
             with Image.open(image) as result:
                 assert result.format == "PNG" and result.size == (1200, 820)
                 result.verify()
-            m._client.send_file.reset_mock()
+        m._client.send_file.assert_not_called()
 
     run(scenario)
 
@@ -627,11 +627,14 @@ def test_rich_inline_and_html_fallback():
         m._premium = True
         manager = SimpleNamespace(_units={"uid": {"force_me": True}}, _custom_map={}, bot=AsyncMock())
         manager._bind_screen = Screens._bind_screen.__get__(manager)
+        manager.bot._client.upload_file.side_effect = TimeoutError()
         form = InlineMessage(manager, "uid", "id")
         await m._summary(form, "day", m._report("day"))
         edit = manager.bot.edit_rich_message
         rich = edit.await_args.kwargs["rich_message"]
         assert isinstance(rich.blocks[0], tl.PageBlockHeading3)
+        assert len(rich.blocks[3].rows) == 7
+        assert [len(row.cells) for row in rich.blocks[-1].rows] == [4, 4, 4]
         assert edit.await_args.kwargs["reply_markup"] is None
         assert len(manager._custom_map) == bytes(rich).count(tl.TextButton.CONSTRUCTOR_ID.to_bytes(4, "little"))
         assert all(row["force_me"] for row in manager._custom_map.values())
@@ -691,7 +694,8 @@ def test_statistics_rich_wire_format_and_actions():
             assert decoded.blocks[1].rows[0].cells[1].text.text.text == "2"
             cells = [c for row in decoded.blocks[-1].rows for c in row.cells] if size else []
             assert len(cells) == len(screen.taps) == size
-            assert sum(c.colspan == 2 for c in cells) == size % 2
+            if cells:
+                assert sum(c.colspan or 1 for c in cells) == 4
             for cell in cells:
                 assert cell.text.type.data.decode() in screen.taps
                 icon = cell.text.text.texts[0]
@@ -717,9 +721,47 @@ def test_premium_html_retry_preserves_icons_and_actions():
         assert len(periods) == 4 and periods[0].header
         html = call.edit.await_args.kwargs["rich_html"]
         screen = call.inline_manager._bind_screen.call_args.args[1]
-        assert len(screen.taps) == html.count("<tg-button ") == 13
+        assert len(screen.taps) == html.count("<tg-button ") == 16
         assert all(data in html for data in screen.taps)
-        assert html.count("<tg-emoji ") == 14
+        assert html.count("<tg-emoji ") == 17
         assert call.edit.await_args.kwargs["reply_markup"] is None
+
+    run(scenario)
+
+
+def test_rich_chart_upload_and_period_switch():
+    from feroku.inline.screens import Screens
+    from feroku.inline.types import InlineMessage
+    from telethon.extensions import BinaryReader
+
+    async def scenario(m):
+        m._premium = True
+        client = AsyncMock()
+        client.get_input_entity.return_value = tl.InputPeerSelf()
+        client.upload_file.return_value = tl.InputFile(1, 1, "Statistics.png", "")
+        client.return_value = SimpleNamespace(photo=tl.Photo(14, 42, b"photo", NOW, [], 1))
+        bot = SimpleNamespace(_client=client, edit_rich_message=AsyncMock())
+        manager = SimpleNamespace(_units={"uid": {"force_me": True}}, _custom_map={}, bot=bot)
+        manager._bind_screen = Screens._bind_screen.__get__(manager)
+        form = InlineMessage(manager, "uid", "id")
+        await m._summary(form, "day", m._report("day"))
+        for period in ("day", "week"):
+            if period == "week":
+                week = next(row for row in manager._custom_map.values() if row["args"] == ("overview", "week"))
+                await week["handler"](form, *week["args"])
+            kwargs = bot.edit_rich_message.await_args.kwargs
+            assert kwargs["inline_message_id"] == "id" and kwargs["reply_markup"] is None
+            with BinaryReader(bytes(kwargs["rich_message"])) as reader:
+                decoded = reader.tgread_object()
+            assert decoded.files[0].photo.id == 14 and decoded.files[0].id == "chart"
+            assert decoded.html.count('src="tg://photo?id=chart"') == 1
+            assert decoded.html.count("<tg-button ") == len(manager._custom_map) == 16
+            assert all(data in decoded.html for data in manager._custom_map)
+            assert m._report(period)["start"] in decoded.html
+            assert isinstance(client.call_args.args[0], stats.functions.messages.UploadMediaRequest)
+            with Image.open(client.upload_file.await_args.args[0]) as image:
+                image.verify()
+        assert client.upload_file.await_count == 2
+        m._client.send_file.assert_not_called()
 
     run(scenario)

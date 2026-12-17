@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 0)
+__version__ = (2, 4, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -57,7 +57,6 @@ ICONS = {
     "messages": (6030784887093464891, '\U0001f4ac'),
     "commands": (6039404727542747508, '\u2328'),
     "more": (5776424837786374634, '\U0001f39b'),
-    "report": (6034969813032374911, '\U0001f4c4'),
     "app": (6028115612163641653, '\u2601'),
     "close": (6030757850274336631, '\u274c'),
     "back": (5960671702059848143, '\u2b05\ufe0f'),
@@ -90,6 +89,7 @@ class Statistics(loader.Module):
         "name": "Statistics",
         "account_stats": "<b>Account Statistics</b>\n<blockquote><b>Folders:</b> <code>{folders}</code>\n<b>Total chats:</b> <code>{chats}</code>\n<b>Archived:</b> <code>{archived}</code></blockquote>\n<blockquote><b>Users:</b> <code>{users}</code>\n<b>Bots:</b> <code>{bots}</code>\n<b>Groups:</b> <code>{groups}</code> (forums: <code>{forums}</code>)\n<b>Channels:</b> <code>{channels}</code>\n<b>Channel direct messages:</b> <code>{monoforums}</code>\n<b>Deleted accounts:</b> <code>{deleted}</code></blockquote>\n<blockquote><b>Contacts:</b> <code>{contacts}</code>\n<b>Blocked:</b> <code>{blocked}</code></blockquote>\n<blockquote><b>Timezone:</b> UTC{timezone_str}\n<b>Current time:</b> {current_time}</blockquote>",
         "overview": "Overview",
+        "navigation": "Messages|Media|Dialogs|Activity|Account|Commands|Modules|Bots|Trackers|More|Mini App|Close",
         "account": "Account",
         "messages": "Sent",
         "incoming": "Received",
@@ -150,9 +150,7 @@ class Statistics(loader.Module):
         "invalid": "Choose two dates in the last 730 days, oldest first.",
         "loading": "<b>Statistics</b>\n<blockquote>Collecting account statistics…</blockquote>",
         "drawing": "<b>Statistics</b>\n<blockquote>Rendering report…</blockquote>",
-        "sending": "<b>Statistics</b>\n<blockquote>Report sent to Saved Messages</blockquote>",
         "failure": "<b>Statistics</b>\n<blockquote>Could not complete the operation. Try again.</blockquote>",
-        "report": "Report",
         "wrapped": "Period recap",
         "chart": "Daily activity",
         "heat": "By weekday and hour",
@@ -210,6 +208,7 @@ class Statistics(loader.Module):
     strings_ru = {
         "account_stats": "<b>Статистика аккаунта</b>\n<blockquote><b>Папки:</b> <code>{folders}</code>\n<b>Всего чатов:</b> <code>{chats}</code>\n<b>В архиве:</b> <code>{archived}</code></blockquote>\n<blockquote><b>Пользователи:</b> <code>{users}</code>\n<b>Боты:</b> <code>{bots}</code>\n<b>Группы:</b> <code>{groups}</code> (форумы: <code>{forums}</code>)\n<b>Каналы:</b> <code>{channels}</code>\n<b>Личка каналов:</b> <code>{monoforums}</code>\n<b>Удаленные аккаунты:</b> <code>{deleted}</code></blockquote>\n<blockquote><b>Контакты:</b> <code>{contacts}</code>\n<b>Заблокировано:</b> <code>{blocked}</code></blockquote>\n<blockquote><b>Часовой пояс:</b> UTC{timezone_str}\n<b>Текущее время:</b> {current_time}</blockquote>",
         "overview": "Обзор",
+        "navigation": "Текст|Медиа|Чаты|График|Профиль|Команды|Модули|Боты|Учёт|Ещё|Mini App|Закрыть",
         "account": "Аккаунт",
         "messages": "Отправлено",
         "incoming": "Получено",
@@ -270,9 +269,7 @@ class Statistics(loader.Module):
         "invalid": "Укажи две даты за последние 730 дней, сначала раннюю.",
         "loading": "<b>Statistics</b>\n<blockquote>Собираю статистику аккаунта…</blockquote>",
         "drawing": "<b>Statistics</b>\n<blockquote>Рисую отчёт…</blockquote>",
-        "sending": "<b>Statistics</b>\n<blockquote>Отчёт отправлен в Избранное</blockquote>",
         "failure": "<b>Statistics</b>\n<blockquote>Не удалось выполнить операцию. Попробуй ещё раз.</blockquote>",
-        "report": "Отчёт",
         "wrapped": "Итоги периода",
         "chart": "По дням",
         "heat": "По дням недели и часам",
@@ -859,11 +856,11 @@ class Statistics(loader.Module):
             text += "\n" + self.strings["partial"]
         return text
 
-    def _render(self, section, report):
+    def _render(self, section, report, compact=False):
         t = self.strings
         v = report["totals"]
         fields = {
-            "overview": "messages incoming ratio commands active peak change",
+            "overview": "ratio active peak change" if compact else "messages incoming commands ratio active peak change",
             "messages": "messages incoming replies forwards edits words letters length response reactions_sent reactions_received",
             "media": "photos videos stickers gifs documents music voice voice_s round round_s",
             "dialogs": "active new private groups channels",
@@ -872,6 +869,8 @@ class Statistics(loader.Module):
             "inline": "inline forms buttons inputs queries",
             "runtime": "starts uptime",
             "records": "best streak longest",
+            "wrapped": "messages incoming active change",
+            "chart": "messages incoming change",
             "activity": "messages peak change",
         }
         if not self._hooks:
@@ -915,7 +914,7 @@ class Statistics(loader.Module):
                     label = f"<code>{escape(key[:30])}</code>"
                 ranking.append(f"{label} · <b>{n}</b> ({100 * n / counts.total():.1f}%)")
             lines.append("<blockquote>" + "\n".join(ranking) + "</blockquote>")
-        if section == "activity":
+        if section == "activity" and not compact:
             lines.append("<b>" + t["hourly"] + "</b>")
             hours = report["hours"]
             for i in range(0, 24, 4):
@@ -925,8 +924,6 @@ class Statistics(loader.Module):
             lines.append(" · ".join(f"{d} {sum(row)}" for d, row in zip(t["days"].split(), report["heat"])))
         if v["limited"]:
             lines.append(t["limit"])
-        if section == "overview":
-            lines.append(f"<i>{t['available']} {self._data['since']}</i>")
         return "\n".join(lines)
 
     def _button(self, key, fn, *args, active=False):
@@ -948,7 +945,7 @@ class Statistics(loader.Module):
                 enabled = key not in self._disabled
                 btn = b(key, self._toggle, key, period, active=enabled)
                 btn["text"] += " · " + self.strings["on" if enabled else "off"]
-                if not rows or len(rows[-1]) == 2:
+                if not rows or len(rows[-1]) == 4:
                     rows.append([])
                 rows[-1].append(btn)
             return rows + [[back, close]]
@@ -957,18 +954,18 @@ class Statistics(loader.Module):
         dates = [b(p, self._page, section, p, active=p == period) for p in PERIODS]
         rows = [dates]
         if section == "overview":
-            rows += [
-                [b(k, self._page, k, period) for k in ("messages", "media", "dialogs")],
-                [b(k, self._page, k, period) for k in ("account", "commands", "more")],
-                [b("report", self._reports, period), b("app", self._cloud, period), close],
+            items = [
+                b(k, self._page, k, period)
+                for k in ("messages", "media", "dialogs", "activity", "account", "commands", "modules", "inline", "settings", "more")
             ]
+            items.extend([b("app", self._cloud, period), close])
+            for button, label in zip(items, self.strings["navigation"].split("|")):
+                button["text"] = label
+            rows.extend(items[i:i + 4] for i in range(0, len(items), 4))
         elif section == "more":
-            rows = [
-                [b(k, self._page, k, period) for k in pair]
-                for pair in (("activity", "records"), ("modules", "inline"), ("runtime", "settings"))
-            ] + [[back, close]]
+            rows = [[b(k, self._page, k, period) for k in ("records", "runtime", "wrapped", "chart")], [back, close]]
         else:
-            rows.append([back, b("refresh", self._page, section, period, True), close])
+            rows.append([back, b("refresh", self._page, section, period, True), b("more", self._page, "more", period), close])
         return rows
 
     async def _toggle(self, call, key, period):
@@ -1081,25 +1078,44 @@ class Statistics(loader.Module):
             ])
             blocks.insert(2, tl.PageBlockTable(tl.TextPlain(""), [periods], compact=True))
             rows = rows[1:]
-        controls = []
-        for row in rows:
-            for button in row:
-                controls.append(self._rich_button(screen, button))
+        controls = [self._rich_button(screen, button) for row in rows for button in row]
         if controls:
             actions = []
-            for index in range(0, len(controls), 2):
-                pair = controls[index:index + 2]
+            for index in range(0, len(controls), 4):
+                group = controls[index:index + 4]
                 actions.append(tl.PageTableRow([
                     tl.PageTableCell(
                         text=item, align_center=True, valign_middle=True,
-                        colspan=2 if len(pair) == 1 else None,
+                        colspan=4 // len(group) if len(group) < 3 else 2 if len(group) == 3 and i == 2 else None,
                     )
-                    for item in pair
+                    for i, item in enumerate(group)
                 ]))
             blocks.append(tl.PageBlockTable(tl.TextPlain(""), actions, compact=True, bordered=True))
         return tl.InputRichMessage(blocks, noautolink=True), screen
 
-    async def _edit(self, call, text, reply_markup):
+    async def _upload_chart(self, manager, image):
+        client = manager.bot._client
+        peer = await client.get_input_entity(self._owner)
+        image.seek(0)
+        file = await client.upload_file(image, file_name=image.name)
+        uploaded = await client(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
+        photo = uploaded.photo
+        return tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
+
+    async def _chart_edit(self, call, rich, image):
+        from ..utils.rich import rich_message_to_html
+
+        photo = await asyncio.wait_for(self._upload_chart(call.inline_manager, image), 25)
+        split = 3
+        header = rich_message_to_html(tl.InputRichMessage(rich.blocks[:split]))
+        body = rich_message_to_html(tl.InputRichMessage(rich.blocks[split:]))
+        attached = tl.InputRichMessageHTML(
+            html=header + '<img src="tg://photo?id=chart"/>' + body,
+            files=[tl.InputRichFilePhoto("chart", photo)],
+        )
+        return await call.edit(rich_message=attached, reply_markup=None)
+
+    async def _edit(self, call, text, reply_markup, image=None, fallback=None):
         text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
         if not text.startswith("<b>"):
             text = f"<b>Statistics</b>\n<blockquote>{text}</blockquote>"
@@ -1109,6 +1125,15 @@ class Statistics(loader.Module):
                 bind = manager._bind_screen
                 unit_id = call.unit_id
                 rich, screen = self._rich_view(text, reply_markup)
+                if image is not None:
+                    try:
+                        if await self._chart_edit(call, rich, image) is not False:
+                            bind(unit_id, screen)
+                            return
+                    except Exception as exc:
+                        logger.debug("Statistics chart: %s", type(exc).__name__)
+                    if fallback:
+                        rich, screen = self._rich_view(fallback, reply_markup)
                 try:
                     edited = await call.edit(rich_message=rich, reply_markup=None)
                 except (BadRequestError, TypeError):
@@ -1123,26 +1148,41 @@ class Statistics(loader.Module):
                 logger.debug("Statistics rich edit: %s", type(exc).__name__)
             if reply_markup:
                 text += f"\n<i>{self.strings['basic']}</i>"
-        await call.edit(text, reply_markup=reply_markup)
+                if fallback:
+                    fallback += f"\n<i>{self.strings['basic']}</i>"
+        if image is not None:
+            try:
+                image.seek(0)
+                if await call.edit(text, photo=image, reply_markup=reply_markup) is not False:
+                    return
+            except Exception as exc:
+                logger.debug("Statistics photo: %s", type(exc).__name__)
+        await call.edit(fallback or text, reply_markup=reply_markup)
 
     async def _page(self, call, section, period, refresh=False):
         if section == "account":
             await self._edit(call, self.strings["loading"], reply_markup=[])
             try:
                 text = self._account_text(await asyncio.wait_for(self._account(refresh), 90))
+                banner = self.config["banner_url"]
+                if not self._premium and banner and banner.startswith("https://"):
+                    try:
+                        if await call.edit(text, photo=banner, reply_markup=self._markup(section, period)) is not False:
+                            return
+                    except Exception as exc:
+                        logger.debug("Statistics banner: %s", type(exc).__name__)
             except Exception:
                 text = self.strings["failure"]
         else:
             try:
                 report = self._report(period)
-                if section in ("dialogs", "media"):
-                    await self._edit(call, self.strings["loading"], reply_markup=[])
-                    await self._labels(section, report)
-                text = self._render(section, report)
-                if section == "overview":
+                if section in ("overview", "dialogs", "media", "activity", "commands", "modules", "records", "wrapped", "chart", "messages"):
                     await self._edit(call, self.strings["drawing"], reply_markup=[])
-                    await self._summary(call, period, report)
+                    if section in ("dialogs", "media"):
+                        await self._labels(section, report)
+                    await self._summary(call, period, report, section)
                     return
+                text = self._render(section, report)
             except ValueError:
                 period = "day"
                 text = self.strings["invalid"]
@@ -1174,57 +1214,19 @@ class Statistics(loader.Module):
             return
         await self._summary(form, "day", report)
 
-    async def _summary(self, form, period, report):
-        text = self._render("overview", report)
-        markup = self._markup("overview", period)
-        if self._premium:
-            await self._edit(form, text, markup)
-            return
+    async def _summary(self, form, period, report, section="overview"):
+        text = self._render(section, report)
+        markup = self._markup(section, period)
+        kind = {"activity": "heat", "messages": "chart"}.get(section, section)
+        image = None
         try:
-            url = self.config["banner_url"]
-            photo = (
-                url
-                if url and url.startswith("https://")
-                else await asyncio.to_thread(self._draw, "overview", report)
-            )
-            if await form.edit(text, photo=photo, reply_markup=markup) is not False:
-                return
+            image = await asyncio.to_thread(self._draw, kind, report)
         except Exception as exc:
             logger.warning("Statistics preview: %s", type(exc).__name__)
-        await form.edit(text, reply_markup=markup)
-
-    def _report_buttons(self, period):
-        buttons = []
-        for a, b in (
-            ("overview", "chart"),
-            ("heat", "media"),
-            ("commands", "modules"),
-            ("dialogs", "records"),
-        ):
-            buttons.append([self._button(key, self._send_report, key, period) for key in (a, b)])
-        buttons.append([self._button("wrapped", self._send_report, "wrapped", period)])
-        buttons.append([self._button("back", self._page, "overview", period)])
-        return buttons
-
-    async def _reports(self, call, period):
-        await self._edit(
-            call,
-            f"<b>Statistics · {self.strings['report']}</b>", reply_markup=self._report_buttons(period)
-        )
-
-    async def _send_report(self, call, kind, period):
-        await self._edit(call, self.strings["drawing"], reply_markup=[])
-        try:
-            report = self._report(period)
-            if kind == "dialogs":
-                await self._labels(kind, report)
-            image = await asyncio.to_thread(self._draw, kind, report)
-            await asyncio.wait_for(self._client.send_file("me", image, force_document=False), 60)
-            result = "sending"
-        except Exception as exc:
-            logger.warning("Statistics report: %s", type(exc).__name__)
-            result = "failure"
-        await self._edit(call, self.strings[result], reply_markup=self._report_buttons(period))
+        fallback = None
+        if image and section in ("overview", "activity"):
+            fallback, text = text, self._render(section, report, compact=True)
+        await self._edit(form, text, markup, image=image, fallback=fallback)
 
     def _draw(self, kind, r):
         t = self.strings
@@ -1242,9 +1244,11 @@ class Statistics(loader.Module):
                 font = ImageFont.load_default(size)
             draw.text((x, y), str(value), fill=color, font=font)
 
-        text(60, 42, "FEROKU    /    STATISTICS", 23, green, True)
+        draw.rounded_rectangle((56, 46, 70, 67), 6, fill=green)
+        text(86, 42, "FEROKU    /    STATISTICS", 23, green, True)
         text(60, 88, t[kind], 41, ink, True)
-        text(760, 102, r["start"] + "   /   " + r["end"], 25, dim)
+        dates = r["end"] if r["start"] == r["end"] else r["start"] + "   /   " + r["end"]
+        text(760, 102, dates, 25, dim)
         totals = r["totals"]
         keys = {
             "media": ("photos", "videos", "voice"),
@@ -1310,10 +1314,11 @@ class Statistics(loader.Module):
                 )
                 text(1004, y, n, 23, dim)
         else:
-            series = r["hours"] if kind == "overview" else r["series"]
+            hourly = r["start"] == r["end"]
+            series = r["hours"] if hourly else r["series"]
             step = (len(series) + 59) // 60
             values = [sum(series[i : i + step]) for i in range(0, len(series), step)]
-            text(60, 375, t["hourly" if kind == "overview" else "timeline"], 24, dim)
+            text(60, 375, t["hourly" if hourly else "timeline"], 24, dim)
             if kind == "records":
                 text(580, 375, t["best"] + "   " + str(totals["best"]), 24, green)
             width = 1080 / max(8, len(values))
@@ -1328,10 +1333,11 @@ class Statistics(loader.Module):
                 if i % max(1, (len(values) + 7) // 8) == 0:
                     label = (
                         f"{i:02}h"
-                        if kind == "overview"
+                        if hourly
                         else (date.fromisoformat(r["start"]) + timedelta(days=i * step)).strftime("%d.%m")
                     )
                     text(x, 702, label, 17, dim)
+        draw.line((60, 744, 1140, 744), fill="#263951", width=2)
         text(60, 761, f"{t['available']} {self._data['since']}     /     UTC{self._tz_label()}", 20, dim)
         image_file = io.BytesIO()
         image_file.name = "Statistics.png"
