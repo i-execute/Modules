@@ -142,7 +142,7 @@ def test_message_metrics_and_command_events_are_independent():
     run(scenario)
 
 
-def test_views_and_date_input_use_existing_form():
+def test_views_use_existing_form():
     async def scenario(m):
         form = AsyncMock()
         for lang in (m.strings, m.strings_ru):
@@ -150,10 +150,8 @@ def test_views_and_date_input_use_existing_form():
             for section in "overview messages media modules dialogs commands runtime settings records inline activity".split():
                 await m._page(form, section, "day")
                 assert form.edit.await_args.kwargs["reply_markup"]
-            await m._range(form, "2026-12-17 2026-12-01", "overview")
-            assert form.edit.await_args.args == (lang["invalid"],)
-            await m._range(form, "2026-12-01 2026-12-17", "overview")
-            assert "2026-12-01" in form.edit.await_args.args[0]
+            rows = m._markup("overview", "day")
+            assert len(rows) == 4 and all("input" not in b for row in rows for b in row)
             m._account = AsyncMock(side_effect=TimeoutError())
             await m._page(form, "account", "day")
             assert form.edit.await_args_list[-2].args == (lang["loading"],)
@@ -231,6 +229,7 @@ def test_real_feroku_registrations_and_bot_updates():
         assert {k for k, _ in manager.inline._bot_update_handlers.values()} == {
             "inline_query",
             "callback_query",
+            "chosen_inline_result",
         }
         await m.on_query(events.InlineQuery.build(tl.UpdateBotInlineQuery(2, 1, "", "")))
         await m.on_button(
@@ -570,4 +569,70 @@ def test_botfather_reads_edited_app_card():
         button.click.assert_awaited_once()
         card.id = 4
         assert await m._botfather_card(conv, SimpleNamespace(id=3), "https://t.me/ExampleBot/statistics") is None
+    run(scenario)
+
+
+def test_legacy_chosen_only_counts_matching_owner_events_without_hooks():
+    async def scenario(m):
+        m.inline = SimpleNamespace(_units={"uid": {
+            "type": "form", "_chosen_result_id": "ok",
+            "buttons": [[{"input": "Value", "_switch_query": "switch"}]],
+        }})
+        for m._hooks in (True, False):
+            for args in [(1, "uid", "wrong"), (2, "uid", "ok"), (1, "uid", "ok"),
+                         (1, "switch sample", "ok"), (1, "   ", "ok"), (1, "other", "ok")]:
+                await m.on_chosen(tl.UpdateBotInlineSend(*args))
+        m._disabled.add("inline")
+        await m.on_chosen(tl.UpdateBotInlineSend(1, "uid", "ok"))
+        totals = m._report("day")["totals"]
+        assert totals["forms"] == totals["inputs"] == 1
+        assert "sample" not in repr(m._data)
+        m._hooks = True
+
+    run(scenario)
+
+
+def test_dialog_names_and_sticker_links_stay_local():
+    async def scenario(m):
+        async def dialogs():
+            yield SimpleNamespace(id=77, name="A & <B>")
+
+        m._rank("chat", m._tag(77))
+        m._rank("pack", "123")
+        m._rank("pack", "456")
+        m._pack_refs["456"] = tl.InputStickerSetID(456, 789)
+        m._client = AsyncMock(side_effect=[
+            SimpleNamespace(sets=[SimpleNamespace(id=123, title="Ice & Fire", short_name="Ice_fire")]),
+            SimpleNamespace(set=SimpleNamespace(title="Other", short_name="OtherPack")),
+        ])
+        m._client.iter_dialogs = dialogs
+        form = AsyncMock()
+        await m._page(form, "dialogs", "day")
+        assert "A &amp; &lt;B&gt;" in form.edit.await_args.args[0]
+        await m._page(form, "media", "day")
+        text = form.edit.await_args.args[0]
+        assert '<a href="https://t.me/addstickers/Ice_fire">Ice &amp; Fire</a>' in text
+        assert "addstickers/OtherPack" in text
+        assert "A &" not in repr(m._data) + repr(m._payload("day"))
+        assert "Ice_fire" not in repr(m._data)
+
+    run(scenario)
+
+
+def test_rich_inline_and_html_fallback():
+    from feroku.inline.types import InlineMessage
+
+    async def scenario(m):
+        m.config["RICH_MODE"] = True
+        manager = SimpleNamespace(_units={"uid": {}}, generate_markup=Mock(), bot=AsyncMock())
+        form = InlineMessage(manager, "uid", "id")
+        await m._summary(form, "day", m._report("day"))
+        html = manager.bot.edit_rich_message.await_args.kwargs["html"]
+        assert "<h2>Statistics" in html and "<blockquote>" in html
+        call = AsyncMock()
+        call.edit.side_effect = [ValueError(), True]
+        await m._page(call, "more", "day")
+        assert call.edit.await_args.args[0].startswith("<b>Statistics")
+        assert call.edit.await_args.kwargs["reply_markup"]
+
     run(scenario)

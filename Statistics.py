@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 0)
+__version__ = (2, 1, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 from PIL import Image, ImageDraw, ImageFont
+from telethon import utils as tg_utils
 from telethon.errors import BadRequestError
 from telethon.tl import functions
 from telethon.tl import types as tl
@@ -90,6 +91,9 @@ class Statistics(loader.Module):
         "success": "Completed",
         "latency": "Mean duration, ms",
         "inline": "Via bots",
+        "more": "More",
+        "unknown": "Unavailable",
+        "rich": "Use Rich HTML instead of the summary image",
         "forms": "Forms opened",
         "buttons": "Button taps",
         "inputs": "Input submissions",
@@ -97,8 +101,6 @@ class Statistics(loader.Module):
         "runtime": "Feroku",
         "starts": "Feroku starts",
         "uptime": "Online, min",
-        "module_loaded": "Modules loaded",
-        "module_unloaded": "Modules unloaded",
         "activity": "Activity",
         "records": "Records",
         "peak": "Peak hour",
@@ -110,8 +112,6 @@ class Statistics(loader.Module):
         "week": "Week",
         "month": "Month",
         "year": "Year",
-        "range": "Dates",
-        "prompt": "YYYY-MM-DD YYYY-MM-DD",
         "invalid": "Choose two dates in the last 730 days, oldest first.",
         "loading": "Collecting account statistics…",
         "drawing": "Rendering report…",
@@ -157,7 +157,6 @@ class Statistics(loader.Module):
         "partial": "Some account data is unavailable.",
         "nodata": "No data yet",
         "limit": "Limited to recent chats",
-        "missing": "Update Feroku for command and form events.",
         "tz": "UTC offset in hours",
         "banner": "Account banner URL",
         "token": "Telegram Serverless CLI access token",
@@ -210,6 +209,9 @@ class Statistics(loader.Module):
         "success": "Завершено",
         "latency": "Среднее время, мс",
         "inline": "Через ботов",
+        "more": "Ещё",
+        "unknown": "Нет доступа",
+        "rich": "Rich HTML вместо картинки сводки",
         "forms": "Открыто форм",
         "buttons": "Нажатия",
         "inputs": "Вводы",
@@ -217,8 +219,6 @@ class Statistics(loader.Module):
         "runtime": "Feroku",
         "starts": "Запуски Feroku",
         "uptime": "В сети, мин",
-        "module_loaded": "Загрузки модулей",
-        "module_unloaded": "Выгрузки модулей",
         "activity": "Активность",
         "records": "Рекорды",
         "peak": "Пиковый час",
@@ -230,8 +230,6 @@ class Statistics(loader.Module):
         "week": "Неделя",
         "month": "Месяц",
         "year": "Год",
-        "range": "Даты",
-        "prompt": "ГГГГ-ММ-ДД ГГГГ-ММ-ДД",
         "invalid": "Укажи две даты за последние 730 дней, сначала раннюю.",
         "loading": "Собираю статистику аккаунта…",
         "drawing": "Рисую отчёт…",
@@ -277,7 +275,6 @@ class Statistics(loader.Module):
         "partial": "Часть данных аккаунта недоступна.",
         "nodata": "Пока нет данных",
         "limit": "Учтены недавние чаты",
-        "missing": "Обнови Feroku для учёта команд и форм.",
         "tz": "Смещение UTC в часах",
         "banner": "Ссылка на баннер аккаунта",
         "token": "Токен CLI Telegram Serverless",
@@ -364,6 +361,7 @@ class Statistics(loader.Module):
 
         self.config = loader.ModuleConfig(
             option("timezone_offset", 3, "tz", loader.validators.Integer(minimum=-12, maximum=14)),
+            option("RICH_MODE", False, "rich", loader.validators.Boolean()),
             option("banner_url", "", "banner", loader.validators.String()),
             option("TGCLOUD_TOKEN", "", "token", loader.validators.Hidden()),
             option("MINI_APP_LINK", "", "link", loader.validators.String()),
@@ -408,6 +406,9 @@ class Statistics(loader.Module):
         self._data = self.get("activity_v2") or self._initial()
         self._disabled = set(self._data["disabled"])
         self._dirty = True
+        self._names = OrderedDict()
+        self._packs = OrderedDict()
+        self._pack_refs = OrderedDict()
         self._recent = OrderedDict()
         self._pending = OrderedDict()
         self._reaction_state = OrderedDict()
@@ -504,8 +505,6 @@ class Statistics(loader.Module):
                 self._rank("mod", module)
             elif kind in ("command_finished", "command_failed"):
                 self._add(ms=elapsed_ms, **{"success" if kind == "command_finished" else "failed": 1})
-        elif kind in ("module_loaded", "module_unloaded") and "runtime" not in self._disabled:
-            self._add(**{kind: 1})
         elif kind in ("inline_input", "form_opened") and "inline" not in self._disabled:
             self._add(**{"forms" if kind == "form_opened" else "inputs": 1})
 
@@ -516,10 +515,16 @@ class Statistics(loader.Module):
         if len(table) > 4096:
             table.popitem(last=False)
 
-    def _dialog(self, message, chat, out):
-        tag = hashlib.blake2s(
+    def _tag(self, chat):
+        return hashlib.blake2s(
             str(chat).encode(), key=bytes.fromhex(self._data["salt"]), digest_size=8
         ).hexdigest()
+
+    def _dialog(self, message, chat, out):
+        tag = self._tag(chat)
+        name = tg_utils.get_display_name(message.chat)
+        if name:
+            self._remember(self._names, tag, name)
         self._rank("chat", tag)
         seen = self._data["seen"]
         if tag not in seen:
@@ -556,6 +561,7 @@ class Statistics(loader.Module):
                     )
                     if pack:
                         self._rank("pack", str(pack))
+                        self._remember(self._pack_refs, str(pack), attr.stickerset)
                     break
         elif m.photo and not m.web_preview:
             count(photos=1)
@@ -651,6 +657,63 @@ class Statistics(loader.Module):
     async def on_button(self, event):
         if event.sender_id == self._owner and "inline" not in self._disabled:
             self._add(buttons=1)
+
+    @loader.need_update("chosen_inline_result")
+    async def on_chosen(self, event):
+        if self._hooks or event.user_id != self._owner or "inline" in self._disabled:
+            return
+        parts = event.query.split()
+        if not parts:
+            return
+        units = getattr(self.inline, "_units", {})
+        unit = units.get(event.query)
+        if unit and unit.get("type") == "form" and unit.get("_chosen_result_id", event.id) == event.id:
+            self._event("form_opened")
+            return
+        for unit in units.values():
+            buttons = getattr(self.inline, "_input_buttons", None)
+            if buttons:
+                items = buttons(unit)
+            else:
+                items = (button for row in unit.get("buttons", []) for button in (row if isinstance(row, list) else [row]))
+            if any(isinstance(b, dict) and "input" in b and b.get("_switch_query") == parts[0] for b in items):
+                self._event("inline_input")
+                return
+
+    async def _resolve(self, section, report):
+        if section == "dialogs":
+            missing = {key for key, _ in report["ranks"]["chat"].most_common(5)} - self._names.keys()
+            if missing:
+                async for dialog in self._client.iter_dialogs():
+                    tag = self._tag(dialog.id)
+                    if tag in missing and dialog.name:
+                        self._remember(self._names, tag, dialog.name)
+                        missing.remove(tag)
+                        if not missing:
+                            break
+        elif section == "media":
+            missing = {key for key, _ in report["ranks"]["pack"].most_common(5)} - self._packs.keys()
+            if any(key.isdigit() and key not in self._pack_refs for key in missing):
+                installed = await self._client(functions.messages.GetAllStickersRequest(hash=0))
+                for pack in installed.sets:
+                    if str(pack.id) in missing:
+                        self._remember(self._packs, str(pack.id), (pack.title, pack.short_name))
+            for key in missing - self._packs.keys():
+                ref = self._pack_refs.get(key)
+                if not ref and not key.isdigit():
+                    ref = tl.InputStickerSetShortName(key)
+                if ref:
+                    try:
+                        pack = (await self._client(functions.messages.GetStickerSetRequest(ref, hash=0))).set
+                    except BadRequestError:
+                        continue
+                    self._remember(self._packs, key, (pack.title, pack.short_name))
+
+    async def _labels(self, section, report):
+        try:
+            await asyncio.wait_for(self._resolve(section, report), 8)
+        except Exception as exc:
+            logger.debug("Statistics labels: %s", type(exc).__name__)
 
     def _report(self, period):
         start, end = self._dates(period)
@@ -761,12 +824,16 @@ class Statistics(loader.Module):
             "media": "photos videos stickers gifs documents music voice voice_s round round_s",
             "dialogs": "active new private groups channels",
             "commands": "commands success failed latency",
-            "modules": "commands module_loaded module_unloaded",
+            "modules": "commands",
             "inline": "inline forms buttons inputs queries",
-            "runtime": "starts uptime module_loaded module_unloaded failed",
+            "runtime": "starts uptime",
             "records": "best streak longest",
             "activity": "messages peak change",
         }
+        if not self._hooks:
+            fields["commands"] = "commands"
+        if section == "more":
+            return f"<b>Statistics · {t['more']}</b>"
         heading = t["sentmedia"] if section == "media" else t[section]
         lines = [
             f"<b>Statistics · {heading}</b>",
@@ -782,15 +849,25 @@ class Statistics(loader.Module):
             "dialogs": ["chat"],
             "commands": ["cmd"],
             "modules": ["mod"],
-            "media": ["pack", "sticker"],
+            "media": ["pack"],
         }.get(section, []):
             counts = report["ranks"][kind]
             if not counts:
                 continue
-            lines.append("<b>" + t[{"pack": "stickertop", "sticker": "stickers"}.get(kind, "top")] + "</b>")
+            lines.append("<b>" + t["stickertop" if kind == "pack" else "top"] + "</b>")
+            ranking = []
             for key, n in counts.most_common(5):
-                label = "#" + key[:8] if kind == "chat" else key
-                lines.append(f"<code>{escape(label[:30])}</code> · {n} ({100 * n / counts.total():.1f}%)")
+                if kind == "chat":
+                    label = escape(self._names.get(key, t["unknown"])[:32])
+                elif kind == "pack":
+                    title, short = self._packs.get(key, (t["unknown"], ""))
+                    label = escape(title[:32])
+                    if re.fullmatch(r"[a-zA-Z0-9_]+", short):
+                        label = f'<a href="https://t.me/addstickers/{short}">{label}</a>'
+                else:
+                    label = f"<code>{escape(key[:30])}</code>"
+                ranking.append(f"{label} · <b>{n}</b> ({100 * n / counts.total():.1f}%)")
+            lines.append("<blockquote>" + "\n".join(ranking) + "</blockquote>")
         if section == "activity":
             lines.append("<b>" + t["hourly"] + "</b>")
             hours = report["hours"]
@@ -801,9 +878,8 @@ class Statistics(loader.Module):
             lines.append(" · ".join(f"{d} {sum(row)}" for d, row in zip(t["days"].split(), report["heat"])))
         if v["limited"]:
             lines.append(t["limit"])
-        if not self._hooks:
-            lines.append(t["missing"])
-        lines.append(f"<i>{t['available']} {self._data['since']}</i>")
+        if section == "overview":
+            lines.append(f"<i>{t['available']} {self._data['since']}</i>")
         return "\n".join(lines)
 
     def _button(self, key, fn, *args, active=False):
@@ -831,37 +907,20 @@ class Statistics(loader.Module):
         if section == "account":
             return [[b("refresh", self._page, section, period, True), back, close]]
         dates = [b(p, self._page, section, p, active=p == period) for p in PERIODS]
-        rows = [
-            dates,
-            [
-                {
-                    "text": self.strings["range"],
-                    "input": self.strings["prompt"],
-                    "handler": self._range,
-                    "args": (section,),
-                    "style": "primary",
-                }
-            ],
-        ]
+        rows = [dates]
         if section == "overview":
-            for pair in (
-                ("account", "activity"),
-                ("messages", "media"),
-                ("dialogs", "commands"),
-                ("modules", "inline"),
-                ("runtime", "records"),
-            ):
-                rows.append([b(k, self._page, k, period) for k in pair])
             rows += [
-                [b("report", self._reports, period), b("app", self._cloud, period)],
-                [
-                    b("refresh", self._page, section, period),
-                    b("settings", self._page, "settings", period),
-                    close,
-                ],
+                [b(k, self._page, k, period) for k in ("messages", "media", "dialogs")],
+                [b(k, self._page, k, period) for k in ("account", "commands", "more")],
+                [b("report", self._reports, period), b("app", self._cloud, period), close],
             ]
+        elif section == "more":
+            rows = [
+                [b(k, self._page, k, period) for k in pair]
+                for pair in (("activity", "records"), ("modules", "inline"), ("runtime", "settings"))
+            ] + [[back, close]]
         else:
-            rows.append([back, b("refresh", self._page, section, period), close])
+            rows.append([back, b("refresh", self._page, section, period, True), close])
         return rows
 
     async def _toggle(self, call, key, period):
@@ -875,19 +934,23 @@ class Statistics(loader.Module):
         self._flush()
         await self._page(call, "settings", period)
 
-    async def _range(self, call, value, section):
-        try:
-            a, b = value.strip().split()
-            period = f"{a} {b}"
-            self._dates(period)
-        except ValueError:
-            await call.edit(self.strings["invalid"], reply_markup=self._markup(section, "day"))
-            return
-        await self._page(call, section, period)
+    async def _edit(self, call, text, reply_markup):
+        if self.config["RICH_MODE"]:
+            title, _, body = text.partition("\n")
+            if title.startswith("<b>") and title.endswith("</b>"):
+                html = f"<h2>{title[3:-4]}</h2>" + body.replace("\n", "<br>")
+            else:
+                html = text.replace("\n", "<br>")
+            try:
+                if await call.edit(rich_html=html, reply_markup=reply_markup) is not False:
+                    return
+            except Exception as exc:
+                logger.debug("Statistics rich edit: %s", type(exc).__name__)
+        await call.edit(text, reply_markup=reply_markup)
 
     async def _page(self, call, section, period, refresh=False):
         if section == "account":
-            await call.edit(self.strings["loading"], reply_markup=[])
+            await self._edit(call, self.strings["loading"], reply_markup=[])
             try:
                 text = self._account_text(await asyncio.wait_for(self._account(refresh), 90))
             except Exception:
@@ -895,15 +958,18 @@ class Statistics(loader.Module):
         else:
             try:
                 report = self._report(period)
+                if section in ("dialogs", "media"):
+                    await self._edit(call, self.strings["loading"], reply_markup=[])
+                    await self._labels(section, report)
                 text = self._render(section, report)
                 if section == "overview":
-                    await call.edit(self.strings["drawing"], reply_markup=[])
+                    await self._edit(call, self.strings["drawing"], reply_markup=[])
                     await self._summary(call, period, report)
                     return
             except ValueError:
                 period = "day"
                 text = self.strings["invalid"]
-        await call.edit(text, reply_markup=self._markup(section, period))
+        await self._edit(call, text, reply_markup=self._markup(section, period))
 
     @loader.command(
         ru_doc="Открыть статистику аккаунта и активности.", en_doc="Open account and activity statistics."
@@ -927,6 +993,9 @@ class Statistics(loader.Module):
     async def _summary(self, form, period, report):
         text = self._render("overview", report)
         markup = self._markup("overview", period)
+        if self.config["RICH_MODE"]:
+            await self._edit(form, text, markup)
+            return
         try:
             url = self.config["banner_url"]
             photo = (
@@ -954,21 +1023,24 @@ class Statistics(loader.Module):
         return buttons
 
     async def _reports(self, call, period):
-        await call.edit(
+        await self._edit(
+            call,
             f"<b>Statistics · {self.strings['report']}</b>", reply_markup=self._report_buttons(period)
         )
 
     async def _send_report(self, call, kind, period):
-        await call.edit(self.strings["drawing"], reply_markup=[])
+        await self._edit(call, self.strings["drawing"], reply_markup=[])
         try:
             report = self._report(period)
+            if kind == "dialogs":
+                await self._labels(kind, report)
             image = await asyncio.to_thread(self._draw, kind, report)
             await asyncio.wait_for(self._client.send_file("me", image, force_document=False), 60)
             result = "sending"
         except Exception as exc:
             logger.warning("Statistics report: %s", type(exc).__name__)
             result = "failure"
-        await call.edit(self.strings[result], reply_markup=self._report_buttons(period))
+        await self._edit(call, self.strings[result], reply_markup=self._report_buttons(period))
 
     def _draw(self, kind, r):
         t = self.strings
@@ -994,7 +1066,7 @@ class Statistics(loader.Module):
             "media": ("photos", "videos", "voice"),
             "records": ("streak", "longest", "peak"),
             "commands": ("commands", "failed", "latency"),
-            "modules": ("commands", "module_loaded", "module_unloaded"),
+            "modules": ("commands", "success", "failed"),
             "dialogs": ("active", "new", "response"),
         }.get(kind, ("messages", "incoming", "commands"))
         for i, k in enumerate(keys):
@@ -1046,7 +1118,7 @@ class Statistics(loader.Module):
                 text(60, 475, t["nodata"], 32, dim)
             for i, (label, n) in enumerate(rows):
                 y = 393 + i * 66
-                text(60, y, "#" + label[:8] if kind == "dialogs" else label[:16], 24)
+                text(60, y, self._names.get(label, t["unknown"])[:16] if kind == "dialogs" else label[:16], 24)
                 draw.rounded_rectangle(
                     (370, y + 6, 370 + max(8, int(610 * n / rows[0][1])), y + 28),
                     8,
@@ -1353,7 +1425,7 @@ class Statistics(loader.Module):
     async def _check_botfather(self, call, period):
         if call.sender_id != self._owner:
             return
-        await call.edit(self.strings["checking_bot"], reply_markup=[])
+        await self._edit(call, self.strings["checking_bot"], reply_markup=[])
         status = "unconfirmed"
         try:
             link = self._app_link()
@@ -1368,12 +1440,12 @@ class Statistics(loader.Module):
                         status = "verified" if self._matches_url(addr[1], expected) else "different"
         except Exception as exc:
             logger.warning("Statistics BotFather check: %s", type(exc).__name__)
-        await call.edit(self.strings[status], reply_markup=[[self._button("back", self._cloud, period)]])
+        await self._edit(call, self.strings[status], reply_markup=[[self._button("back", self._cloud, period)]])
 
     async def _register_statistics(self, call, period):
         if getattr(call, "sender_id", None) != self._owner:
             return
-        await call.edit(self.strings["checking_bot"], reply_markup=[])
+        await self._edit(call, self.strings["checking_bot"], reply_markup=[])
         result = "stopped"
         try:
             async with self._cloud_lock:
@@ -1392,7 +1464,7 @@ class Statistics(loader.Module):
         if result == "registered":
             await self._cloud(call, period, refresh=True)
         else:
-            await call.edit(self.strings[result], reply_markup=[[self._button("back", self._cloud, period)]])
+            await self._edit(call, self.strings[result], reply_markup=[[self._button("back", self._cloud, period)]])
 
     async def _new_statistics_app(self):
         username = self.inline.bot_username.lstrip("@")
@@ -1485,9 +1557,9 @@ class Statistics(loader.Module):
         rows = [[self._button("back", self._page, "overview", period)]]
         url = self._base_url()
         if not url:
-            await call.edit(t["configured"], reply_markup=rows)
+            await self._edit(call, t["configured"], reply_markup=rows)
             return
-        await call.edit(t["deploy" if publish else "opening"], reply_markup=[])
+        await self._edit(call, t["deploy" if publish else "opening"], reply_markup=[])
         status = await self._check_url(refresh)
         ready = False
         try:
@@ -1533,7 +1605,7 @@ class Statistics(loader.Module):
                 self._button("publish", self._cloud, period, True),
             ],
         )
-        await call.edit("\n".join(lines), reply_markup=rows)
+        await self._edit(call, "\n".join(lines), reply_markup=rows)
 
 
 HEALTH = "Feroku/Statistics/v2"
