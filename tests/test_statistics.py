@@ -148,7 +148,9 @@ def test_views_use_existing_form():
         for lang in (m.strings, m.strings_ru):
             m.strings = lang
             for section in "overview messages media modules dialogs commands runtime settings records inline activity".split():
+                form.edit.reset_mock()
                 await m._page(form, section, "day")
+                assert form.edit.await_count == 1
                 assert form.edit.await_args.kwargs["reply_markup"]
             rows = m._markup("overview", "day")
             assert [len(row) for row in rows] == [4] * 4 and all("input" not in b for row in rows for b in row)
@@ -270,6 +272,9 @@ def test_account_dialog_count_cache_and_feedback():
         await m._page(form, "account", "day")
         assert form.edit.await_args_list[0].args == (m.strings["loading"],)
         assert m.strings["failure"] not in form.edit.await_args.args
+        form.edit.reset_mock()
+        await m._page(form, "account", "day")
+        assert form.edit.await_count == 1
         counts = await m._account(False)
         assert (counts["contacts"], counts["blocked"], counts["bots"], counts["archived"]) == (1, 4, 1, 1)
         assert client.await_count == 3
@@ -363,7 +368,8 @@ def test_opening_panel_does_not_scan_dialogs(monkeypatch):
         m._count_dialogs = AsyncMock()
         msg = message(message=".stat")
         await m.stat(msg)
-        answer.assert_awaited_once_with(msg, m.strings["loading"])
+        answer.assert_not_awaited()
+        assert m.inline.form.await_args.kwargs["text"] == m._render("overview", m._report("day"))
         m.inline.form.assert_awaited_once()
         assert m.inline.form.await_args.kwargs["force_me"]
         assert m.inline.form.await_args.kwargs["reply_markup"]
@@ -375,9 +381,9 @@ def test_opening_panel_does_not_scan_dialogs(monkeypatch):
         with Image.open(photo) as image:
             assert image.format == "PNG"
         edit.reset_mock()
-        edit.side_effect = [True, False, True]
+        edit.side_effect = [False, True]
         await m._page(m.inline.form.return_value, "overview", "week")
-        assert "photo" in edit.await_args_list[1].kwargs
+        assert "photo" in edit.await_args_list[0].kwargs
         assert "photo" not in edit.await_args.kwargs
         assert edit.await_args.kwargs["reply_markup"]
 
@@ -609,6 +615,10 @@ def test_dialog_names_and_sticker_links_stay_local():
         form = AsyncMock()
         await m._page(form, "dialogs", "day")
         assert "A &amp; &lt;B&gt;" in form.edit.await_args.args[0]
+        assert form.edit.await_args_list[0].args == (m.strings["labels"],)
+        form.edit.reset_mock()
+        await m._page(form, "dialogs", "day")
+        assert form.edit.await_count == 1
         await m._page(form, "media", "day")
         text = form.edit.await_args.args[0]
         assert '<a href="https://t.me/addstickers/Ice_fire">Ice &amp; Fire</a>' in text
@@ -814,5 +824,36 @@ def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
         await m.stat(command)
         assert order == [("send", 77, 10 if forum else None, anchor), "edit", "delete"]
         assert len(manager._custom_map) == 16
+
+    run(scenario)
+
+
+def test_nonpremium_chart_reaches_feroku_as_photo(monkeypatch):
+    from feroku.inline.core import InlineManager
+    from feroku.inline.types import InlineMessage
+
+    async def scenario(m):
+        manager = InlineManager(m._client, m._db, m.allmodules)
+        manager._bot_client = AsyncMock()
+        manager._units["uid"] = {"force_me": True, "type": "form"}
+        form = InlineMessage(manager, "uid", "inline-id")
+        manager.form = AsyncMock(return_value=form)
+        m.inline = manager
+        monkeypatch.setattr(stats.utils, "answer", AsyncMock())
+        await m.stat(message(message=".stat"))
+        assert "photo" not in manager.form.await_args.kwargs
+        await m._page(form, "overview", "week")
+        edits = manager._bot_client.edit_message.await_args_list
+        assert len(edits) == 2
+        for edit in edits:
+            assert edit.args[0] == "inline-id"
+            assert edit.kwargs["force_document"] is False
+            assert edit.kwargs["buttons"]
+            photo = edit.kwargs["file"]
+            assert isinstance(photo, stats.io.BytesIO)
+            assert photo.name == "Statistics.png" and photo.tell() == 0
+            with Image.open(photo) as image:
+                assert image.format == "PNG"
+                image.verify()
 
     run(scenario)

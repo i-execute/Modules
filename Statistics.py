@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 4, 1)
+__version__ = (2, 4, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -149,7 +149,7 @@ class Statistics(loader.Module):
         "year": "Year",
         "invalid": "Choose two dates in the last 730 days, oldest first.",
         "loading": "<b>Statistics</b>\n<blockquote>Collecting account statistics…</blockquote>",
-        "drawing": "<b>Statistics</b>\n<blockquote>Rendering report…</blockquote>",
+        "labels": "<b>Statistics</b>\n<blockquote>Fetching names from Telegram…</blockquote>",
         "failure": "<b>Statistics</b>\n<blockquote>Could not complete the operation. Try again.</blockquote>",
         "wrapped": "Period recap",
         "chart": "Daily activity",
@@ -268,7 +268,7 @@ class Statistics(loader.Module):
         "year": "Год",
         "invalid": "Укажи две даты за последние 730 дней, сначала раннюю.",
         "loading": "<b>Statistics</b>\n<blockquote>Собираю статистику аккаунта…</blockquote>",
-        "drawing": "<b>Statistics</b>\n<blockquote>Рисую отчёт…</blockquote>",
+        "labels": "<b>Statistics</b>\n<blockquote>Получаю названия из Telegram…</blockquote>",
         "failure": "<b>Statistics</b>\n<blockquote>Не удалось выполнить операцию. Попробуй ещё раз.</blockquote>",
         "wrapped": "Итоги периода",
         "chart": "По дням",
@@ -721,9 +721,8 @@ class Statistics(loader.Module):
                 self._event("inline_input")
                 return
 
-    async def _resolve(self, section, report):
+    async def _resolve(self, section, missing):
         if section == "dialogs":
-            missing = {key for key, _ in report["ranks"]["chat"].most_common(5)} - self._names.keys()
             if missing:
                 async for dialog in self._client.iter_dialogs():
                     tag = self._tag(dialog.id)
@@ -733,7 +732,6 @@ class Statistics(loader.Module):
                         if not missing:
                             break
         elif section == "media":
-            missing = {key for key, _ in report["ranks"]["pack"].most_common(5)} - self._packs.keys()
             if any(key.isdigit() and key not in self._pack_refs for key in missing):
                 installed = await self._client(functions.messages.GetAllStickersRequest(hash=0))
                 for pack in installed.sets:
@@ -750,9 +748,14 @@ class Statistics(loader.Module):
                         continue
                     self._remember(self._packs, key, (pack.title, pack.short_name))
 
-    async def _labels(self, section, report):
+    async def _labels(self, call, section, report):
+        kind, cache = ("chat", self._names) if section == "dialogs" else ("pack", self._packs)
+        missing = {key for key, _ in report["ranks"][kind].most_common(5)} - cache.keys()
+        if not missing:
+            return
+        await self._edit(call, self.strings["labels"], reply_markup=[])
         try:
-            await asyncio.wait_for(self._resolve(section, report), 8)
+            await asyncio.wait_for(self._resolve(section, missing), 8)
         except Exception as exc:
             logger.debug("Statistics labels: %s", type(exc).__name__)
 
@@ -813,12 +816,15 @@ class Statistics(loader.Module):
             start=str(start), end=str(end), totals=totals, ranks=ranks, series=series, heat=heat, hours=hours
         )
 
+    def _account_cached(self):
+        return self._account_cache is not None and time.monotonic() - self._account_cache[0] < 300
+
     async def _account(self, refresh):
         from telethon.tl.functions.contacts import GetBlockedRequest, GetContactsRequest
         from telethon.tl.functions.messages import GetDialogFiltersRequest
 
         async with self._account_lock:
-            if not refresh and self._account_cache and time.monotonic() - self._account_cache[0] < 300:
+            if not refresh and self._account_cached():
                 return self._account_cache[1]
             data = await self._count_dialogs()
             partial = data.pop("partial", False)
@@ -1161,7 +1167,8 @@ class Statistics(loader.Module):
 
     async def _page(self, call, section, period, refresh=False):
         if section == "account":
-            await self._edit(call, self.strings["loading"], reply_markup=[])
+            if refresh or not self._account_cached():
+                await self._edit(call, self.strings["loading"], reply_markup=[])
             try:
                 text = self._account_text(await asyncio.wait_for(self._account(refresh), 90))
                 banner = self.config["banner_url"]
@@ -1177,9 +1184,8 @@ class Statistics(loader.Module):
             try:
                 report = self._report(period)
                 if section in ("overview", "dialogs", "media", "activity", "commands", "modules", "records", "wrapped", "chart", "messages"):
-                    await self._edit(call, self.strings["drawing"], reply_markup=[])
                     if section in ("dialogs", "media"):
-                        await self._labels(section, report)
+                        await self._labels(call, section, report)
                     await self._summary(call, period, report, section)
                     return
                 text = self._render(section, report)
@@ -1193,7 +1199,6 @@ class Statistics(loader.Module):
     )
     async def stat(self, message: Message):
         """Open account and activity statistics."""
-        await utils.answer(message, self.strings["loading"])
         report = self._report("day")
         if self._premium:
             try:
@@ -1211,7 +1216,7 @@ class Statistics(loader.Module):
                 return
         form = await self.inline.form(
             message=message, force_me=True, silent=True,
-            text=self.strings["drawing"], reply_markup=self._markup("overview", "day"),
+            text=self._render("overview", report), reply_markup=self._markup("overview", "day"),
         )
         if not form:
             await utils.answer(message, self.strings["failure"])
@@ -1230,7 +1235,7 @@ class Statistics(loader.Module):
             message=message.chat_id,
             reply_to=anchor,
             top_msg_id=topic,
-            text=self.strings["drawing"],
+            text=text,
             rich_html=rich_message_to_html(rich),
             reply_markup=[[{"text": "\u00ad", "data": "\u00ad"}]],
             ttl=self.inline._markup_ttl,
