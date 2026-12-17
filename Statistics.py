@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 4, 0)
+__version__ = (2, 4, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -1135,12 +1135,12 @@ class Statistics(loader.Module):
                     if fallback:
                         rich, screen = self._rich_view(fallback, reply_markup)
                 try:
-                    edited = await call.edit(rich_message=rich, reply_markup=None)
-                except (BadRequestError, TypeError):
                     from ..utils.rich import rich_message_to_html
 
-                    html = rich_message_to_html(rich)
-                    edited = await call.edit(rich_html=html, reply_markup=None)
+                    payload = tl.InputRichMessageHTML(html=rich_message_to_html(rich))
+                    edited = await call.edit(rich_message=payload, reply_markup=None)
+                except (BadRequestError, TypeError, ImportError):
+                    edited = await call.edit(rich_message=rich, reply_markup=None)
                 if edited is not False:
                     bind(unit_id, screen)
                     return
@@ -1195,24 +1195,52 @@ class Statistics(loader.Module):
         """Open account and activity statistics."""
         await utils.answer(message, self.strings["loading"])
         report = self._report("day")
-        options = dict(message=message, force_me=True, silent=True)
-        form = None
         if self._premium:
             try:
-                stub, _ = self._rich_view(self.strings["loading"], [])
-                form = await self.inline.form(
-                    text=self.strings["loading"], rich_message=stub, reply_markup=[], quiet=True, **options
-                )
+                form = await self._premium_form(message, report)
             except Exception as exc:
                 logger.debug("Statistics rich form: %s", type(exc).__name__)
-        if not form:
-            form = await self.inline.form(
-                text=self.strings["drawing"], reply_markup=self._markup("overview", "day"), **options
-            )
+                form = None
+            if form:
+                await self._summary(form, "day", report)
+                if message.out:
+                    try:
+                        await message.delete()
+                    except Exception as exc:
+                        logger.debug("Statistics command cleanup: %s", type(exc).__name__)
+                return
+        form = await self.inline.form(
+            message=message, force_me=True, silent=True,
+            text=self.strings["drawing"], reply_markup=self._markup("overview", "day"),
+        )
         if not form:
             await utils.answer(message, self.strings["failure"])
             return
         await self._summary(form, "day", report)
+
+    async def _premium_form(self, message, report):
+        from ..utils.rich import rich_message_to_html
+
+        topic = utils.get_topic(message)
+        reply = getattr(message.reply_to, "reply_to_msg_id", None)
+        anchor = reply if reply and reply != topic else message.id
+        text = self._render("overview", report)
+        rich, screen = self._rich_view(text, self._markup("overview", "day"))
+        form = await self.inline.form(
+            message=message.chat_id,
+            reply_to=anchor,
+            top_msg_id=topic,
+            text=self.strings["drawing"],
+            rich_html=rich_message_to_html(rich),
+            reply_markup=[[{"text": "\u00ad", "data": "\u00ad"}]],
+            ttl=self.inline._markup_ttl,
+            force_me=True,
+            silent=True,
+            quiet=True,
+        )
+        if form:
+            self.inline._bind_screen(form.unit_id, screen)
+        return form
 
     async def _summary(self, form, period, report, section="overview"):
         text = self._render(section, report)

@@ -632,11 +632,10 @@ def test_rich_inline_and_html_fallback():
         await m._summary(form, "day", m._report("day"))
         edit = manager.bot.edit_rich_message
         rich = edit.await_args.kwargs["rich_message"]
-        assert isinstance(rich.blocks[0], tl.PageBlockHeading3)
-        assert len(rich.blocks[3].rows) == 7
-        assert [len(row.cells) for row in rich.blocks[-1].rows] == [4, 4, 4]
+        assert isinstance(rich, tl.InputRichMessageHTML)
+        assert rich.html.count("<tg-button ") == len(manager._custom_map) == 16
+        assert rich.html.count("<tg-emoji ") == 17
         assert edit.await_args.kwargs["reply_markup"] is None
-        assert len(manager._custom_map) == bytes(rich).count(tl.TextButton.CONSTRUCTOR_ID.to_bytes(4, "little"))
         assert all(row["force_me"] for row in manager._custom_map.values())
         previous = set(manager._custom_map)
         week = next(row for row in manager._custom_map.values() if row["args"] == ("overview", "week"))
@@ -647,10 +646,10 @@ def test_rich_inline_and_html_fallback():
             for section in "messages media dialogs commands modules inline runtime activity more records settings".split():
                 await m._page(form, section, "day")
                 rich = edit.await_args.kwargs["rich_message"]
-                assert bytes(rich) and isinstance(rich.blocks[-1], tl.PageBlockTable)
+                assert bytes(rich) and "<tg-button " in rich.html and "<tg-emoji " in rich.html
             await m._edit(form, lang["loading"], [])
-            icon = edit.await_args.kwargs["rich_message"].blocks[0].text.texts[0]
-            assert not manager._custom_map and icon.document_id == 5891211339170326418
+            assert not manager._custom_map
+            assert "5891211339170326418" in edit.await_args.kwargs["rich_message"].html
         call = AsyncMock()
         call.inline_manager = manager
         call.unit_id = "uid"
@@ -708,7 +707,7 @@ def test_statistics_rich_wire_format_and_actions():
     run(scenario)
 
 
-def test_premium_html_retry_preserves_icons_and_actions():
+def test_premium_native_retry_preserves_icons_and_actions():
     async def scenario(m):
         m._premium = True
         call = AsyncMock()
@@ -716,10 +715,10 @@ def test_premium_html_retry_preserves_icons_and_actions():
         call.unit_id = "uid"
         call.edit.side_effect = [TypeError(), True]
         await m._summary(call, "day", m._report("day"))
-        rich = call.edit.await_args_list[0].kwargs["rich_message"]
+        rich = call.edit.await_args.kwargs["rich_message"]
         periods = rich.blocks[2].rows[0].cells
         assert len(periods) == 4 and periods[0].header
-        html = call.edit.await_args.kwargs["rich_html"]
+        html = call.edit.await_args_list[0].kwargs["rich_message"].html
         screen = call.inline_manager._bind_screen.call_args.args[1]
         assert len(screen.taps) == html.count("<tg-button ") == 16
         assert all(data in html for data in screen.taps)
@@ -763,5 +762,57 @@ def test_rich_chart_upload_and_period_switch():
                 image.verify()
         assert client.upload_file.await_count == 2
         m._client.send_file.assert_not_called()
+
+    run(scenario)
+
+
+@pytest.mark.parametrize("reply,top,forum,anchor", [
+    (None, None, False, 50),
+    (20, None, False, 20),
+    (10, None, True, 50),
+    (20, 10, True, 20),
+])
+def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
+    from feroku.inline.core import InlineManager
+
+    async def scenario(m):
+        m._premium = True
+        manager = InlineManager(m._client, m._db, m.allmodules)
+        manager._find_caller_sec_map = Mock(return_value=None)
+        manager._bot = AsyncMock()
+        manager.bot._client.upload_file.side_effect = TimeoutError()
+        m.inline = manager
+        header = tl.MessageReplyHeader(
+            reply_to_msg_id=reply, reply_to_top_id=top, forum_topic=forum
+        ) if reply else None
+        command = message(50, message=".stat", reply_to=header)
+        monkeypatch.setattr(stats.utils, "answer", AsyncMock())
+        order = []
+
+        async def invoke(uid, target, topic, *, reply_to):
+            order.append(("send", target, topic, reply_to))
+            unit = manager._units[uid]
+            html = unit["rich_message"]
+            assert html.count("<tg-emoji ") == 17 and html.count("<tg-button ") == 16
+            assert unit["force_me"]
+            unit["inline_message_id"] = "inline-id"
+            unit["future"].set()
+            return message(51)
+
+        async def edit(**kwargs):
+            order.append("edit")
+            assert kwargs["rich_message"].html.count("<tg-emoji ") == 17
+            assert kwargs["inline_message_id"] == "inline-id"
+
+        async def delete(self):
+            assert self is command
+            order.append("delete")
+
+        manager._invoke_unit = invoke
+        manager.bot.edit_rich_message.side_effect = edit
+        monkeypatch.setattr(tl.Message, "delete", delete)
+        await m.stat(command)
+        assert order == [("send", 77, 10 if forum else None, anchor), "edit", "delete"]
+        assert len(manager._custom_map) == 16
 
     run(scenario)
