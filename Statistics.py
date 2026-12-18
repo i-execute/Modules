@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 5, 0)
+__version__ = (2, 6, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
+import base64
 import hashlib
 import io
 import json
@@ -15,6 +16,7 @@ import re
 import secrets
 import tempfile
 import time
+import zlib
 from collections import Counter, OrderedDict
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
@@ -44,8 +46,11 @@ logger = logging.getLogger(__name__)
 PERIODS = ("day", "week", "month", "year")
 TRACKERS = ("messages", "text", "media", "dialogs", "reactions", "commands", "inline", "runtime")
 LEGACY = ("messages", "commands", "stickers", "photos", "videos", "inline")
-RANKS = ("chat", "cmd", "mod", "pack", "sticker")
+RANKS = ("chat", "cmd", "mod", "pack", "in_pack", "sticker")
+CHAT_TYPES = ("private", "groups", "channels")
 HISTORY = 730
+EPOCH = date(1970, 1, 1)
+BLOCK_LIMIT = 16 * 1024 * 1024
 ICONS = {
     "overview": (5936143551854285132, '\U0001f4ca'),
     "loading": (5891211339170326418, '\u231b\ufe0f'),
@@ -98,6 +103,19 @@ class Statistics(loader.Module):
         "account": "Account",
         "messages": "Sent",
         "incoming": "Received",
+        "chat_type": "Chat type",
+        "sent_col": "Sent",
+        "received_col": "Received",
+        "direct_label": "Direct",
+        "group_label": "Groups",
+        "channel_label": "Channels",
+        "top_private": "Top DMs",
+        "top_groups": "Top groups",
+        "by_sent": "By messages sent",
+        "unsplit": "Earlier totals, both directions",
+        "all_chats": "All chats",
+        "media_type": "Media",
+        "all_messages": "All messages",
         "replies": "Replies",
         "forwards": "Forwards",
         "edits": "Edits",
@@ -153,8 +171,8 @@ class Statistics(loader.Module):
         "month": "Month",
         "year": "Year",
         "invalid": "Choose two dates in the last 730 days, oldest first.",
-        "loading": "<b>Statistics</b>\n<blockquote>Collecting account statistics…</blockquote>",
-        "labels": "<b>Statistics</b>\n<blockquote>Fetching names from Telegram…</blockquote>",
+        "loading": "<b>Collecting account statistics…</b>",
+        "labels": "<b>Fetching names from Telegram…</b>",
         "failure": "<b>Statistics</b>\n<blockquote>Could not complete the operation. Try again.</blockquote>",
         "wrapped": "Period recap",
         "chart": "Daily activity",
@@ -173,7 +191,7 @@ class Statistics(loader.Module):
         "verify_botfather": "Check in BotFather",
         "missing_app": "Telegram could not find the Statistics link. BotFather will check for existing apps before registration.",
         "register": "Register Statistics",
-        "checking_bot": "<b>Statistics</b>\n<blockquote>Checking BotFather…</blockquote>",
+        "checking_bot": "<b>Checking BotFather…</b>",
         "exists": "An app may already exist. Set its direct link in MINI_APP_LINK.",
         "stopped": "Unexpected BotFather reply. Registration stopped. Check /myapps before retrying.",
         "verified": "Telegram URL matches. No changes needed.",
@@ -186,8 +204,8 @@ class Statistics(loader.Module):
         "hosting_down": "Serverless health check failed.",
         "preview": "Cover image",
         "publish": "Publish snapshot",
-        "opening": "<b>Statistics</b>\n<blockquote>Checking Mini App…</blockquote>",
-        "deploy": "<b>Statistics</b>\n<blockquote>Publishing Mini App…</blockquote>",
+        "opening": "<b>Checking Mini App…</b>",
+        "deploy": "<b>Publishing Mini App…</b>",
         "configured": "Set TGCLOUD_TOKEN in the module configuration. Use a separate CLI access token.",
         "notice": "Publish anonymous totals for this period to your Telegram Serverless app. Only your account can request the report. Register this URL in BotFather.",
         "conflict": "Unrelated static files found. Deployment stopped to preserve them.",
@@ -202,7 +220,6 @@ class Statistics(loader.Module):
         "link": "Mini App link from BotFather",
         "sync": "Restore missing Mini App files automatically",
         "stickertop": "Sticker sets",
-        "sentmedia": "Media · sent / received",
         "ratio": "Sent share",
         "snapshot": "Last snapshot",
         "timeline": "Daily messages",
@@ -221,6 +238,19 @@ class Statistics(loader.Module):
         "account": "Аккаунт",
         "messages": "Отправлено",
         "incoming": "Получено",
+        "chat_type": "Тип чата",
+        "sent_col": "Отправлено",
+        "received_col": "Получено",
+        "direct_label": "Личные",
+        "group_label": "Группы",
+        "channel_label": "Каналы",
+        "top_private": "Топ ЛС",
+        "top_groups": "Топ групп",
+        "by_sent": "По числу моих сообщений",
+        "unsplit": "Ранее, без разбивки",
+        "all_chats": "Все чаты",
+        "media_type": "Медиа",
+        "all_messages": "Все сообщения",
         "replies": "Ответы",
         "forwards": "Пересылки",
         "edits": "Правки",
@@ -276,8 +306,8 @@ class Statistics(loader.Module):
         "month": "Месяц",
         "year": "Год",
         "invalid": "Укажи две даты за последние 730 дней, сначала раннюю.",
-        "loading": "<b>Statistics</b>\n<blockquote>Собираю статистику аккаунта…</blockquote>",
-        "labels": "<b>Statistics</b>\n<blockquote>Получаю названия из Telegram…</blockquote>",
+        "loading": "<b>Собираю статистику аккаунта…</b>",
+        "labels": "<b>Получаю названия из Telegram…</b>",
         "failure": "<b>Statistics</b>\n<blockquote>Не удалось выполнить операцию. Попробуй ещё раз.</blockquote>",
         "wrapped": "Итоги периода",
         "chart": "По дням",
@@ -296,7 +326,7 @@ class Statistics(loader.Module):
         "verify_botfather": "Проверить в BotFather",
         "missing_app": "Telegram не нашёл ссылку Statistics. Перед регистрацией проверю список приложений у BotFather.",
         "register": "Создать Statistics",
-        "checking_bot": "<b>Statistics</b>\n<blockquote>Проверяю BotFather…</blockquote>",
+        "checking_bot": "<b>Проверяю BotFather…</b>",
         "exists": "Приложение уже может существовать. Укажи его прямую ссылку в MINI_APP_LINK.",
         "stopped": "Неожиданный ответ BotFather. Регистрация остановлена. Перед повтором проверь /myapps.",
         "verified": "URL в Telegram совпадает. Изменения не нужны.",
@@ -309,8 +339,8 @@ class Statistics(loader.Module):
         "hosting_down": "Страница Serverless не прошла проверку.",
         "preview": "Обложка",
         "publish": "Обновить снимок",
-        "opening": "<b>Statistics</b>\n<blockquote>Проверяю приложение…</blockquote>",
-        "deploy": "<b>Statistics</b>\n<blockquote>Публикую приложение…</blockquote>",
+        "opening": "<b>Проверяю приложение…</b>",
+        "deploy": "<b>Публикую приложение…</b>",
         "configured": "Укажи TGCLOUD_TOKEN в конфиге модуля. Нужен отдельный токен CLI.",
         "notice": "Опубликуй сводку без имён за выбранный период в Telegram Serverless. Запросить отчёт сможет только твой аккаунт. Укажи этот URL в BotFather.",
         "conflict": "Найдены другие статические файлы. Публикация остановлена, чтобы их сохранить.",
@@ -325,7 +355,6 @@ class Statistics(loader.Module):
         "link": "Ссылка на приложение из BotFather",
         "sync": "Автоматически восстанавливать отсутствующие файлы приложения",
         "stickertop": "Наборы стикеров",
-        "sentmedia": "Медиа · отправлено / получено",
         "ratio": "Доля исходящих",
         "snapshot": "Последний снимок",
         "timeline": "Сообщения по дням",
@@ -443,6 +472,92 @@ class Statistics(loader.Module):
             record=[0, ""],
         )
 
+    @staticmethod
+    def _pack(value):
+        raw = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
+        if len(raw) > BLOCK_LIMIT:
+            raise ValueError("Statistics block too large")
+        return base64.b64encode(zlib.compress(raw, 6)).decode("ascii")
+
+    @staticmethod
+    def _unpack(value):
+        stream = zlib.decompressobj()
+        raw = stream.decompress(base64.b64decode(value, validate=True), BLOCK_LIMIT + 1)
+        if not stream.eof or stream.unused_data or len(raw) > BLOCK_LIMIT:
+            raise ValueError("Invalid Statistics block")
+        return json.loads(raw)
+
+    def _restore(self, stored):
+        data = deepcopy(stored) if stored else self._initial()
+        seen_block = data.pop("seen_z1", None)
+        if seen_block is not None:
+            tags = self._unpack(seen_block)
+            if not isinstance(tags, list) or len(tags) != len(set(tags)):
+                raise ValueError("Invalid Statistics dialog index")
+            data["seen"] = dict.fromkeys(tags, 1)
+        tags = list(data["seen"])
+        months = data.pop("months_z1", {})
+        days = data["days"]
+        changed = {day[:7] for day in days}
+        for month, block in months.items():
+            for day, counters in self._unpack(block).items():
+                key = (EPOCH + timedelta(days=int(day))).isoformat()
+                if key[:7] != month or key in days or not isinstance(counters, dict):
+                    raise ValueError("Invalid Statistics history")
+                if "chat" in counters:
+                    chats = {}
+                    for ref, count in counters["chat"].items():
+                        if ref.startswith("@"):
+                            index = int(ref[1:])
+                            if not 0 <= index < len(tags):
+                                raise ValueError("Invalid Statistics dialog reference")
+                            ref = tags[index]
+                        chats[ref] = count
+                    counters["chat"] = chats
+                days[key] = counters
+        self._seen_block = seen_block
+        self._tag_ids = {tag: i for i, tag in enumerate(tags)}
+        self._months = months
+        self._changed_months = changed
+        self._open_day = None
+        return data
+
+    def _snapshot(self):
+        today = self._now().date().isoformat()
+        days = self._data["days"]
+        if today != self._open_day:
+            self._changed_months.add(today[:7])
+            if self._open_day:
+                self._changed_months.add(self._open_day[:7])
+        seen = self._data["seen"]
+        if self._seen_block is None or len(seen) != len(self._tag_ids):
+            self._tag_ids = {tag: i for i, tag in enumerate(seen)}
+            self._seen_block = self._pack(list(seen))
+        if self._changed_months:
+            grouped = {month: {} for month in self._changed_months}
+            for day, counters in days.items():
+                if day == today or day[:7] not in grouped:
+                    continue
+                row = counters.copy()
+                if "chat" in row:
+                    row["chat"] = {
+                        f"@{self._tag_ids[tag]}" if tag in self._tag_ids else tag: count
+                        for tag, count in row["chat"].items()
+                    }
+                grouped[day[:7]][(date.fromisoformat(day) - EPOCH).days] = row
+            for month, rows in grouped.items():
+                if rows:
+                    self._months[month] = self._pack(rows)
+                else:
+                    self._months.pop(month, None)
+            self._changed_months.clear()
+            self._open_day = today
+        snapshot = {k: deepcopy(v) for k, v in self._data.items() if k not in ("days", "seen")}
+        snapshot["days"] = {today: deepcopy(days[today])} if today in days else {}
+        snapshot["months_z1"] = self._months.copy()
+        snapshot["seen_z1"] = self._seen_block
+        return snapshot
+
     def _import_counters(self):
         legacy = self._data.setdefault("legacy", {})
         for period in PERIODS:
@@ -472,7 +587,7 @@ class Statistics(loader.Module):
                 self._premium = bool(getattr(me, "premium", False))
             except Exception as exc:
                 logger.debug("Statistics account status: %s", type(exc).__name__)
-        self._data = deepcopy(self.get("activity_v2")) or self._initial()
+        self._data = self._restore(self.get("activity_v2"))
         self._import_counters()
         self._disabled = set(self._data["disabled"])
         self._dirty = True
@@ -519,7 +634,7 @@ class Statistics(loader.Module):
     def _flush(self):
         if self._dirty:
             self._data["disabled"] = sorted(self._disabled)
-            if self.set("activity_v2", deepcopy(self._data)) is not False:
+            if self.set("activity_v2", self._snapshot()) is not False:
                 self._dirty = False
 
     async def _maintain(self):
@@ -543,6 +658,8 @@ class Statistics(loader.Module):
         today = self._now().date()
         key = today.isoformat()
         days = self._data["days"]
+        if key != self._open_day:
+            self._changed_months.add(key[:7])
         days.setdefault(key, {})
         self._dirty = True
         return days[key]
@@ -590,7 +707,19 @@ class Statistics(loader.Module):
         name = tg_utils.get_display_name(message.chat)
         if name:
             self._remember(self._names, tag, name)
-        self._rank("chat", tag)
+        private = message.is_private
+        kind = 0 if private else 1 if message.is_group else 2
+        direction = "out_" if out else "in_"
+        self._add(**{direction + CHAT_TYPES[kind]: 1})
+        bucket = self._bucket()
+        chats = bucket.setdefault("chat", {})
+        counts = chats.get(tag)
+        if not isinstance(counts, list):
+            counts = [kind, 0, 0]
+            if tag in chats:
+                counts.append(chats[tag])
+            chats[tag] = counts
+        counts[1 if out else 2] += 1
         seen = self._data["seen"]
         if tag not in seen:
             if len(seen) < 10000:
@@ -598,8 +727,6 @@ class Statistics(loader.Module):
                 self._add(new=1)
             else:
                 self._add(limited=1)
-        private = message.is_private
-        self._add(**{"private" if private else "groups" if message.is_group else "channels": 1})
         if not private or chat == self._owner:
             return
         if not out:
@@ -616,16 +743,13 @@ class Statistics(loader.Module):
 
         if m.sticker:
             count(stickers=1)
-            if not m.out:
-                return
-            self._rank("sticker", str(m.sticker.id))
             for attr in m.sticker.attributes:
                 if isinstance(attr, tl.DocumentAttributeSticker):
                     pack = getattr(attr.stickerset, "short_name", None) or getattr(
                         attr.stickerset, "id", None
                     )
                     if pack:
-                        self._rank("pack", str(pack))
+                        self._rank("pack" if m.out else "in_pack", str(pack))
                         self._remember(self._pack_refs, str(pack), attr.stickerset)
                     break
         elif m.photo and not m.web_preview:
@@ -650,7 +774,7 @@ class Statistics(loader.Module):
         if not isinstance(message, Message) or message.action or not message.chat_id or not message.id:
             return
         chat = message.chat_id
-        out = bool(message.out)
+        out = bool(message.out or message.sender_id == self._owner)
         key = (chat, message.id)
         if key in self._recent:
             return
@@ -774,7 +898,13 @@ class Statistics(loader.Module):
 
     async def _labels(self, call, section, report):
         kind, cache = ("chat", self._names) if section == "dialogs" else ("pack", self._packs)
-        missing = {key for key, _ in report["ranks"][kind].most_common(5)} - cache.keys()
+        if section == "dialogs":
+            keys = {key for key, _ in report["ranks"][kind].most_common(5)}
+            for category in ("private", "groups"):
+                keys.update(tag for tag, _ in self._top_chats(report, category))
+        else:
+            keys = {key for key, _ in (report["ranks"]["pack"] + report["ranks"]["in_pack"]).most_common(5)}
+        missing = keys - cache.keys()
         if not missing:
             return
         await self._edit(call, self.strings["labels"], reply_markup=[])
@@ -789,6 +919,7 @@ class Statistics(loader.Module):
         days = self._data["days"]
         totals = Counter()
         ranks = {k: Counter() for k in RANKS}
+        peers = {kind: {} for kind in CHAT_TYPES}
         series = []
         heat = [[0] * 24 for _ in range(7)]
         previous = 0
@@ -798,7 +929,17 @@ class Statistics(loader.Module):
             row = days.get(current.isoformat(), {})
             series.append(row.get("messages", 0))
             for key, v in row.items():
-                if key in ranks:
+                if key == "chat":
+                    for tag, counts in v.items():
+                        if isinstance(counts, int):
+                            ranks["chat"][tag] += counts
+                            continue
+                        category, sent, received, *old = counts
+                        ranks["chat"][tag] += sent + received + sum(old)
+                        pair = peers[CHAT_TYPES[category]].setdefault(tag, [0, 0])
+                        pair[0] += sent
+                        pair[1] += received
+                elif key in ranks:
                     ranks[key].update(v)
                 else:
                     totals[key] += v
@@ -837,7 +978,7 @@ class Statistics(loader.Module):
         ):
             totals[key] = round(totals[num] / den, 1) if den else "-"
         return dict(
-            start=str(start), end=str(end), totals=totals, ranks=ranks, series=series, heat=heat, hours=hours
+            start=str(start), end=str(end), totals=totals, ranks=ranks, peers=peers, series=series, heat=heat, hours=hours
         )
 
     def _account_cached(self):
@@ -886,6 +1027,44 @@ class Statistics(loader.Module):
             text += "\n" + self.strings["partial"]
         return text
 
+    @staticmethod
+    def _top_chats(report, kind):
+        return sorted(
+            report["peers"][kind].items(),
+            key=lambda item: (-item[1][0], -item[1][1], item[0]),
+        )[:5]
+
+    def _direction_table(self, title, rows):
+        t = self.strings
+        header = f"<b>{title} · {t['sent_col']} / {t['received_col']}</b>"
+        values = [f"{label} <b>{sent} / {received}</b>" for label, sent, received in rows]
+        return "<blockquote>" + "\n".join([header, *values]) + "</blockquote>"
+
+    def _dialog_tables(self, report):
+        t = self.strings
+        v = report["totals"]
+        labels = (t["direct_label"], t["group_label"], t["channel_label"])
+        rows = [(label, v["out_" + kind], v["in_" + kind]) for kind, label in zip(CHAT_TYPES, labels)]
+        rows.insert(0, (t["all_chats"], sum(row[1] for row in rows), sum(row[2] for row in rows)))
+        earlier = any(v[k] for k in CHAT_TYPES)
+        tables = []
+        if not earlier or rows[0][1] or rows[0][2]:
+            tables.append(self._direction_table(t["chat_type"], rows))
+        if earlier:
+            totals = " · ".join(f"{label} <b>{v[k]}</b>" for k, label in zip(CHAT_TYPES, labels))
+            tables.append(f"<i>{t['unsplit']}</i>\n{totals}")
+        if report["peers"]["private"] or report["peers"]["groups"]:
+            tables.append(f"<i>{t['by_sent']}</i>")
+        for kind in ("private", "groups"):
+            leaders = self._top_chats(report, kind)
+            if leaders:
+                rows = [
+                    (escape(" ".join(self._names.get(tag, t["unknown"]).split())[:24]), sent, received)
+                    for tag, (sent, received) in leaders
+                ]
+                tables.append(self._direction_table(t["top_" + kind], rows))
+        return tables
+
     def _render(self, section, report, compact=False):
         t = self.strings
         v = report["totals"]
@@ -894,7 +1073,7 @@ class Statistics(loader.Module):
             "history": "messages incoming commands active peak photos videos stickers",
             "messages": "messages incoming replies forwards edits words letters length response reactions_sent reactions_received",
             "media": "photos videos stickers gifs documents music voice voice_s round round_s",
-            "dialogs": "active new private groups channels",
+            "dialogs": "active new",
             "commands": "commands success failed latency",
             "modules": "commands",
             "inline": "inline forms buttons inputs queries",
@@ -908,7 +1087,7 @@ class Statistics(loader.Module):
             fields["commands"] = "commands"
         if section == "more":
             return f"<b>Statistics · {t['more']}</b>\n<i>{t['available']} {self._data['since']}</i>"
-        heading = t["sentmedia"] if section == "media" else t[section]
+        heading = t["all_messages"] if section == "messages" else t[section]
         period = report["start"]
         if period != report["end"]:
             period += " / " + report["end"]
@@ -920,18 +1099,25 @@ class Statistics(loader.Module):
             return lines[0] + "\n<blockquote>" + t["settings"] + "</blockquote>"
         rows = [f"{t[key]} <b>{v[key]}</b>" for key in fields[section].split()]
         if section == "media":
-            rows = [f"{t[key]} <b>{v[key]} / {v['in_' + key]}</b>" for key in fields[section].split()]
-        lines.append("<blockquote>" + "\n".join(rows) + "</blockquote>")
+            values = [(t[key], v[key], v["in_" + key]) for key in fields[section].split()]
+            lines.append(self._direction_table(t["media_type"], values))
+        else:
+            lines.append("<blockquote>" + "\n".join(rows) + "</blockquote>")
+        if section == "dialogs":
+            lines.extend(self._dialog_tables(report))
         for kind in {
-            "dialogs": ["chat"],
+            "dialogs": [] if any(report["peers"].values()) else ["chat"],
             "commands": ["cmd"],
             "modules": ["mod"],
             "media": ["pack"],
         }.get(section, []):
             counts = report["ranks"][kind]
+            if kind == "pack":
+                counts = counts + report["ranks"]["in_pack"]
             if not counts:
                 continue
-            lines.append("<b>" + t["stickertop" if kind == "pack" else "top"] + "</b>")
+            if kind != "pack":
+                lines.append("<b>" + t["top"] + "</b>")
             ranking = []
             for key, n in counts.most_common(5):
                 if kind == "chat":
@@ -943,8 +1129,14 @@ class Statistics(loader.Module):
                         label = f'<a href="https://t.me/addstickers/{short}">{label}</a>'
                 else:
                     label = f"<code>{escape(key[:30])}</code>"
-                ranking.append(f"{label} · <b>{n}</b> ({100 * n / counts.total():.1f}%)")
-            lines.append("<blockquote>" + "\n".join(ranking) + "</blockquote>")
+                if kind == "pack":
+                    ranking.append((label, report["ranks"]["pack"][key], report["ranks"]["in_pack"][key]))
+                else:
+                    ranking.append(f"{label} · <b>{n}</b> ({100 * n / counts.total():.1f}%)")
+            if kind == "pack":
+                lines.append(self._direction_table(t["stickertop"], ranking))
+            else:
+                lines.append("<blockquote>" + "\n".join(ranking) + "</blockquote>")
         if section == "activity" and not compact:
             lines.append("<b>" + t["hourly"] + "</b>")
             hours = report["hours"]
@@ -1077,6 +1269,24 @@ class Statistics(loader.Module):
         return parts[0] if len(parts) == 1 else tl.TextConcat(parts)
 
     def _rich_group(self, body):
+        header, _, values = body.partition("\n")
+        sent, received = self.strings["sent_col"], self.strings["received_col"]
+        suffix = f" · {sent} / {received}</b>"
+        if header.startswith("<b>") and header.endswith(suffix):
+            columns = (header[3:-len(suffix)], sent, received)
+            rows = [tl.PageTableRow([
+                tl.PageTableCell(text=tl.TextBold(tl.TextPlain(label)), header=True, align_center=True)
+                for label in columns
+            ])]
+            for line in values.splitlines():
+                label, _, pair = line.rpartition(" <b>")
+                left, right = pair.removesuffix("</b>").split(" / ")
+                rows.append(tl.PageTableRow([
+                    tl.PageTableCell(text=self._rich_text(label)),
+                    tl.PageTableCell(text=tl.TextBold(tl.TextPlain(left)), align_center=True),
+                    tl.PageTableCell(text=tl.TextPlain(right), align_center=True),
+                ]))
+            return tl.PageBlockTable(tl.TextPlain(""), rows, compact=True, striped=True)
         rows = []
         for line in body.splitlines():
             account = re.fullmatch(r"<b>(.+?):</b> (.+)", line)
@@ -1126,8 +1336,8 @@ class Statistics(loader.Module):
         title = heading.removeprefix("<b>").removesuffix("</b>")
         section = title.removeprefix("Statistics · ")
         key = next((k for k in ICONS if section == self.strings[k]), "overview")
-        if title.endswith(self.strings["sentmedia"]):
-            key = "media"
+        if section == self.strings["all_messages"]:
+            key = "messages"
         if not rows:
             key = "loading"
         blocks = [tl.PageBlockHeading3(self._rich_label(key, title, True))]
@@ -1341,7 +1551,8 @@ class Statistics(loader.Module):
 
         draw.rounded_rectangle((56, 46, 70, 67), 6, fill=white)
         text(86, 42, "FEROKU    /    STATISTICS", 23, white, True)
-        text(60, 88, t[kind], 41, ink, True)
+        heading = t[kind] + " · " + t["sent_col"] if kind == "media" else t[kind]
+        text(60, 88, heading, 41, ink, True)
         dates = r["end"] if r["start"] == r["end"] else r["start"] + "   /   " + r["end"]
         text(760, 102, dates, 25, dim)
         totals = r["totals"]
@@ -1397,6 +1608,8 @@ class Statistics(loader.Module):
             else:
                 key = {"commands": "cmd", "modules": "mod", "dialogs": "chat"}[kind]
                 rows = r["ranks"][key].most_common(5)
+            if kind == "dialogs":
+                text(60, 350, t["all_messages"] + " · " + t["all_chats"], 21, dim)
             if not rows:
                 text(60, 475, t["nodata"], 32, dim)
             for i, (label, n) in enumerate(rows):

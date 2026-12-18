@@ -898,7 +898,9 @@ def test_history_restores_missing_legacy_after_v2_backup_without_double_counting
 
 def test_history_keeps_old_days_and_navigates_across_gaps():
     async def scenario(m):
-        m._data["days"]["2023-01-03"] = {"messages": 31}
+        old = m._initial()
+        old["days"]["2023-01-03"] = {"messages": 31}
+        m._data = m._restore(old)
         await m.watcher(message(message="test"))
         m._now = lambda: NOW + timedelta(days=1)
         await m.watcher(message(2, message="test"))
@@ -910,6 +912,209 @@ def test_history_keeps_old_days_and_navigates_across_gaps():
         assert "2023-01-03" in form.edit.await_args.args[0]
         assert "<b>31</b>" in form.edit.await_args.args[0]
         m._flush()
-        assert m._db.get("Statistics", "activity_v2")["days"]["2023-01-03"]["messages"] == 31
+        await m.on_unload()
+        await m.client_ready(m._client, m._db)
+        assert m._data["days"]["2023-01-03"]["messages"] == 31
+
+    run(scenario)
+
+
+def test_compact_history_roundtrip_and_rollover(monkeypatch):
+    async def scenario(m):
+        old = m._initial()
+        old["seen"] = {"ffffffffffffffff": 1, "aaaaaaaaaaaaaaaa": 1}
+        old["legacy"] = {"year": ["2026-01-01", {"messages": 42}]}
+        old["days"] = {
+            "2026-11-29": {"messages": 10, "chat": {"ffffffffffffffff": 3, "unseen": 1}},
+            "2026-11-30": {"messages": 8, "h7": 8, "cmd": {"тест": 3}, "mod": {"Demo": 1}},
+            "2026-12-17": {"incoming": 2, "sticker": {"12345": 9}, "pack": {"123": 3}},
+        }
+        m._data = m._restore(old)
+        expected = m._report("year")
+        stored = json.loads(json.dumps(m._snapshot()))
+        assert list(stored["days"]) == ["2026-12-17"]
+        assert list(stored["months_z1"]) == ["2026-11"]
+        m._data = m._restore(stored)
+        assert m._data == old
+        assert m._report("year") == expected
+        m._snapshot()
+        with monkeypatch.context() as patch:
+            patch.setattr(m, "_pack", Mock(side_effect=AssertionError("unexpected recompression")))
+            m._add(incoming=1)
+            assert m._snapshot()["months_z1"] == stored["months_z1"]
+        assert stored["days"]["2026-12-17"]["incoming"] == 2
+        m._now = lambda: NOW + timedelta(days=15)
+        await m.watcher(message(4, message="not saved"))
+        m._flush()
+        backup = json.loads(json.dumps(m._db.get("Statistics", "activity_v2")))
+        assert sorted(backup["months_z1"]) == ["2026-11", "2026-12"]
+        assert list(backup["days"]) == ["2027-01-01"]
+        assert m._restore(backup) == m._data
+        assert m._data["days"]["2026-12-17"]["incoming"] == 3
+
+    run(scenario)
+
+
+def test_archived_days_survive_restart_on_first_of_month():
+    async def scenario(m):
+        m._now = lambda: NOW + timedelta(days=13)
+        m._add(messages=15)
+        m._now = lambda: NOW + timedelta(days=14)
+        m._add(messages=20)
+        await m.on_unload()
+        m._now = lambda: NOW + timedelta(days=15)
+        await m.client_ready(m._client, m._db)
+        await m.on_unload()
+        await m.client_ready(m._client, m._db)
+        assert m._data["days"]["2026-12-30"]["messages"] == 15
+        assert m._data["days"]["2026-12-31"]["messages"] == 20
+        assert m._report("year")["totals"]["messages"] == 0
+
+    run(scenario)
+
+
+def test_invalid_archive_does_not_replace_database():
+    async def scenario(m):
+        stored = m._initial()
+        stored["months_z1"] = {"2026-12": m._pack({"123": {}})[:-4]}
+        saved = json.dumps(stored)
+        with pytest.raises(ValueError):
+            m._restore(stored)
+        assert json.dumps(stored) == saved
+        m._data = m._restore(m._initial())
+
+    run(scenario)
+
+
+def test_compact_year_has_same_report_and_reduced_json_size():
+    async def scenario(m):
+        old = m._initial()
+        tags = [m._tag(i) for i in range(60)]
+        old["seen"] = dict.fromkeys(tags, 1)
+        for i in range(365):
+            day = (m._now().date() - timedelta(days=i)).isoformat()
+            old["days"][day] = {
+                "messages": i,
+                "incoming": i * 2,
+                "chat": {tags[(i + j) % 60]: i + j for j in range(20)},
+                "cmd": {"stat": i, "help": 2},
+                "mod": {"Statistics": i},
+                **{f"h{hour}": i % (hour + 1) for hour in range(24)},
+            }
+        m._data = m._restore(old)
+        report = m._report("year")
+        saved = json.dumps(m._snapshot(), indent=4)
+        assert len(saved) < len(json.dumps(old, indent=4)) // 3
+        m._data = m._restore(json.loads(saved))
+        assert m._data == old
+        assert m._report("year") == report
+
+    run(scenario)
+
+
+def test_chat_directions_rank_by_own_messages_and_survive_archive():
+    async def scenario(m):
+        number = 0
+
+        async def send(peer, out, times, post=False):
+            nonlocal number
+            for _ in range(times):
+                number += 1
+                msg = tl.Message(number, peer_id=peer, date=NOW, out=out, post=post)
+                await m.watcher(msg)
+                await m.watcher(msg)
+
+        await send(tl.PeerUser(77), True, 3)
+        await send(tl.PeerUser(78), False, 8)
+        await send(tl.PeerUser(78), True, 1)
+        await send(tl.PeerChat(3), False, 5)
+        await send(tl.PeerChannel(4), True, 2)
+        await send(tl.PeerChannel(5), True, 1, True)
+        await send(tl.PeerChannel(5), False, 6, True)
+        report = m._report("week")
+        totals = report["totals"]
+        assert (totals["messages"], totals["incoming"]) == (7, 19)
+        assert (totals["out_private"], totals["in_private"]) == (4, 8)
+        assert (totals["out_groups"], totals["in_groups"]) == (2, 5)
+        assert (totals["out_channels"], totals["in_channels"]) == (1, 6)
+        assert m._top_chats(report, "private") == [(m._tag(77), [3, 0]), (m._tag(78), [1, 8])]
+        assert m._top_chats(report, "groups")[0] == (m._tag(-1000000000004), [2, 0])
+        m._now = lambda: NOW + timedelta(days=1)
+        m._add(starts=1)
+        await m.on_unload()
+        await m.client_ready(m._client, m._db)
+        assert m._report("week")["peers"] == report["peers"]
+        assert m._report("day")["peers"]["private"] == {}
+        m._names[m._tag(77)] = "A & <B>"
+        for lang in (m.strings, m.strings_ru):
+            m.strings = lang
+            text = m._render("dialogs", report)
+            assert "A &amp; &lt;B&gt;" in text and "7 / 19" in text
+            rich, _ = m._rich_view(text, m._markup("dialogs", "week"))
+            tables = [block for block in rich.blocks if isinstance(block, tl.PageBlockTable)]
+            headers = [table.rows[0] for table in tables if len(table.rows[0].cells) == 3]
+            assert len(headers) == 3
+            for row in headers:
+                assert all(cell.header for cell in row.cells)
+                assert [c.text.text.text for c in row.cells[1:]] == [lang["sent_col"], lang["received_col"]]
+            assert bytes(rich)
+
+    run(scenario)
+
+
+def test_old_chat_counts_are_not_assigned_a_direction():
+    async def scenario(m):
+        tag = m._tag(77)
+        m._bucket().update(chat={tag: 7}, private=7)
+        await m.watcher(message(out=False))
+        report = m._report("day")
+        assert report["ranks"]["chat"][tag] == 8
+        assert report["peers"]["private"][tag] == [0, 1]
+        assert report["totals"]["private"] == 7
+        assert m.strings["unsplit"] in m._render("dialogs", report)
+
+    run(scenario)
+
+
+def test_loading_is_a_single_heading_and_media_has_column_headers():
+    async def scenario(m):
+        for lang in (m.strings, m.strings_ru):
+            m.strings = lang
+            for key in ("loading", "labels", "checking_bot", "opening", "deploy"):
+                assert lang[key].startswith("<b>") and lang[key].endswith("</b>")
+                rich, _ = m._rich_view(lang[key], [])
+                assert len(rich.blocks) == 1 and isinstance(rich.blocks[0], tl.PageBlockHeading3)
+            report = m._report("day")
+            report["totals"].update(gifs=3, in_gifs=226)
+            text = m._render("media", report)
+            assert f"{lang['sent_col']} / {lang['received_col']}" in text
+            rich, _ = m._rich_view(text, m._markup("media", "day"))
+            table = next(x for x in rich.blocks if isinstance(x, tl.PageBlockTable))
+            assert all(cell.header for cell in table.rows[0].cells)
+            gif = next(row for row in table.rows if getattr(row.cells[0].text, "text", "") == "GIF")
+            assert gif.cells[1].text.text.text == "3" and gif.cells[2].text.text == "226"
+
+    run(scenario)
+
+
+def test_received_sticker_sets_and_all_dialogs_are_counted():
+    async def scenario(m):
+        attr = tl.DocumentAttributeSticker("", tl.InputStickerSetID(2, 3))
+        doc = tl.Document(99, 0, b"", NOW, "application/octet-stream", 12, 1, [attr])
+        for number, out in enumerate([True, False, False], 1):
+            await m.watcher(message(number, out=out, media=tl.MessageMediaDocument(document=doc)))
+        for number in range(300, 600):
+            await m.watcher(tl.Message(1, peer_id=tl.PeerUser(number), date=NOW, out=True))
+        report = m._report("day")
+        assert report["totals"]["active"] == 301
+        assert report["totals"]["out_private"] == 301
+        assert report["totals"]["in_private"] == 2
+        assert report["ranks"]["pack"]["2"] == 1
+        assert report["ranks"]["in_pack"]["2"] == 2
+        m._packs["2"] = ("Set & Name", "sample")
+        text = m._render("media", report)
+        assert 'Set &amp; Name</a> <b>1 / 2</b>' in text
+        rich, _ = m._rich_view(text, m._markup("media", "day"))
+        assert bytes(rich)
 
     run(scenario)
