@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 0)
+__version__ = (2, 6, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -1175,7 +1175,7 @@ class Statistics(loader.Module):
         if section == "account":
             return [[b("refresh", self._page, section, period, True), back, close]]
         dates = [b(p, self._page, section, p, active=p == period) for p in PERIODS]
-        rows = [dates]
+        rows = [dates[:2], dates[2:]]
         if section == "overview":
             rows.append([b(k, self._page, k, period) for k in ("messages", "media", "dialogs", "commands")])
             rows.append([
@@ -1184,7 +1184,7 @@ class Statistics(loader.Module):
                 b("more", self._page, "more", period),
                 close,
             ])
-            for button, label in zip(rows[1] + rows[2], self.strings["navigation"].split("|")):
+            for button, label in zip(rows[-2] + rows[-1], self.strings["navigation"].split("|")):
                 button["text"] = label
         elif section == "more":
             rows = [
@@ -1349,13 +1349,14 @@ class Statistics(loader.Module):
                 if line:
                     block = tl.PageBlockHeading5 if line.startswith("<b>") else tl.PageBlockParagraph
                     blocks.append(block(self._rich_text(line)))
-        if rows and tuple(b.get("_icon") for b in rows[0]) == PERIODS:
-            buttons = []
-            for button in rows[0]:
-                item = self._rich_button(screen, button)
-                buttons.append(tl.PageButton(item.text, item.type, style=item.style))
-            blocks.insert(2, tl.PageBlockButtonRow(buttons, align_center=True))
-            rows = rows[1:]
+        if tuple(b.get("_icon") for row in rows[:2] for b in row) == PERIODS:
+            for index, row in enumerate(rows[:2], start=2):
+                buttons = []
+                for button in row:
+                    item = self._rich_button(screen, button)
+                    buttons.append(tl.PageButton(item.text, item.type, style=item.style))
+                blocks.insert(index, tl.PageBlockButtonRow(buttons, align_center=True))
+            rows = rows[2:]
         controls = [self._rich_button(screen, button) for row in rows for button in row]
         if controls:
             actions = []
@@ -1384,7 +1385,9 @@ class Statistics(loader.Module):
         from ..utils.rich import rich_message_to_html
 
         photo = await asyncio.wait_for(self._upload_chart(call.inline_manager, image), 25)
-        split = 3
+        split = 2
+        while split < len(rich.blocks) and isinstance(rich.blocks[split], tl.PageBlockButtonRow):
+            split += 1
         header = rich_message_to_html(tl.InputRichMessage(rich.blocks[:split]))
         body = rich_message_to_html(tl.InputRichMessage(rich.blocks[split:]))
         attached = tl.InputRichMessageHTML(

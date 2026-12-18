@@ -153,7 +153,7 @@ def test_views_use_existing_form():
                 assert form.edit.await_count == 1
                 assert form.edit.await_args.kwargs["reply_markup"]
             rows = m._markup("overview", "day")
-            assert [len(row) for row in rows] == [4] * 3 and all("input" not in b for row in rows for b in row)
+            assert [len(row) for row in rows] == [2, 2, 4, 4] and all("input" not in b for row in rows for b in row)
             m._account = AsyncMock(side_effect=TimeoutError())
             await m._page(form, "account", "day")
             assert form.edit.await_args_list[-2].args == (lang["loading"],)
@@ -727,8 +727,9 @@ def test_premium_native_retry_preserves_icons_and_actions():
         call.edit.side_effect = [TypeError(), True]
         await m._summary(call, "day", m._report("day"))
         rich = call.edit.await_args.kwargs["rich_message"]
-        assert isinstance(rich.blocks[2], tl.PageBlockButtonRow)
-        periods = rich.blocks[2].buttons
+        assert all(isinstance(row, tl.PageBlockButtonRow) for row in rich.blocks[2:4])
+        assert [len(row.buttons) for row in rich.blocks[2:4]] == [2, 2]
+        periods = rich.blocks[2].buttons + rich.blocks[3].buttons
         assert len(periods) == 4 and isinstance(periods[0].text.texts[1], tl.TextBold)
         assert all(isinstance(button, tl.PageButton) for button in periods)
         html = call.edit.await_args_list[0].kwargs["rich_message"].html
@@ -767,8 +768,8 @@ def test_rich_chart_upload_and_period_switch():
                 decoded = reader.tgread_object()
             assert decoded.files[0].photo.id == 14 and decoded.files[0].id == "chart"
             assert decoded.html.count('src="tg://photo?id=chart"') == 1
-            assert decoded.html.count("<tg-button-row ") == 1
-            assert decoded.html.index("</tg-button-row>") < decoded.html.index("<img ")
+            assert decoded.html.count("<tg-button-row ") == 2
+            assert decoded.html.rindex("</tg-button-row>") < decoded.html.index("<img ")
             assert "<table" not in decoded.html.split("<img ")[0]
             assert decoded.html.count("<tg-button ") == len(manager._custom_map) == 12
             assert all(data in decoded.html for data in manager._custom_map)
