@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 1)
+__version__ = (2, 7, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 from PIL import Image, ImageDraw, ImageFont
+from telethon import events
 from telethon import utils as tg_utils
 from telethon.errors import BadRequestError
 from telethon.tl import functions
@@ -85,6 +86,20 @@ ICONS = {
     "verify_botfather": (6030400221232501136, '\U0001f916'),
     "register": (6032924188828767321, '\u2795'),
 }
+
+
+class _Panel:
+    def __init__(self, owner, chat_id):
+        self.sender_id = owner
+        self.chat_id = chat_id
+        self.key = secrets.token_hex(12)
+        self.message_id = None
+        self.inline_id = None
+        self.result = None
+        self.actions = {}
+        self.ready = asyncio.Event()
+        self.lock = asyncio.Lock()
+        self.expires = time.monotonic() + 86400
 
 
 @loader.tds
@@ -581,6 +596,8 @@ class Statistics(loader.Module):
     async def client_ready(self, client, db):
         self._client, self._db = client, db
         self._owner = client.tg_id
+        self._rich_bot = None
+        self._panels = OrderedDict()
         if hasattr(client, "get_me"):
             try:
                 me = await asyncio.wait_for(client.get_me(), 10)
@@ -616,6 +633,7 @@ class Statistics(loader.Module):
         self._worker = self.create_task(self._maintain())
 
     async def on_unload(self):
+        self._detach()
         if getattr(self, "_hooks", False):
             self.allmodules.unsubscribe_activity(self._event)
         if worker := getattr(self, "_worker", None):
@@ -641,6 +659,7 @@ class Statistics(loader.Module):
         while True:
             await asyncio.sleep(30)
             try:
+                self._expire_panels()
                 self._tick()
                 self._flush()
                 if (
@@ -1243,6 +1262,13 @@ class Statistics(loader.Module):
         await self._page(call, "settings", period)
 
     async def _close(self, call):
+        if isinstance(call, _Panel):
+            if call.message_id:
+                await self._client.delete_messages(call.chat_id, [call.message_id])
+            else:
+                await self._edit(call, f"<b>{self.strings['close']}</b>", [])
+            self._panels.pop(call.key, None)
+            return
         if await call.delete():
             await call.unload()
 
@@ -1304,7 +1330,7 @@ class Statistics(loader.Module):
             ]))
         return tl.PageBlockTable(tl.TextPlain(""), rows, compact=True, striped=True)
 
-    def _rich_button(self, screen, button):
+    def _rich_button(self, actions, key_id, button):
         label = button["text"]
         key = button.get("_icon", "app")
         active = button.get("style") == "success"
@@ -1317,21 +1343,14 @@ class Statistics(loader.Module):
                 key, callback = "close", self._close
             else:
                 callback = button["callback"]
-            data = secrets.token_hex(15)
-            screen.taps[data] = {
-                "text": label,
-                "callback": callback,
-                "args": button.get("args", ()),
-                "_callback_data": data,
-                "force_me": True,
-            }
-            action = tl.InlineButtonTypeCallback(data.encode())
+            data = f"stat.{key_id}.{secrets.token_hex(10)}".encode()
+            actions[data] = (callback, button.get("args", ()))
+            action = tl.InlineButtonTypeCallback(data)
         return tl.TextButton(self._rich_label(key, label, active), action)
 
-    def _rich_view(self, text, rows):
-        from ..inline.screens import Screen
-
-        screen = Screen(premium=True)
+    def _rich_view(self, text, rows, key_id=None):
+        actions = {}
+        key_id = key_id or secrets.token_hex(12)
         heading, _, body = text.partition("\n")
         title = heading.removeprefix("<b>").removesuffix("</b>")
         section = title.removeprefix("Statistics · ")
@@ -1353,84 +1372,145 @@ class Statistics(loader.Module):
             for index, row in enumerate(rows[:2], start=2):
                 buttons = []
                 for button in row:
-                    item = self._rich_button(screen, button)
+                    item = self._rich_button(actions, key_id, button)
                     buttons.append(tl.PageButton(item.text, item.type, style=item.style))
                 blocks.insert(index, tl.PageBlockButtonRow(buttons, align_center=True))
             rows = rows[2:]
-        controls = [self._rich_button(screen, button) for row in rows for button in row]
+        controls = [self._rich_button(actions, key_id, button) for row in rows for button in row]
         if controls:
-            actions = []
+            table_rows = []
             for index in range(0, len(controls), 4):
                 group = controls[index:index + 4]
-                actions.append(tl.PageTableRow([
+                table_rows.append(tl.PageTableRow([
                     tl.PageTableCell(
                         text=item, align_center=True, valign_middle=True,
                         colspan=4 // len(group) if len(group) < 3 else 2 if len(group) == 3 and i == 2 else None,
                     )
                     for i, item in enumerate(group)
                 ]))
-            blocks.append(tl.PageBlockTable(tl.TextPlain(""), actions, compact=True, bordered=True))
-        return tl.InputRichMessage(blocks, noautolink=True), screen
+            blocks.append(tl.PageBlockTable(tl.TextPlain(""), table_rows, compact=True, bordered=True))
+        return tl.InputRichMessage(blocks, noautolink=True), actions
 
-    async def _upload_chart(self, manager, image):
-        client = manager.bot._client
-        peer = await client.get_input_entity(self._owner)
+    def _listen(self):
+        bot = self.inline._bot_client
+        if bot is None:
+            raise RuntimeError("Inline bot offline")
+        if bot is not self._rich_bot:
+            self._detach()
+            bot.add_event_handler(self._raw_update, events.Raw(types=(
+                tl.UpdateBotInlineQuery, tl.UpdateBotInlineSend, tl.UpdateInlineBotCallbackQuery,
+            )))
+            self._rich_bot = bot
+        return bot
+
+    def _detach(self):
+        if self._rich_bot is not None:
+            self._rich_bot.remove_event_handler(self._raw_update, events.Raw)
+            self._rich_bot = None
+        self._panels.clear()
+
+    def _expire_panels(self):
+        now = time.monotonic()
+        for key, panel in list(self._panels.items()):
+            if panel.expires <= now:
+                self._panels.pop(key, None)
+
+    async def _raw_update(self, update):
+        if update.user_id != self._owner:
+            return
+        if isinstance(update, tl.UpdateInlineBotCallbackQuery):
+            data = update.data or b""
+            if not data.startswith(b"stat."):
+                return
+            key = data.split(b".", 2)[1].decode("ascii", "ignore")
+        else:
+            key = update.query
+        panel = self._panels.get(key)
+        if not panel or panel.expires <= time.monotonic():
+            return
+        if isinstance(update, tl.UpdateBotInlineQuery):
+            if panel.result is None or update.offset:
+                return
+            await self._rich_bot(functions.messages.SetInlineBotResultsRequest(
+                query_id=update.query_id, results=[panel.result], cache_time=0, private=True,
+            ))
+            return
+        if isinstance(update, tl.UpdateBotInlineSend):
+            if update.id == key and update.msg_id and panel.inline_id is None:
+                panel.inline_id = update.msg_id
+                panel.ready.set()
+            return
+        if not panel.inline_id or bytes(update.msg_id) != bytes(panel.inline_id):
+            return
+        try:
+            await self._rich_bot(functions.messages.SetBotCallbackAnswerRequest(update.query_id, 0))
+        except BadRequestError:
+            pass
+        async with panel.lock:
+            action = panel.actions.get(data)
+            if not action or self._panels.get(key) is not panel:
+                return
+            callback, args = action
+            try:
+                await callback(panel, *args)
+            except Exception as exc:
+                logger.warning("Statistics action: %s", type(exc).__name__)
+                if not panel.actions:
+                    await self._page(panel, "overview", "day")
+
+    async def _upload_chart(self, image):
+        bot = self._rich_bot
+        peer = await bot.get_input_entity(self._owner)
         image.seek(0)
-        file = await client.upload_file(image, file_name=image.name)
-        uploaded = await client(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
+        file = await bot.upload_file(image, file_name=image.name)
+        uploaded = await bot(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
         photo = uploaded.photo
         return tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
 
-    async def _chart_edit(self, call, rich, image):
-        from ..utils.rich import rich_message_to_html
-
-        photo = await asyncio.wait_for(self._upload_chart(call.inline_manager, image), 25)
-        split = 2
-        while split < len(rich.blocks) and isinstance(rich.blocks[split], tl.PageBlockButtonRow):
-            split += 1
-        header = rich_message_to_html(tl.InputRichMessage(rich.blocks[:split]))
-        body = rich_message_to_html(tl.InputRichMessage(rich.blocks[split:]))
-        attached = tl.InputRichMessageHTML(
-            html=header + '<img src="tg://photo?id=chart"/>' + body,
-            files=[tl.InputRichFilePhoto("chart", photo)],
+    async def _send_edit(self, panel, rich, actions, text):
+        bot = self._rich_bot
+        if self._panels.get(panel.key) is not panel or bot is None:
+            return
+        request = functions.messages.EditInlineBotMessageRequest(
+            id=panel.inline_id, message=unescape(re.sub(r"<[^>]+>", "", text)),
+            no_webpage=True, rich_message=rich,
         )
-        return await call.edit(rich_message=attached, reply_markup=None)
+        dc = panel.inline_id.dc_id
+        if dc == bot.session.dc_id:
+            result = await bot(request)
+        else:
+            sender = await bot._borrow_exported_sender(dc)
+            try:
+                result = await bot._call(sender, request)
+            finally:
+                await bot._return_exported_sender(sender)
+        if not result:
+            raise RuntimeError("Statistics edit rejected")
+        panel.actions = actions
 
     async def _edit(self, call, text, reply_markup, image=None, fallback=None):
         text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
         if not text.startswith("<b>"):
             text = f"<b>Statistics</b>\n<blockquote>{text}</blockquote>"
-        if self._premium:
-            try:
-                manager = call.inline_manager
-                bind = manager._bind_screen
-                unit_id = call.unit_id
-                rich, screen = self._rich_view(text, reply_markup)
-                if image is not None:
-                    try:
-                        if await self._chart_edit(call, rich, image) is not False:
-                            bind(unit_id, screen)
-                            return
-                    except Exception as exc:
-                        logger.debug("Statistics chart: %s", type(exc).__name__)
-                    if fallback:
-                        rich, screen = self._rich_view(fallback, reply_markup)
+        if isinstance(call, _Panel):
+            if image is not None:
                 try:
-                    from ..utils.rich import rich_message_to_html
-
-                    payload = tl.InputRichMessageHTML(html=rich_message_to_html(rich))
-                    edited = await call.edit(rich_message=payload, reply_markup=None)
-                except (BadRequestError, TypeError, ImportError):
-                    edited = await call.edit(rich_message=rich, reply_markup=None)
-                if edited is not False:
-                    bind(unit_id, screen)
+                    photo = await asyncio.wait_for(self._upload_chart(image), 25)
+                    rich, actions = self._rich_view(text, reply_markup, call.key)
+                    index = 2
+                    while index < len(rich.blocks) and isinstance(rich.blocks[index], tl.PageBlockButtonRow):
+                        index += 1
+                    caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
+                    rich.blocks.insert(index, tl.PageBlockPhoto(photo.id, caption))
+                    rich.photos = [photo]
+                    await self._send_edit(call, rich, actions, text)
                     return
-            except Exception as exc:
-                logger.debug("Statistics rich edit: %s", type(exc).__name__)
-            if reply_markup:
-                text += f"\n<i>{self.strings['basic']}</i>"
-                if fallback:
-                    fallback += f"\n<i>{self.strings['basic']}</i>"
+                except (BadRequestError, TimeoutError, OSError, ValueError, TypeError, AttributeError) as exc:
+                    logger.debug("Statistics chart: %s", type(exc).__name__)
+            text = fallback or text
+            rich, actions = self._rich_view(text, reply_markup, call.key)
+            await self._send_edit(call, rich, actions, text)
+            return
         if image is not None:
             try:
                 image.seek(0)
@@ -1482,7 +1562,11 @@ class Statistics(loader.Module):
                 logger.debug("Statistics rich form: %s", type(exc).__name__)
                 form = None
             if form:
-                await self._summary(form, "day", report)
+                try:
+                    async with form.lock:
+                        await self._summary(form, "day", report)
+                except Exception as exc:
+                    logger.warning("Statistics first edit: %s", type(exc).__name__)
                 if message.out:
                     try:
                         await message.delete()
@@ -1499,28 +1583,57 @@ class Statistics(loader.Module):
         await self._summary(form, "day", report)
 
     async def _premium_form(self, message, report):
-        from ..utils.rich import rich_message_to_html
-
-        topic = utils.get_topic(message)
-        reply = getattr(message.reply_to, "reply_to_msg_id", None)
-        anchor = reply if reply and reply != topic else message.id
+        bot = self._listen()
+        self._expire_panels()
+        panel = _Panel(self._owner, message.chat_id)
         text = self._render("overview", report)
-        rich, screen = self._rich_view(text, self._markup("overview", "day"))
-        form = await self.inline.form(
-            message=message.chat_id,
-            reply_to=anchor,
-            top_msg_id=topic,
-            text=text,
-            rich_html=rich_message_to_html(rich),
-            reply_markup=[[{"text": "\u00ad", "data": "\u00ad"}]],
-            ttl=self.inline._markup_ttl,
-            force_me=True,
-            silent=True,
-            quiet=True,
+        rich, panel.actions = self._rich_view(text, self._markup("overview", "day"), panel.key)
+        placeholder = tl.KeyboardInlineButton("\u00ad", tl.InlineButtonTypeCallback(b"noop"))
+        markup = tl.ReplyInlineMarkup([tl.KeyboardInlineButtonRow([placeholder])])
+        panel.result = tl.InputBotInlineResult(
+            id=panel.key, type="article", title="Statistics",
+            send_message=tl.InputBotInlineMessageRichMessage(rich, reply_markup=markup),
         )
-        if form:
-            self.inline._bind_screen(form.unit_id, screen)
-        return form
+        peer = await self._client.get_input_entity(message.chat_id)
+        user = get_input_user(await self._client.get_input_entity(self.inline.bot_username))
+        if user.user_id != self.inline.bot_id:
+            raise ValueError("Inline bot mismatch")
+        reply = getattr(message, "reply_to", None)
+        anchor = getattr(reply, "reply_to_msg_id", None)
+        topic = None
+        if getattr(reply, "forum_topic", False):
+            topic = reply.reply_to_top_id or anchor
+            if anchor == topic:
+                anchor = None
+        self._panels[panel.key] = panel
+        while len(self._panels) > 32:
+            self._panels.popitem(last=False)
+        try:
+            results = await asyncio.wait_for(self._client(functions.messages.GetInlineBotResultsRequest(
+                bot=user, peer=peer, query=panel.key, offset="",
+            )), 15)
+            if not any(item.id == panel.key for item in results.results) or bot is not self._rich_bot:
+                raise RuntimeError("Statistics inline result unavailable")
+            panel.result = None
+            request = functions.messages.SendInlineBotResultRequest(
+                peer=peer, query_id=results.query_id, id=panel.key, silent=True,
+                reply_to=tl.InputReplyToMessage(reply_to_msg_id=anchor or message.id, top_msg_id=topic),
+            )
+            sent = await self._client(request)
+            panel.message_id = next((
+                item.id for item in getattr(sent, "updates", ())
+                if isinstance(item, tl.UpdateMessageID) and item.random_id == request.random_id
+            ), getattr(sent, "id", None))
+            await asyncio.wait_for(panel.ready.wait(), 10)
+            self._event("form_opened")
+            return panel
+        except BaseException:
+            self._panels.pop(panel.key, None)
+            if panel.message_id:
+                await self._client.delete_messages(panel.chat_id, [panel.message_id])
+            raise
+        finally:
+            panel.result = None
 
     async def _summary(self, form, period, report, section="overview"):
         text = self._render(section, report)

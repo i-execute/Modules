@@ -630,44 +630,42 @@ def test_dialog_names_and_sticker_links_stay_local():
     run(scenario)
 
 
-def test_rich_inline_and_html_fallback():
-    from feroku.inline.screens import Screens
-    from feroku.inline.types import InlineMessage
+def raw_bot(m):
+    bot = AsyncMock(return_value=True)
+    bot.add_event_handler = Mock()
+    bot.remove_event_handler = Mock()
+    bot.session = SimpleNamespace(dc_id=2)
+    m.inline = SimpleNamespace(_bot_client=bot, bot_username="test_bot", bot_id=42, form=AsyncMock())
+    m._premium = True
+    return bot
 
+
+def test_rich_inline_without_chart():
     async def scenario(m):
-        m._premium = True
-        manager = SimpleNamespace(_units={"uid": {"force_me": True}}, _custom_map={}, bot=AsyncMock())
-        manager._bind_screen = Screens._bind_screen.__get__(manager)
-        manager.bot._client.upload_file.side_effect = TimeoutError()
-        form = InlineMessage(manager, "uid", "id")
-        await m._summary(form, "day", m._report("day"))
-        edit = manager.bot.edit_rich_message
-        rich = edit.await_args.kwargs["rich_message"]
-        assert isinstance(rich, tl.InputRichMessageHTML)
-        assert rich.html.count("<tg-button ") == len(manager._custom_map) == 12
-        assert rich.html.count("<tg-emoji ") == 13
-        assert edit.await_args.kwargs["reply_markup"] is None
-        assert all(row["force_me"] for row in manager._custom_map.values())
-        previous = set(manager._custom_map)
-        week = next(row for row in manager._custom_map.values() if row["args"] == ("overview", "week"))
-        await week["handler"](form, *week["args"])
-        assert manager._custom_map and previous.isdisjoint(manager._custom_map)
+        bot = raw_bot(m)
+        bot.upload_file.side_effect = TimeoutError()
+        m._listen()
+        panel = stats._Panel(1, 77)
+        panel.inline_id = tl.InputBotInlineMessageID64(2, 77, 51, 123)
+        m._panels[panel.key] = panel
+        await m._summary(panel, "day", m._report("day"))
+        assert len(panel.actions) == 12
         for lang in (m.strings, m.strings_ru):
             m.strings = lang
             for section in "messages media dialogs commands modules inline runtime activity more records settings".split():
-                await m._page(form, section, "day")
-                rich = edit.await_args.kwargs["rich_message"]
-                assert bytes(rich) and "<tg-button " in rich.html and "<tg-emoji " in rich.html
-            await m._edit(form, lang["loading"], [])
-            assert not manager._custom_map
-            assert "5891211339170326418" in edit.await_args.kwargs["rich_message"].html
-        call = AsyncMock()
-        call.inline_manager = manager
-        call.unit_id = "uid"
-        call.edit.side_effect = [ValueError(), True]
-        await m._page(call, "more", "day")
-        assert call.edit.await_args.args[0].startswith("<b>Statistics")
-        assert call.edit.await_args.kwargs["reply_markup"]
+                await m._page(panel, section, "day")
+                edit = bot.await_args.args[0]
+                assert bytes(edit) and isinstance(edit.rich_message, tl.InputRichMessage)
+                assert edit.reply_markup is None and panel.actions
+            await m._edit(panel, lang["loading"], [])
+            assert not panel.actions
+            assert bot.await_args.args[0].rich_message.blocks[0].text.texts[0].document_id == 5891211339170326418
+        panel.inline_id.dc_id = 4
+        bot._call.side_effect = ValueError()
+        with pytest.raises(ValueError):
+            await m._edit(panel, "Test", m._markup("overview", "day"))
+        bot._return_exported_sender.assert_awaited_once_with(bot._borrow_exported_sender.return_value)
+        assert not panel.actions
 
     run(scenario)
 
@@ -691,94 +689,28 @@ def test_account_selects_statistics_ui(premium):
 
 
 def test_statistics_rich_wire_format_and_actions():
-    from feroku.inline.tl import TelethonBot
     from telethon.extensions import BinaryReader
 
     async def scenario(m):
         for size in range(4):
             rows = [[m._button("back", m._page, "overview", "day") for _ in range(size)]] if size else []
-            rich, screen = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
-            with BinaryReader(bytes(TelethonBot._rich_input(rich_message=rich))) as reader:
+            rich, actions = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
+            with BinaryReader(bytes(rich)) as reader:
                 decoded = reader.tgread_object()
             assert decoded.blocks[1].rows[0].cells[0].text.text == "A & B"
             assert decoded.blocks[1].rows[0].cells[1].text.text.text == "2"
             cells = [c for row in decoded.blocks[-1].rows for c in row.cells] if size else []
-            assert len(cells) == len(screen.taps) == size
+            assert len(cells) == len(actions) == size
             if cells:
                 assert sum(c.colspan or 1 for c in cells) == 4
             for cell in cells:
-                assert cell.text.type.data.decode() in screen.taps
+                assert cell.text.type.data in actions
                 icon = cell.text.text.texts[0]
                 assert isinstance(icon, tl.TextCustomEmoji)
                 assert (icon.document_id, icon.alt) == stats.ICONS["back"]
-        rich, screen = m._rich_view("<b>App</b>", [[{"text": "Open", "url": "https://t.me/test/myapp"}]])
+        rich, actions = m._rich_view("<b>App</b>", [[{"text": "Open", "url": "https://t.me/test/myapp"}]])
         assert rich.blocks[-1].rows[0].cells[0].text.type.url == "https://t.me/test/myapp"
-        assert not screen.taps
-
-    run(scenario)
-
-
-def test_premium_native_retry_preserves_icons_and_actions():
-    async def scenario(m):
-        m._premium = True
-        call = AsyncMock()
-        call.inline_manager = SimpleNamespace(_bind_screen=Mock())
-        call.unit_id = "uid"
-        call.edit.side_effect = [TypeError(), True]
-        await m._summary(call, "day", m._report("day"))
-        rich = call.edit.await_args.kwargs["rich_message"]
-        assert all(isinstance(row, tl.PageBlockButtonRow) for row in rich.blocks[2:4])
-        assert [len(row.buttons) for row in rich.blocks[2:4]] == [2, 2]
-        periods = rich.blocks[2].buttons + rich.blocks[3].buttons
-        assert len(periods) == 4 and isinstance(periods[0].text.texts[1], tl.TextBold)
-        assert all(isinstance(button, tl.PageButton) for button in periods)
-        html = call.edit.await_args_list[0].kwargs["rich_message"].html
-        screen = call.inline_manager._bind_screen.call_args.args[1]
-        assert len(screen.taps) == html.count("<tg-button ") == 12
-        assert all(data in html for data in screen.taps)
-        assert html.count("<tg-emoji ") == 13
-        assert call.edit.await_args.kwargs["reply_markup"] is None
-
-    run(scenario)
-
-
-def test_rich_chart_upload_and_period_switch():
-    from feroku.inline.screens import Screens
-    from feroku.inline.types import InlineMessage
-    from telethon.extensions import BinaryReader
-
-    async def scenario(m):
-        m._premium = True
-        client = AsyncMock()
-        client.get_input_entity.return_value = tl.InputPeerSelf()
-        client.upload_file.return_value = tl.InputFile(1, 1, "Statistics.png", "")
-        client.return_value = SimpleNamespace(photo=tl.Photo(14, 42, b"photo", NOW, [], 1))
-        bot = SimpleNamespace(_client=client, edit_rich_message=AsyncMock())
-        manager = SimpleNamespace(_units={"uid": {"force_me": True}}, _custom_map={}, bot=bot)
-        manager._bind_screen = Screens._bind_screen.__get__(manager)
-        form = InlineMessage(manager, "uid", "id")
-        await m._summary(form, "day", m._report("day"))
-        for period in ("day", "week"):
-            if period == "week":
-                week = next(row for row in manager._custom_map.values() if row["args"] == ("overview", "week"))
-                await week["handler"](form, *week["args"])
-            kwargs = bot.edit_rich_message.await_args.kwargs
-            assert kwargs["inline_message_id"] == "id" and kwargs["reply_markup"] is None
-            with BinaryReader(bytes(kwargs["rich_message"])) as reader:
-                decoded = reader.tgread_object()
-            assert decoded.files[0].photo.id == 14 and decoded.files[0].id == "chart"
-            assert decoded.html.count('src="tg://photo?id=chart"') == 1
-            assert decoded.html.count("<tg-button-row ") == 2
-            assert decoded.html.rindex("</tg-button-row>") < decoded.html.index("<img ")
-            assert "<table" not in decoded.html.split("<img ")[0]
-            assert decoded.html.count("<tg-button ") == len(manager._custom_map) == 12
-            assert all(data in decoded.html for data in manager._custom_map)
-            assert m._report(period)["start"] in decoded.html
-            assert isinstance(client.call_args.args[0], stats.functions.messages.UploadMediaRequest)
-            with Image.open(client.upload_file.await_args.args[0]) as image:
-                image.verify()
-        assert client.upload_file.await_count == 2
-        m._client.send_file.assert_not_called()
+        assert not actions
 
     run(scenario)
 
@@ -790,47 +722,72 @@ def test_rich_chart_upload_and_period_switch():
     (20, 10, True, 20),
 ])
 def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
-    from feroku.inline.core import InlineManager
+    from telethon.extensions import BinaryReader
 
     async def scenario(m):
-        m._premium = True
-        manager = InlineManager(m._client, m._db, m.allmodules)
-        manager._find_caller_sec_map = Mock(return_value=None)
-        manager._bot = AsyncMock()
-        manager.bot._client.upload_file.side_effect = TimeoutError()
-        m.inline = manager
+        bot = raw_bot(m)
+        bot.get_input_entity.return_value = tl.InputPeerUser(1, 123)
+        bot.upload_file.return_value = tl.InputFile(1, 1, "Statistics.png", "")
+        m._client = AsyncMock()
+        m._client.get_input_entity.side_effect = lambda v: tl.InputPeerUser(42 if v == "test_bot" else 77, 123)
+        inline_id = tl.InputBotInlineMessageID64(2, 77, 51, 123)
+        rpc = stats.functions.messages
+        edits = []
+
+        async def answer(req):
+            assert bytes(req)
+            if isinstance(req, rpc.UploadMediaRequest):
+                return SimpleNamespace(photo=tl.Photo(14, 42, b"photo", NOW, [], 1))
+            if isinstance(req, rpc.EditInlineBotMessageRequest):
+                assert req.id == inline_id and req.reply_markup is None
+                with BinaryReader(bytes(req.rich_message)) as reader:
+                    edits.append(reader.tgread_object())
+            return True
+
+        async def invoke(req):
+            assert bytes(req)
+            if isinstance(req, rpc.GetInlineBotResultsRequest):
+                await m._raw_update(tl.UpdateBotInlineQuery(2, 1, req.query, ""))
+                result = bot.await_args.args[0]
+                assert isinstance(result, rpc.SetInlineBotResultsRequest)
+                assert result.private and result.cache_time == 0
+                return SimpleNamespace(query_id=2, results=result.results)
+            assert isinstance(req, rpc.SendInlineBotResultRequest)
+            assert req.reply_to.reply_to_msg_id == anchor
+            assert req.reply_to.top_msg_id == (10 if forum else None)
+            await m._raw_update(tl.UpdateBotInlineSend(1, req.id, req.id, msg_id=inline_id))
+            return SimpleNamespace(updates=[tl.UpdateMessageID(51, req.random_id)])
+
+        bot.side_effect = answer
+        m._client.side_effect = invoke
         header = tl.MessageReplyHeader(
             reply_to_msg_id=reply, reply_to_top_id=top, forum_topic=forum
         ) if reply else None
         command = message(50, message=".stat", reply_to=header)
-        monkeypatch.setattr(stats.utils, "answer", AsyncMock())
-        order = []
-
-        async def invoke(uid, target, topic, *, reply_to):
-            order.append(("send", target, topic, reply_to))
-            unit = manager._units[uid]
-            html = unit["rich_message"]
-            assert html.count("<tg-emoji ") == 13 and html.count("<tg-button ") == 12
-            assert unit["force_me"]
-            unit["inline_message_id"] = "inline-id"
-            unit["future"].set()
-            return message(51)
-
-        async def edit(**kwargs):
-            order.append("edit")
-            assert kwargs["rich_message"].html.count("<tg-emoji ") == 13
-            assert kwargs["inline_message_id"] == "inline-id"
-
-        async def delete(self):
-            assert self is command
-            order.append("delete")
-
-        manager._invoke_unit = invoke
-        manager.bot.edit_rich_message.side_effect = edit
-        monkeypatch.setattr(tl.Message, "delete", delete)
+        monkeypatch.setattr(tl.Message, "delete", AsyncMock())
         await m.stat(command)
-        assert order == [("send", 77, 10 if forum else None, anchor), "edit", "delete"]
-        assert len(manager._custom_map) == 12
+        m.inline.form.assert_not_called()
+        command.delete.assert_awaited_once()
+        panel, = m._panels.values()
+        assert panel.message_id == 51 and panel.result is None
+        old = set(panel.actions)
+        week = next(k for k, (_, args) in panel.actions.items() if args == ("overview", "week"))
+        for user, target in [(2, inline_id), (1, tl.InputBotInlineMessageID64(2, 77, 52, 123))]:
+            await m._raw_update(tl.UpdateInlineBotCallbackQuery(5, user, target, 5, data=week))
+        assert len(edits) == 1
+        for query in (6, 7):
+            await m._raw_update(tl.UpdateInlineBotCallbackQuery(query, 1, inline_id, 5, data=week))
+        assert len(edits) == 2 and old.isdisjoint(panel.actions)
+        assert len(old) == len(panel.actions) == 12
+        for selected, rich in enumerate(edits):
+            assert rich.photos[0].id == rich.blocks[4].photo_id == 14
+            assert [len(row.buttons) for row in rich.blocks[2:4]] == [2, 2]
+            assert isinstance(rich.blocks[2].buttons[selected].text.texts[1], tl.TextBold)
+        with Image.open(bot.upload_file.await_args.args[0]) as image:
+            image.verify()
+        m._detach()
+        bot.remove_event_handler.assert_called_once()
+        assert not m._panels
 
     run(scenario)
 
@@ -1117,5 +1074,20 @@ def test_received_sticker_sets_and_all_dialogs_are_counted():
         assert 'Set &amp; Name</a> <b>1 / 2</b>' in text
         rich, _ = m._rich_view(text, m._markup("media", "day"))
         assert bytes(rich)
+
+    run(scenario)
+
+
+def test_unavailable_rich_result_uses_html_form():
+    async def scenario(m):
+        raw_bot(m)
+        m._client = AsyncMock(return_value=SimpleNamespace(results=[]))
+        m._client.get_input_entity.return_value = tl.InputPeerUser(42, 123)
+        await m.stat(message(50, message=".stat"))
+        m.inline.form.assert_awaited_once()
+        assert m.inline.form.await_args.kwargs["force_me"]
+        assert m.inline.form.await_args.kwargs["text"].startswith("<b>")
+        assert not m._panels
+        m._client.delete_messages.assert_not_called()
 
     run(scenario)
