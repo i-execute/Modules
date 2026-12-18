@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 4, 2)
+__version__ = (2, 5, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -65,6 +65,7 @@ ICONS = {
     "inline": (6030400221232501136, '\U0001f916'),
     "runtime": (6037268453759389862, '\u23f2\ufe0f'),
     "records": (6037428784888549034, '\U0001f947'),
+    "history": (5850317551090800862, "\u23f0"),
     "day": (5850317551090800862, '\u23f0'),
     "week": (5775896410780079073, '\U0001f553'),
     "month": (6037268453759389862, '\u23f2\ufe0f'),
@@ -89,7 +90,11 @@ class Statistics(loader.Module):
         "name": "Statistics",
         "account_stats": "<b>Account Statistics</b>\n<blockquote><b>Folders:</b> <code>{folders}</code>\n<b>Total chats:</b> <code>{chats}</code>\n<b>Archived:</b> <code>{archived}</code></blockquote>\n<blockquote><b>Users:</b> <code>{users}</code>\n<b>Bots:</b> <code>{bots}</code>\n<b>Groups:</b> <code>{groups}</code> (forums: <code>{forums}</code>)\n<b>Channels:</b> <code>{channels}</code>\n<b>Channel direct messages:</b> <code>{monoforums}</code>\n<b>Deleted accounts:</b> <code>{deleted}</code></blockquote>\n<blockquote><b>Contacts:</b> <code>{contacts}</code>\n<b>Blocked:</b> <code>{blocked}</code></blockquote>\n<blockquote><b>Timezone:</b> UTC{timezone_str}\n<b>Current time:</b> {current_time}</blockquote>",
         "overview": "Overview",
-        "navigation": "Messages|Media|Dialogs|Activity|Account|Commands|Modules|Bots|Trackers|More|Mini App|Close",
+        "history": "History",
+        "older": "Earlier",
+        "newer": "Later",
+        "archive": "Old counters",
+        "navigation": "Messages|Media|Dialogs|Commands|History|Records|More|Close",
         "account": "Account",
         "messages": "Sent",
         "incoming": "Received",
@@ -208,7 +213,11 @@ class Statistics(loader.Module):
     strings_ru = {
         "account_stats": "<b>Статистика аккаунта</b>\n<blockquote><b>Папки:</b> <code>{folders}</code>\n<b>Всего чатов:</b> <code>{chats}</code>\n<b>В архиве:</b> <code>{archived}</code></blockquote>\n<blockquote><b>Пользователи:</b> <code>{users}</code>\n<b>Боты:</b> <code>{bots}</code>\n<b>Группы:</b> <code>{groups}</code> (форумы: <code>{forums}</code>)\n<b>Каналы:</b> <code>{channels}</code>\n<b>Личка каналов:</b> <code>{monoforums}</code>\n<b>Удаленные аккаунты:</b> <code>{deleted}</code></blockquote>\n<blockquote><b>Контакты:</b> <code>{contacts}</code>\n<b>Заблокировано:</b> <code>{blocked}</code></blockquote>\n<blockquote><b>Часовой пояс:</b> UTC{timezone_str}\n<b>Текущее время:</b> {current_time}</blockquote>",
         "overview": "Обзор",
-        "navigation": "Текст|Медиа|Чаты|График|Профиль|Команды|Модули|Боты|Учёт|Ещё|Mini App|Закрыть",
+        "history": "История",
+        "older": "Раньше",
+        "newer": "Позже",
+        "archive": "Старые счётчики",
+        "navigation": "Сообщ.|Медиа|Чаты|Команды|История|Рекорды|Ещё|Закрыть",
         "account": "Аккаунт",
         "messages": "Отправлено",
         "incoming": "Получено",
@@ -414,26 +423,45 @@ class Statistics(loader.Module):
         if period == "year":
             return today.replace(month=1, day=1), today
         start, end = map(date.fromisoformat, period.split())
+        if start == end and start <= today and (
+            start.isoformat() in self._data["days"]
+            or start.isoformat() == self._data["legacy"].get("day", [None])[0]
+        ):
+            return start, end
         if not today - timedelta(days=HISTORY - 1) <= start <= end <= today:
             raise ValueError
         return start, end
 
     def _initial(self):
-        old = {}
-        for period in PERIODS:
-            start = self._dates(period)[0]
-            reset = self.get(f"cnt_{period}_reset_ts", 0)
-            if reset and datetime.fromtimestamp(reset, self._tz()).date() == start:
-                old[period] = [start.isoformat(), {k: self.get(f"cnt_{period}_{k}", 0) for k in LEGACY}]
         return dict(
             since=self._now().date().isoformat(),
-            legacy=old,
+            legacy={},
             days={},
             disabled=[],
             salt=secrets.token_hex(16),
             seen={},
             record=[0, ""],
         )
+
+    def _import_counters(self):
+        legacy = self._data.setdefault("legacy", {})
+        for period in PERIODS:
+            if period in legacy:
+                continue
+            reset = self.get(f"cnt_{period}_reset_ts")
+            if not isinstance(reset, (int, float)) or not reset:
+                continue
+            try:
+                start = datetime.fromtimestamp(reset, self._tz()).date()
+            except (ValueError, OverflowError, OSError):
+                continue
+            counts = {}
+            for key in LEGACY:
+                value = self.get(f"cnt_{period}_{key}", 0)
+                if isinstance(value, int) and value > 0:
+                    counts[key] = value
+            if counts:
+                legacy[period] = [start.isoformat(), counts]
 
     async def client_ready(self, client, db):
         self._client, self._db = client, db
@@ -444,7 +472,8 @@ class Statistics(loader.Module):
                 self._premium = bool(getattr(me, "premium", False))
             except Exception as exc:
                 logger.debug("Statistics account status: %s", type(exc).__name__)
-        self._data = self.get("activity_v2") or self._initial()
+        self._data = deepcopy(self.get("activity_v2")) or self._initial()
+        self._import_counters()
         self._disabled = set(self._data["disabled"])
         self._dirty = True
         self._names = OrderedDict()
@@ -514,12 +543,7 @@ class Statistics(loader.Module):
         today = self._now().date()
         key = today.isoformat()
         days = self._data["days"]
-        if key not in days:
-            floor = (today - timedelta(days=HISTORY - 1)).isoformat()
-            for old in list(days):
-                if old < floor:
-                    del days[old]
-            days[key] = {}
+        days.setdefault(key, {})
         self._dirty = True
         return days[key]
 
@@ -780,7 +804,7 @@ class Statistics(loader.Module):
                     totals[key] += v
             for i in range(24):
                 heat[current.weekday()][i] += row.get(f"h{i}", 0)
-        legacy = self._data["legacy"].get(period)
+        legacy = self._data["legacy"].get("day" if period not in PERIODS and size == 1 else period)
         if legacy and legacy[0] == start.isoformat():
             totals.update(legacy[1])
         hours = [totals[f"h{i}"] for i in range(24)]
@@ -866,7 +890,8 @@ class Statistics(loader.Module):
         t = self.strings
         v = report["totals"]
         fields = {
-            "overview": "ratio active peak change" if compact else "messages incoming commands ratio active peak change",
+            "overview": "active peak" if compact else "messages incoming commands active peak",
+            "history": "messages incoming commands active peak photos videos stickers",
             "messages": "messages incoming replies forwards edits words letters length response reactions_sent reactions_received",
             "media": "photos videos stickers gifs documents music voice voice_s round round_s",
             "dialogs": "active new private groups channels",
@@ -882,7 +907,7 @@ class Statistics(loader.Module):
         if not self._hooks:
             fields["commands"] = "commands"
         if section == "more":
-            return f"<b>Statistics · {t['more']}</b>"
+            return f"<b>Statistics · {t['more']}</b>\n<i>{t['available']} {self._data['since']}</i>"
         heading = t["sentmedia"] if section == "media" else t[section]
         period = report["start"]
         if period != report["end"]:
@@ -960,19 +985,59 @@ class Statistics(loader.Module):
         dates = [b(p, self._page, section, p, active=p == period) for p in PERIODS]
         rows = [dates]
         if section == "overview":
-            items = [
-                b(k, self._page, k, period)
-                for k in ("messages", "media", "dialogs", "activity", "account", "commands", "modules", "inline", "settings", "more")
-            ]
-            items.extend([b("app", self._cloud, period), close])
-            for button, label in zip(items, self.strings["navigation"].split("|")):
+            rows.append([b(k, self._page, k, period) for k in ("messages", "media", "dialogs", "commands")])
+            rows.append([
+                b("history", self._history, period),
+                b("records", self._page, "records", period),
+                b("more", self._page, "more", period),
+                close,
+            ])
+            for button, label in zip(rows[1] + rows[2], self.strings["navigation"].split("|")):
                 button["text"] = label
-            rows.extend(items[i:i + 4] for i in range(0, len(items), 4))
         elif section == "more":
-            rows = [[b(k, self._page, k, period) for k in ("records", "runtime", "wrapped", "chart")], [back, close]]
+            rows = [
+                [b(k, self._page, k, period) for k in ("account", "activity", "modules", "inline")],
+                [b(k, self._page, k, period) for k in ("runtime", "wrapped", "chart", "settings")],
+                [b("app", self._cloud, period), back, close],
+            ]
         else:
             rows.append([back, b("refresh", self._page, section, period, True), b("more", self._page, "more", period), close])
         return rows
+
+    async def _history(self, call, period, selected=None):
+        today = self._now().date().isoformat()
+        saved = set(self._data["days"])
+        legacy = self._data["legacy"]
+        if "day" in legacy:
+            saved.add(legacy["day"][0])
+        dates = sorted(day for day in saved if day < today)
+        b = self._button
+        controls = []
+        if dates:
+            index = dates.index(selected) if selected in dates else len(dates) - 1
+            day = dates[index]
+            report = self._report(f"{day} {day}")
+            text = self._render("history", report)
+            if index:
+                controls.append(b("older", self._history, period, dates[index - 1]))
+            if index + 1 < len(dates):
+                controls.append(b("newer", self._history, period, dates[index + 1]))
+        else:
+            text = f"<b>{self.strings['history']}</b>\n<i>{self.strings['nodata']}</i>"
+        if any(any(values.values()) for _, values in legacy.values()):
+            controls.append(b("archive", self._archive, period))
+        controls.append(b("back", self._page, "overview", period))
+        await self._edit(call, text, [controls])
+
+    async def _archive(self, call, period):
+        lines = [f"<b>{self.strings['archive']}</b>"]
+        for key, (start, counts) in self._data["legacy"].items():
+            if not any(counts.values()):
+                continue
+            lines.append(f"<b>{self.strings[key]} · {start}</b>")
+            metrics = [f"{self.strings[k]} <b>{counts[k]}</b>" for k in LEGACY if counts.get(k)]
+            lines.append("<blockquote>" + "\n".join(metrics) + "</blockquote>")
+        await self._edit(call, "\n".join(lines), [[self._button("back", self._history, period)]])
 
     async def _toggle(self, call, key, period):
         self._tick()
@@ -1075,14 +1140,11 @@ class Statistics(loader.Module):
                     block = tl.PageBlockHeading5 if line.startswith("<b>") else tl.PageBlockParagraph
                     blocks.append(block(self._rich_text(line)))
         if rows and tuple(b.get("_icon") for b in rows[0]) == PERIODS:
-            periods = tl.PageTableRow([
-                tl.PageTableCell(
-                    text=self._rich_button(screen, button), align_center=True,
-                    valign_middle=True, header=button["style"] == "success",
-                )
-                for button in rows[0]
-            ])
-            blocks.insert(2, tl.PageBlockTable(tl.TextPlain(""), [periods], compact=True))
+            buttons = []
+            for button in rows[0]:
+                item = self._rich_button(screen, button)
+                buttons.append(tl.PageButton(item.text, item.type, style=item.style))
+            blocks.insert(2, tl.PageBlockButtonRow(buttons, align_center=True))
             rows = rows[1:]
         controls = [self._rich_button(screen, button) for row in rows for button in row]
         if controls:
@@ -1263,12 +1325,12 @@ class Statistics(loader.Module):
 
     def _draw(self, kind, r):
         t = self.strings
-        image = Image.new("RGB", (1200, 820), "#101722")
+        image = Image.new("L", (1200, 820), 10)
         draw = ImageDraw.Draw(image)
-        ink = "#f2f6ff"
-        dim = "#a2b3cf"
-        green = "#57e5bc"
-        blue = "#85acff"
+        ink = 235
+        dim = 167
+        white = 255
+        gray = 145
 
         def text(x, y, value, size, color=ink, bold=False):
             try:
@@ -1277,8 +1339,8 @@ class Statistics(loader.Module):
                 font = ImageFont.load_default(size)
             draw.text((x, y), str(value), fill=color, font=font)
 
-        draw.rounded_rectangle((56, 46, 70, 67), 6, fill=green)
-        text(86, 42, "FEROKU    /    STATISTICS", 23, green, True)
+        draw.rounded_rectangle((56, 46, 70, 67), 6, fill=white)
+        text(86, 42, "FEROKU    /    STATISTICS", 23, white, True)
         text(60, 88, t[kind], 41, ink, True)
         dates = r["end"] if r["start"] == r["end"] else r["start"] + "   /   " + r["end"]
         text(760, 102, dates, 25, dim)
@@ -1292,9 +1354,9 @@ class Statistics(loader.Module):
         }.get(kind, ("messages", "incoming", "commands"))
         for i, k in enumerate(keys):
             x = 60 + i * 366
-            draw.rounded_rectangle((x, 190, x + 346, 330), 20, fill="#1b293e")
+            draw.rounded_rectangle((x, 190, x + 346, 330), 20, fill=32)
             text(x + 24, 214, t[k], 19, dim)
-            text(x + 24, 254, totals[k], 39, green if i == 0 else ink, True)
+            text(x + 24, 254, totals[k], 39, white if i == 0 else ink, True)
         if kind == "wrapped":
             top = r["ranks"]["cmd"].most_common(1)
             peak = max(r["series"])
@@ -1309,8 +1371,8 @@ class Statistics(loader.Module):
                 x = 60 + (index % 2) * 550
                 y = 382 + index // 2 * 155
                 text(x, y, t[key], 23, dim)
-                text(x, y + 45, value, 34, green if not index else ink, True)
-            text(60, 694, t["change"] + "   " + totals["change"], 25, blue)
+                text(x, y + 45, value, 34, white if not index else ink, True)
+            text(60, 694, t["change"] + "   " + totals["change"], 25, gray)
         elif kind == "heat":
             for day, row in enumerate(r["heat"]):
                 y = 405 + day * 43
@@ -1323,7 +1385,7 @@ class Statistics(loader.Module):
                     draw.rounded_rectangle(
                         (x, y, x + 35, y + 34),
                         6,
-                        fill=(32 + int(scale * 55), 49 + int(scale * 180), 71 + int(scale * 117)),
+                        fill=32 + int(scale * 223),
                     )
         elif kind in ("commands", "modules", "dialogs", "media"):
             if kind == "media":
@@ -1343,7 +1405,7 @@ class Statistics(loader.Module):
                 draw.rounded_rectangle(
                     (370, y + 6, 370 + max(8, int(610 * n / rows[0][1])), y + 28),
                     8,
-                    fill=green if i == 0 else blue,
+                    fill=white if i == 0 else gray,
                 )
                 text(1004, y, n, 23, dim)
         else:
@@ -1353,7 +1415,7 @@ class Statistics(loader.Module):
             values = [sum(series[i : i + step]) for i in range(0, len(series), step)]
             text(60, 375, t["hourly" if hourly else "timeline"], 24, dim)
             if kind == "records":
-                text(580, 375, t["best"] + "   " + str(totals["best"]), 24, green)
+                text(580, 375, t["best"] + "   " + str(totals["best"]), 24, white)
             width = 1080 / max(8, len(values))
             for i, v in enumerate(values):
                 x = int(60 + i * width)
@@ -1361,7 +1423,7 @@ class Statistics(loader.Module):
                 draw.rounded_rectangle(
                     (x, 688 - height, x + int(width * 0.76), 688),
                     4,
-                    fill=green if v and v == max(values) else blue if v else "#2b3d58",
+                    fill=white if v and v == max(values) else gray if v else 55,
                 )
                 if i % max(1, (len(values) + 7) // 8) == 0:
                     label = (
@@ -1370,7 +1432,7 @@ class Statistics(loader.Module):
                         else (date.fromisoformat(r["start"]) + timedelta(days=i * step)).strftime("%d.%m")
                     )
                     text(x, 702, label, 17, dim)
-        draw.line((60, 744, 1140, 744), fill="#263951", width=2)
+        draw.line((60, 744, 1140, 744), fill=50, width=2)
         text(60, 761, f"{t['available']} {self._data['since']}     /     UTC{self._tz_label()}", 20, dim)
         image_file = io.BytesIO()
         image_file.name = "Statistics.png"

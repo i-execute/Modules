@@ -153,7 +153,7 @@ def test_views_use_existing_form():
                 assert form.edit.await_count == 1
                 assert form.edit.await_args.kwargs["reply_markup"]
             rows = m._markup("overview", "day")
-            assert [len(row) for row in rows] == [4] * 4 and all("input" not in b for row in rows for b in row)
+            assert [len(row) for row in rows] == [4] * 3 and all("input" not in b for row in rows for b in row)
             m._account = AsyncMock(side_effect=TimeoutError())
             await m._page(form, "account", "day")
             assert form.edit.await_args_list[-2].args == (lang["loading"],)
@@ -171,6 +171,7 @@ def test_charts_edit_existing_form_without_sending_messages():
             image = form.edit.await_args.kwargs["photo"]
             with Image.open(image) as result:
                 assert result.format == "PNG" and result.size == (1200, 820)
+                assert result.mode == "L"
                 result.verify()
         m._client.send_file.assert_not_called()
 
@@ -643,8 +644,8 @@ def test_rich_inline_and_html_fallback():
         edit = manager.bot.edit_rich_message
         rich = edit.await_args.kwargs["rich_message"]
         assert isinstance(rich, tl.InputRichMessageHTML)
-        assert rich.html.count("<tg-button ") == len(manager._custom_map) == 16
-        assert rich.html.count("<tg-emoji ") == 17
+        assert rich.html.count("<tg-button ") == len(manager._custom_map) == 12
+        assert rich.html.count("<tg-emoji ") == 13
         assert edit.await_args.kwargs["reply_markup"] is None
         assert all(row["force_me"] for row in manager._custom_map.values())
         previous = set(manager._custom_map)
@@ -726,13 +727,15 @@ def test_premium_native_retry_preserves_icons_and_actions():
         call.edit.side_effect = [TypeError(), True]
         await m._summary(call, "day", m._report("day"))
         rich = call.edit.await_args.kwargs["rich_message"]
-        periods = rich.blocks[2].rows[0].cells
-        assert len(periods) == 4 and periods[0].header
+        assert isinstance(rich.blocks[2], tl.PageBlockButtonRow)
+        periods = rich.blocks[2].buttons
+        assert len(periods) == 4 and isinstance(periods[0].text.texts[1], tl.TextBold)
+        assert all(isinstance(button, tl.PageButton) for button in periods)
         html = call.edit.await_args_list[0].kwargs["rich_message"].html
         screen = call.inline_manager._bind_screen.call_args.args[1]
-        assert len(screen.taps) == html.count("<tg-button ") == 16
+        assert len(screen.taps) == html.count("<tg-button ") == 12
         assert all(data in html for data in screen.taps)
-        assert html.count("<tg-emoji ") == 17
+        assert html.count("<tg-emoji ") == 13
         assert call.edit.await_args.kwargs["reply_markup"] is None
 
     run(scenario)
@@ -764,7 +767,10 @@ def test_rich_chart_upload_and_period_switch():
                 decoded = reader.tgread_object()
             assert decoded.files[0].photo.id == 14 and decoded.files[0].id == "chart"
             assert decoded.html.count('src="tg://photo?id=chart"') == 1
-            assert decoded.html.count("<tg-button ") == len(manager._custom_map) == 16
+            assert decoded.html.count("<tg-button-row ") == 1
+            assert decoded.html.index("</tg-button-row>") < decoded.html.index("<img ")
+            assert "<table" not in decoded.html.split("<img ")[0]
+            assert decoded.html.count("<tg-button ") == len(manager._custom_map) == 12
             assert all(data in decoded.html for data in manager._custom_map)
             assert m._report(period)["start"] in decoded.html
             assert isinstance(client.call_args.args[0], stats.functions.messages.UploadMediaRequest)
@@ -803,7 +809,7 @@ def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
             order.append(("send", target, topic, reply_to))
             unit = manager._units[uid]
             html = unit["rich_message"]
-            assert html.count("<tg-emoji ") == 17 and html.count("<tg-button ") == 16
+            assert html.count("<tg-emoji ") == 13 and html.count("<tg-button ") == 12
             assert unit["force_me"]
             unit["inline_message_id"] = "inline-id"
             unit["future"].set()
@@ -811,7 +817,7 @@ def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
 
         async def edit(**kwargs):
             order.append("edit")
-            assert kwargs["rich_message"].html.count("<tg-emoji ") == 17
+            assert kwargs["rich_message"].html.count("<tg-emoji ") == 13
             assert kwargs["inline_message_id"] == "inline-id"
 
         async def delete(self):
@@ -823,7 +829,7 @@ def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
         monkeypatch.setattr(tl.Message, "delete", delete)
         await m.stat(command)
         assert order == [("send", 77, 10 if forum else None, anchor), "edit", "delete"]
-        assert len(manager._custom_map) == 16
+        assert len(manager._custom_map) == 12
 
     run(scenario)
 
@@ -855,5 +861,55 @@ def test_nonpremium_chart_reaches_feroku_as_photo(monkeypatch):
             with Image.open(photo) as image:
                 assert image.format == "PNG"
                 image.verify()
+
+    run(scenario)
+
+
+def test_history_restores_missing_legacy_after_v2_backup_without_double_counting():
+    async def scenario(m):
+        await m.watcher(message(message="test"))
+        await m.on_unload()
+        db = m._db
+        yesterday = NOW - timedelta(days=1)
+        for period, start in (("day", yesterday.date()), ("month", m._dates("month")[0])):
+            db.set("Statistics", f"cnt_{period}_messages", 25)
+            db.set("Statistics", f"cnt_{period}_reset_ts",
+                   int(datetime.combine(start, datetime.min.time(), m._tz()).timestamp()))
+        for _ in range(2):
+            restored = Database(m._client)
+            restored.save = Mock(return_value=True)
+            restored.update(json.loads(json.dumps(db)))
+            await m.client_ready(m._client, restored)
+            assert m._report("day")["totals"]["messages"] == 1
+            assert m._report("month")["totals"]["messages"] == 26
+            form = AsyncMock()
+            await m._history(form, "day")
+            assert "2026-12-16" in form.edit.await_args.args[0]
+            assert "<b>25</b>" in form.edit.await_args.args[0]
+            await m._archive(form, "day")
+            assert "2026-12-01" in form.edit.await_args.args[0]
+            assert restored.get("Statistics", "cnt_day_messages") == 25
+            db = restored
+            await m.on_unload()
+        await m.client_ready(m._client, db)
+
+    run(scenario)
+
+
+def test_history_keeps_old_days_and_navigates_across_gaps():
+    async def scenario(m):
+        m._data["days"]["2023-01-03"] = {"messages": 31}
+        await m.watcher(message(message="test"))
+        m._now = lambda: NOW + timedelta(days=1)
+        await m.watcher(message(2, message="test"))
+        form = AsyncMock()
+        await m._history(form, "day")
+        assert "2026-12-17" in form.edit.await_args.args[0]
+        older = form.edit.await_args.kwargs["reply_markup"][0][0]
+        await older["callback"](form, *older["args"])
+        assert "2023-01-03" in form.edit.await_args.args[0]
+        assert "<b>31</b>" in form.edit.await_args.args[0]
+        m._flush()
+        assert m._db.get("Statistics", "activity_v2")["days"]["2023-01-03"]["messages"] == 31
 
     run(scenario)
