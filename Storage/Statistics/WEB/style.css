@@ -124,3 +124,5 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--frost)}
   @keyframes appear{from{opacity:.5}}
   @keyframes draw{from{transform:scaleX(0)}}
 }
+.title{pointer-events:none}
+@media(max-height:740px){.title{top:14.5%}.title p{margin-top:7px}}
