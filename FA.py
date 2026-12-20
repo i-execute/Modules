@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 2)
+__version__ = (1, 4, 0)
 # meta developer: Execute_forge.t.me
 
 import random
@@ -12,11 +12,13 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from telethon.tl.functions.channels import EditBannedRequest
+from telethon.tl.functions.channels import EditAdminRequest, EditBannedRequest
 from telethon.tl.types import (
     Channel,
     Chat,
     ChatBannedRights,
+    ChatAdminRights,
+    User,
     Message,
     ChannelForbidden,
     ChatForbidden,
@@ -83,14 +85,29 @@ def _fmt_duration(seconds):
     return " ".join(parts)
 
 
+PROMOTE_RIGHTS = ("delete_messages", "ban_users", "pin_messages", "invite_users", "manage_call",
+                  "manage_topics", "change_info", "add_admins")
+
+
 @loader.tds
-class FAD(loader.Module):
+class FA(loader.Module):
     """Feroku Admin Tools: local/global ban, mute, swmute"""
 
     strings = {
+        "ineligible": "<b>Choose an unrestricted group member</b>",
+        "supergroup": "<b>Supergroups only</b>",
+        "already_admin": "<b>Already an administrator</b>",
+        "promoting": "Promote",
+        "permissions": "Delete messages|Ban users|Pin|Invite|Calls|Topics|Chat info|Add admins",
+        "ranks": "Helper|Moderator|Manager",
+        "custom": "Custom permissions",
+        "choose_rights": "Enabled rights (+)",
+        "grant": "Promote",
+        "levels": "Ranks",
+        "granted": "<b>Administrator</b> · {user}",
         "rights_loading": "Checking permissions…",
         "rights_failed": "Could not load chats",
-        "name": "FAD",
+        "name": "FA",
 
         "not_group": "<b>This command works only in groups</b>",
         "no_target": "<b>Reply to a message or provide username/id</b>",
@@ -212,6 +229,17 @@ class FAD(loader.Module):
     }
 
     strings_ru = {
+        "ineligible": "<b>Выбери участника группы без ограничений</b>",
+        "supergroup": "<b>Нужна супергруппа</b>",
+        "already_admin": "<b>Уже администратор</b>",
+        "promoting": "Назначение",
+        "permissions": "Удалять сообщения|Блокировки|Закрепление|Приглашения|Звонки|Темы|Инфо чата|Назначение админов",
+        "ranks": "Помощник|Модератор|Управляющий",
+        "custom": "Выбрать права",
+        "choose_rights": "Включённые права (+)",
+        "grant": "Назначить",
+        "levels": "Ранги",
+        "granted": "<b>Администратор</b> · {user}",
         "rights_loading": "Проверяю права…",
         "rights_failed": "Не удалось загрузить чаты",
         "not_group": "<b>Эта команда работает только в группах</b>",
@@ -345,6 +373,10 @@ class FAD(loader.Module):
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
+        self._promotion_lock = asyncio.Lock()
+        legacy = db.get("FAD", "swmute", None)
+        if legacy and db.get("FA", "swmute", None) is None:
+            db.set("FA", "swmute", legacy)
         me = await client.get_me()
         self._tg_id = me.id if me else getattr(client, "tg_id", None)
 
@@ -658,11 +690,11 @@ class FAD(loader.Module):
 
 
     def _sw_all(self):
-        return dict(self._db.get("FAD", "swmute", {})) if self._db else {}
+        return dict(self._db.get("FA", "swmute", {})) if self._db else {}
 
     def _sw_save(self, data):
         if self._db:
-            self._db.set("FAD", "swmute", data)
+            self._db.set("FA", "swmute", data)
 
     def _sw_add(self, scope, user_id, until):
         data = self._sw_all()
@@ -734,6 +766,118 @@ class FAD(loader.Module):
             else:
                 await utils.answer(message, self.strings["sw_not_muted"])
 
+
+    async def _grantable(self, chat_id, uid):
+        chat = await self._client.get_entity(chat_id, force=True)
+        if not isinstance(chat, Channel) or not chat.megagroup:
+            return (), "supergroup"
+        rights = chat.admin_rights
+        if not chat.creator and not getattr(rights, "add_admins", False):
+            return (), "no_rights"
+        member = await self._client.get_permissions(chat, uid)
+        if getattr(member, "is_banned", False) or getattr(member, "has_left", False):
+            return (), "ineligible"
+        if member.is_admin or member.is_creator:
+            return (), "already_admin"
+        allowed = tuple(
+            name for name in PROMOTE_RIGHTS
+            if (name != "manage_topics" or chat.forum) and (chat.creator or getattr(rights, name, False))
+        )
+        return allowed, None if allowed else "no_rights"
+
+    def _promotion(self, chat_id, uid, label, allowed, selected):
+        t = self.strings
+        labels = dict(zip(PROMOTE_RIGHTS, t["permissions"].split("|")))
+        ranks = t["ranks"].split("|")
+        args = (chat_id, uid, label, allowed)
+        rows = []
+        text = f"<b>{t['promoting']}</b> · {label}"
+        if selected is None:
+            seen = set()
+            for title, limit in zip(ranks, (1, 3, 5)):
+                grants = tuple(k for k in PROMOTE_RIGHTS[:limit] if k in allowed)
+                if not grants or grants in seen:
+                    continue
+                seen.add(grants)
+                rows.append([{"text": title, "callback": self._promote_menu, "args": (*args, grants)}])
+                text += f"\n<blockquote><b>{title}</b> · {', '.join(labels[k] for k in grants)}</blockquote>"
+            rows.append([{"text": t["custom"], "callback": self._promote_menu, "args": (*args, ())}])
+        else:
+            text += f"\n<blockquote>{t['choose_rights']} · <b>{len(selected)}/{len(allowed)}</b></blockquote>"
+            buttons = []
+            for key in allowed:
+                active = key in selected
+                updated = tuple(k for k in allowed if (k in selected) != (k == key))
+                buttons.append({
+                    "text": ("+ " if active else "- ") + labels[key],
+                    "style": "success" if active else "primary",
+                    "callback": self._promote_menu, "args": (*args, updated),
+                })
+            rows.extend(buttons[i:i + 2] for i in range(0, len(buttons), 2))
+            if selected:
+                rows.append([{"text": t["grant"], "style": "success", "callback": self._grant,
+                              "args": (chat_id, uid, selected)}])
+            rows.append([{"text": t["levels"], "callback": self._promote_menu, "args": (*args, None)}])
+        rows.append([{"text": t["btn_close"], "action": "close"}])
+        return text, rows
+
+    async def _promote_menu(self, call, chat_id, uid, label, allowed, selected):
+        if call.sender_id != self._tg_id:
+            return
+        text, rows = self._promotion(chat_id, uid, label, allowed, selected)
+        await call.edit(text, reply_markup=rows)
+
+    async def _grant(self, call, chat_id, uid, selected):
+        if call.sender_id != self._tg_id or uid == self._tg_id or not selected:
+            return
+        await call.edit(f"<b>{self.strings['rights_loading']}</b>", reply_markup=[])
+        try:
+            async with self._promotion_lock:
+                allowed, error = await self._grantable(chat_id, uid)
+                if error or not set(selected).issubset(allowed):
+                    return await call.edit(self.strings[error or "no_rights"], reply_markup=[])
+                user = await self._client.get_entity(uid)
+                rights = ChatAdminRights(**dict.fromkeys(selected, True))
+                await self._client(EditAdminRequest(chat_id, user, rights, ""))
+        except Exception as exc:
+            return await call.edit(self.strings["fail"].format(error=_escape(type(exc).__name__)), reply_markup=[])
+        await call.edit(self.strings["granted"].format(user=self._ulink(user)), reply_markup=[])
+
+    @loader.command(
+        ru_doc="[a] [@юзер|ID|реплай] - назначить администратора по рангу или выбрать права вручную (a).",
+        en_doc="[a] [@user|ID|reply] - promote by rank or choose permissions manually (a).",
+    )
+    async def promote(self, message: Message):
+        """[a] [@user|ID|reply] - promote by rank or choose permissions manually (a)."""
+        if not self._group_check(message):
+            return await utils.answer(message, self.strings["not_group"])
+        args = utils.get_args_raw(message).split()
+        custom = "a" in args
+        if custom:
+            args.remove("a")
+        reply = await message.get_reply_message() if not args else None
+        target = args[0] if len(args) == 1 else getattr(reply, "sender_id", None)
+        if not target:
+            return await utils.answer(message, self.strings["no_target"])
+        form = await self.inline.form(message=message, text=f"<b>{self.strings['rights_loading']}</b>",
+                                      force_me=True, reply_markup=[])
+        if not form:
+            return await utils.answer(message, f"<b>{self.strings['rights_failed']}</b>")
+        try:
+            user = await self._client.get_entity(int(target) if str(target).isdigit() else target)
+            if not isinstance(user, User) or user.deleted:
+                return await form.edit(self.strings["no_target"])
+            if user.id == self._tg_id:
+                return await form.edit(self.strings["self_action"])
+            allowed, error = await self._grantable(message.chat_id, user.id)
+            if error:
+                return await form.edit(self.strings[error])
+            text, rows = self._promotion(
+                message.chat_id, user.id, self._ulink(user), allowed, () if custom else None
+            )
+        except Exception as exc:
+            return await form.edit(self.strings["fail"].format(error=_escape(type(exc).__name__)))
+        await form.edit(text, reply_markup=rows)
 
     @loader.command(ru_doc="<реплай|юзер> [время] [причина] - бан в этом чате", en_doc="<reply|user> [time] [reason] - ban in this chat")
     async def ban(self, message: Message):
@@ -1108,7 +1252,7 @@ class FAD(loader.Module):
             except Exception:
                 pass
         except Exception as e:
-            logger.error("[FAD] Swmute delete error: %s", e)
+            logger.error("[FA] Swmute delete error: %s", e)
         if len(ids) > 1:
             mid = len(ids) // 2
             ok_left = await self._delete_chunk(chat_id, ids[:mid])

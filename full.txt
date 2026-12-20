@@ -10,7 +10,7 @@ Deleter
 DepInvoice
 DevTool
 EmojiClone
-FAD
+FA
 FInfo
 Gift
 Gift2Sticker

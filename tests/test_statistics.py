@@ -153,7 +153,7 @@ def test_views_use_existing_form():
                 assert form.edit.await_count == 1
                 assert form.edit.await_args.kwargs["reply_markup"]
             rows = m._markup("overview", "day")
-            assert [len(row) for row in rows] == [2, 2, 4, 4] and all("input" not in b for row in rows for b in row)
+            assert [len(row) for row in rows] == [4, 4, 4] and all("input" not in b for row in rows for b in row)
             m._account = AsyncMock(side_effect=TimeoutError())
             await m._page(form, "account", "day")
             assert form.edit.await_args_list[-2].args == (lang["loading"],)
@@ -189,7 +189,7 @@ def test_serverless_snapshot_is_restricted_to_owner(tmp_path):
         assert "private message" not in (site / "index.html").read_text()
         if shutil.which("node"):
             js = endpoint.read_text().replace("export default function", "function report")
-            js += "\nif(report({}, {initData:{user:{id:2}}})!==null || !report({}, {initData:{user:{id:1}}}).cards.length)process.exit(1)"
+            js += "\nDate.now=()=>Date.UTC(2026,11,5);if(report({}, {initData:{user:{id:2}}})!==null || !report({}, {initData:{user:{id:1}}}).cards.length)process.exit(1)"
             await asyncio.to_thread(subprocess.run, ["node", "-e", js], check=True)
             await asyncio.to_thread(
                 subprocess.run,
@@ -780,9 +780,9 @@ def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
         assert len(edits) == 2 and old.isdisjoint(panel.actions)
         assert len(old) == len(panel.actions) == 12
         for selected, rich in enumerate(edits):
-            assert rich.photos[0].id == rich.blocks[4].photo_id == 14
-            assert [len(row.buttons) for row in rich.blocks[2:4]] == [2, 2]
-            assert isinstance(rich.blocks[2].buttons[selected].text.texts[1], tl.TextBold)
+            assert rich.photos[0].id == rich.blocks[3].photo_id == 14
+            assert len(rich.blocks[2].rows[0].cells) == 4 and not rich.blocks[2].bordered
+            assert isinstance(rich.blocks[2].rows[0].cells[selected].text.text.texts[1], tl.TextBold)
         with Image.open(bot.upload_file.await_args.args[0]) as image:
             image.verify()
         m._detach()
@@ -1047,7 +1047,7 @@ def test_loading_is_a_single_heading_and_media_has_column_headers():
             text = m._render("media", report)
             assert f"{lang['sent_col']} / {lang['received_col']}" in text
             rich, _ = m._rich_view(text, m._markup("media", "day"))
-            table = next(x for x in rich.blocks if isinstance(x, tl.PageBlockTable))
+            table = next(x for x in rich.blocks if isinstance(x, tl.PageBlockTable) and len(x.rows) > 1)
             assert all(cell.header for cell in table.rows[0].cells)
             gif = next(row for row in table.rows if getattr(row.cells[0].text, "text", "") == "GIF")
             assert gif.cells[1].text.text.text == "3" and gif.cells[2].text.text == "226"
@@ -1089,5 +1089,94 @@ def test_unavailable_rich_result_uses_html_form():
         assert m.inline.form.await_args.kwargs["text"].startswith("<b>")
         assert not m._panels
         m._client.delete_messages.assert_not_called()
+
+    run(scenario)
+
+
+def test_recap_season_boundaries_and_new_year(tmp_path):
+    async def scenario(m):
+        m._data["days"] = {
+            "2025-12-01": {"messages": 800},
+            "2026-03-01": {"messages": 32, "h7": 32, "chat": {"a": 32}},
+            "2026-12-31": {"messages": 4, "incoming": 8, "chat": {"a": 4}},
+            "2027-01-01": {"messages": 50},
+        }
+        m._data["legacy"]["year"] = ["2026-01-01", {"messages": 11}]
+        for current, expected in [
+            ("2026-11-30", None), ("2026-12-01", 2026), ("2027-01-10", 2026), ("2027-01-11", None)
+        ]:
+            m._now = lambda: datetime.fromisoformat(current).replace(tzinfo=m._tz())
+            data = m._payload("week")
+            buttons = [b for row in m._markup("more", "week") for b in row]
+            assert any(b.get("callback") == m._cloud for b in buttons) == bool(expected)
+            if not expected:
+                assert data is None
+                continue
+            assert data["year"] == expected
+            if current == "2026-12-01":
+                assert data["cards"][0][1] == 43
+                continue
+            assert [value for _, value in data["cards"][:3]] == [47, 8, 1]
+            assert data["end"] == "2026-12-31" and data["active"] == 2
+            assert sum(data["months"]) == 36 and data["hours"][7] == 32
+            assert data["best"] == "2026-03-01"
+            m._write_project(tmp_path, data)
+            if shutil.which("node"):
+                js = (tmp_path / "tgcloud/endpoints/Feroku_Statistics.js").read_text()
+                js = js.replace("export default function", "function report")
+                js += """
+for(const [date,allowed] of [
+ ['2026-11-30T20:59:59Z',false],['2026-11-30T21:00:00Z',true],
+ ['2027-01-10T20:59:59Z',true],['2027-01-10T21:00:00Z',false],
+ ['2027-12-01T00:00:00Z',false]]){
+ Date.now=()=>Date.parse(date)
+ for(const id of [1,2]){
+  if(Boolean(report({}, {initData:{user:{id}}}))!==(allowed&&id===1))process.exit(1)
+ }
+}
+"""
+                subprocess.run(["node", "-e", js], check=True)
+
+    run(scenario)
+
+
+def test_season_notice_is_persistent_and_only_for_registered_app():
+    from feroku.inline.core import InlineManager
+
+    async def scenario(m):
+        m.inline = InlineManager(m._client, m._db, m.allmodules)
+        m.inline.bot_username = "my_bot"
+        m.inline._bot = AsyncMock()
+        m._check_url = AsyncMock(return_value="different")
+        m._ensure_app = AsyncMock(return_value=True)
+        await m._season_sync(NOW)
+        m.inline.bot.send_message.assert_not_called()
+        m._check_url.return_value = "verified"
+        m._ensure_app.return_value = False
+        await m._season_sync(NOW)
+        m.inline.bot.send_message.assert_not_called()
+        m._ensure_app.return_value = True
+        await m._season_sync(NOW)
+        m._data = m._restore(m.get("activity_v2"))
+        await m._season_sync(NOW)
+        m.inline.bot.send_message.assert_awaited_once()
+        sent = m.inline.bot.send_message.await_args
+        assert sent.args[0] == 1 and "2026" in sent.args[1]
+        assert "https://t.me/my_bot/statistics" == sent.kwargs["reply_markup"][0][0].type.url
+
+    run(scenario)
+
+
+def test_direct_season_button_requires_current_verified_target():
+    async def scenario(m):
+        m.inline = SimpleNamespace(bot_username="test_bot")
+        m._base_url = lambda: "https://app123.tgcloud.ai/Feroku/Statistics/"
+        link = "https://t.me/test_bot/statistics"
+        m._url_status = ((link, m._base_url()), 0, "verified")
+        m._data["recap_sync"] = m._sync_key(NOW)
+        assert m._markup("more", "week")[-1][0]["url"] == link
+        assert m._markup("settings", "week")[-2][0]["callback"] == m._cloud
+        m.inline.bot_username = "different_bot"
+        assert m._markup("more", "week")[-1][0]["callback"] == m._cloud
 
     run(scenario)

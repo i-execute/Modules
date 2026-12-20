@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 7, 0)
+__version__ = (2, 8, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -201,7 +201,9 @@ class Statistics(loader.Module):
         "off": "Off",
         "text": "Text",
         "reactions": "Reactions",
-        "app": "Mini App",
+        "season": "Available from December 1 through January 10",
+        "invitation": "<b>Your {year} in Telegram</b>\n<blockquote>Your year in review is ready. Open it by January 10.</blockquote>",
+        "app": "Year in review",
         "verify": "Check URL",
         "verify_botfather": "Check in BotFather",
         "missing_app": "Telegram could not find the Statistics link. BotFather will check for existing apps before registration.",
@@ -222,8 +224,9 @@ class Statistics(loader.Module):
         "opening": "<b>Checking Mini App…</b>",
         "deploy": "<b>Publishing Mini App…</b>",
         "configured": "Set TGCLOUD_TOKEN in the module configuration. Use a separate CLI access token.",
-        "notice": "Publish anonymous totals for this period to your Telegram Serverless app. Only your account can request the report. Register this URL in BotFather.",
+        "notice": "Publish your annual totals without names to your Telegram Serverless app. Only your account can request the report. Register this URL in BotFather.",
         "conflict": "Unrelated static files found. Deployment stopped to preserve them.",
+        "app_setup": "Mini App setup",
         "open": "Open Mini App",
         "available": "Activity since",
         "partial": "Some account data is unavailable.",
@@ -336,7 +339,9 @@ class Statistics(loader.Module):
         "off": "Выкл",
         "text": "Текст",
         "reactions": "Реакции",
-        "app": "Мини-приложение",
+        "season": "Доступно с 1 декабря по 10 января включительно",
+        "invitation": "<b>Твой {year} год в Telegram</b>\n<blockquote>Итоги года уже доступны. Загляни в мини-приложение до конца 10 января.</blockquote>",
+        "app": "Итоги года",
         "verify": "Проверить URL",
         "verify_botfather": "Проверить в BotFather",
         "missing_app": "Telegram не нашёл ссылку Statistics. Перед регистрацией проверю список приложений у BotFather.",
@@ -357,8 +362,9 @@ class Statistics(loader.Module):
         "opening": "<b>Проверяю приложение…</b>",
         "deploy": "<b>Публикую приложение…</b>",
         "configured": "Укажи TGCLOUD_TOKEN в конфиге модуля. Нужен отдельный токен CLI.",
-        "notice": "Опубликуй сводку без имён за выбранный период в Telegram Serverless. Запросить отчёт сможет только твой аккаунт. Укажи этот URL в BotFather.",
+        "notice": "Опубликуй итоги года без имён в Telegram Serverless. Запросить отчёт сможет только твой аккаунт. Укажи этот URL в BotFather.",
         "conflict": "Найдены другие статические файлы. Публикация остановлена, чтобы их сохранить.",
+        "app_setup": "Настроить Mini App",
         "open": "Открыть приложение",
         "available": "Наблюдение с",
         "partial": "Часть данных аккаунта недоступна.",
@@ -605,6 +611,7 @@ class Statistics(loader.Module):
             except Exception as exc:
                 logger.debug("Statistics account status: %s", type(exc).__name__)
         self._data = self._restore(self.get("activity_v2"))
+        self._streak_cache = None
         self._import_counters()
         self._disabled = set(self._data["disabled"])
         self._dirty = True
@@ -619,6 +626,7 @@ class Statistics(loader.Module):
         self._cloud_lock = asyncio.Lock()
         self._clock = time.monotonic()
         self._last_check = -1800
+        self._check_day = None
         self._hooks = hasattr(self.allmodules, "subscribe_activity")
         if self._hooks:
             self.allmodules.subscribe_activity(self._event)
@@ -628,7 +636,7 @@ class Statistics(loader.Module):
         self._flush()
         self._url_status = None
         self._url_lock = asyncio.Lock()
-        if self._base_url():
+        if self._base_url() and self._season(self._now()):
             await self._check_url(refresh=True)
         self._worker = self.create_task(self._maintain())
 
@@ -662,16 +670,53 @@ class Statistics(loader.Module):
                 self._expire_panels()
                 self._tick()
                 self._flush()
-                if (
-                    self.config["AUTO_RESTORE"]
-                    and self._base_url()
-                    and time.monotonic() - self._last_check >= 1800
+                now = self._now()
+                day = now.date()
+                if self._base_url() and (
+                    self._check_day != day or time.monotonic() - self._last_check >= 1800
                 ):
+                    self._check_day = day
                     self._last_check = time.monotonic()
                     async with self._cloud_lock:
-                        await self._ensure_app(self._data.get("snapshot_period", "month"))
+                        await self._season_sync(now)
             except Exception as exc:
                 logger.warning("Statistics maintenance: %s", type(exc).__name__)
+
+    @staticmethod
+    def _season(now):
+        if now.month == 12:
+            return now.year
+        if now.month == 1 and now.day <= 10:
+            return now.year - 1
+        return None
+
+    async def _season_sync(self, now):
+        year = self._season(now)
+        if not year:
+            return
+        fresh = self._data.get("recap_sync") == self._sync_key(now)
+        if fresh and self._data.get("recap_notice") == year and not self.config["AUTO_RESTORE"]:
+            return
+        link = self._app_link()
+        if not link or await self._check_url() not in ("verified", "needs_open"):
+            return
+        if not fresh or self.config["AUTO_RESTORE"]:
+            if not await self._ensure_app("year", publish=not fresh):
+                return
+        if self._data.get("recap_notice") == year or self._season(self._now()) != year:
+            return
+        if fresh and not self.config["AUTO_RESTORE"] and not await self._healthy():
+            return
+        markup = self.inline.generate_markup([[{"text": self.strings["open"], "url": link}]])
+        await self.inline.bot.send_message(
+            self._owner, self.strings["invitation"].format(year=year), reply_markup=markup
+        )
+        self._data["recap_notice"] = year
+        self._dirty = True
+        self._flush()
+
+    def _sync_key(self, now):
+        return [now.date().isoformat(), self._base_url(), self.config["timezone_offset"], HEALTH]
 
     def _bucket(self):
         today = self._now().date()
@@ -729,8 +774,9 @@ class Statistics(loader.Module):
         private = message.is_private
         kind = 0 if private else 1 if message.is_group else 2
         direction = "out_" if out else "in_"
-        self._add(**{direction + CHAT_TYPES[kind]: 1})
         bucket = self._bucket()
+        counter = direction + CHAT_TYPES[kind]
+        bucket[counter] = bucket.get(counter, 0) + 1
         chats = bucket.setdefault("chat", {})
         counts = chats.get(tag)
         if not isinstance(counts, list):
@@ -753,9 +799,9 @@ class Statistics(loader.Module):
         elif chat in self._pending:
             self._add(reply_s=int(time.monotonic() - self._pending.pop(chat)), answered=1)
 
-    def _media(self, m):
+    def _media(self, m, out):
         def count(**values):
-            if m.out:
+            if out:
                 self._add(**values)
             else:
                 self._add(**{"in_" + k: v for k, v in values.items()})
@@ -768,7 +814,7 @@ class Statistics(loader.Module):
                         attr.stickerset, "id", None
                     )
                     if pack:
-                        self._rank("pack" if m.out else "in_pack", str(pack))
+                        self._rank("pack" if out else "in_pack", str(pack))
                         self._remember(self._pack_refs, str(pack), attr.stickerset)
                     break
         elif m.photo and not m.web_preview:
@@ -798,24 +844,27 @@ class Statistics(loader.Module):
         if key in self._recent:
             return
         self._remember(self._recent, key, out)
+        values = {}
         if "messages" not in self._disabled:
-            self._add(**{"messages" if out else "incoming": 1})
+            values["messages" if out else "incoming"] = 1
             if out:
-                self._add(
-                    replies=int(bool(message.is_reply)),
-                    forwards=int(bool(message.fwd_from)),
-                    **{f"h{self._now().hour}": 1},
-                )
+                values[f"h{self._now().hour}"] = 1
+                if message.is_reply:
+                    values["replies"] = 1
+                if message.fwd_from:
+                    values["forwards"] = 1
+        if out and "text" not in self._disabled and message.raw_text:
+            values.update(letters=len(message.raw_text), words=len(message.raw_text.split()), texts=1)
+        if out and message.via_bot_id and "inline" not in self._disabled:
+            values["inline"] = 1
+        if values:
+            self._add(**values)
         if "dialogs" not in self._disabled:
             self._dialog(message, chat, out)
         if "media" not in self._disabled and message.media:
-            self._media(message)
+            self._media(message, out)
         if not out:
             return
-        if "text" not in self._disabled and message.raw_text:
-            self._add(letters=len(message.raw_text), words=len(message.raw_text.split()), texts=1)
-        if message.via_bot_id and "inline" not in self._disabled:
-            self._add(inline=1)
         if not self._hooks and "commands" not in self._disabled and not message.fwd_from:
             for prefix in sorted(self.get_prefixes(), key=len, reverse=True):
                 if (message.raw_text or "").startswith(prefix):
@@ -968,12 +1017,16 @@ class Statistics(loader.Module):
         if legacy and legacy[0] == start.isoformat():
             totals.update(legacy[1])
         hours = [totals[f"h{i}"] for i in range(24)]
-        longest = streak = 0
         today = self._now().date()
-        for i in range(HISTORY - 1, -1, -1):
-            active = days.get((today - timedelta(days=i)).isoformat(), {}).get("messages")
-            streak = streak + 1 if active else 0
-            longest = max(longest, streak)
+        key = (today, bool(days.get(str(today), {}).get("messages")))
+        if self._streak_cache is None or self._streak_cache[0] != key or self._streak_cache[1] is not days:
+            longest = streak = 0
+            for i in range(HISTORY - 1, -1, -1):
+                active = days.get((today - timedelta(days=i)).isoformat(), {}).get("messages")
+                streak = streak + 1 if active else 0
+                longest = max(longest, streak)
+            self._streak_cache = (key, days, streak, longest)
+        _, _, streak, longest = self._streak_cache
         record, when = self._data["record"]
         sent = totals["messages"]
         totals.update(active=len(ranks["chat"]), streak=streak, longest=longest)
@@ -1190,11 +1243,15 @@ class Statistics(loader.Module):
                 if not rows or len(rows[-1]) == 4:
                     rows.append([])
                 rows[-1].append(btn)
+            if self._season(self._now()):
+                setup = b("app", self._cloud, "year")
+                setup["text"] = self.strings["app_setup"]
+                rows.append([setup])
             return rows + [[back, close]]
         if section == "account":
             return [[b("refresh", self._page, section, period, True), back, close]]
         dates = [b(p, self._page, section, p, active=p == period) for p in PERIODS]
-        rows = [dates[:2], dates[2:]]
+        rows = [dates]
         if section == "overview":
             rows.append([b(k, self._page, k, period) for k in ("messages", "media", "dialogs", "commands")])
             rows.append([
@@ -1209,8 +1266,18 @@ class Statistics(loader.Module):
             rows = [
                 [b(k, self._page, k, period) for k in ("account", "activity", "modules", "inline")],
                 [b(k, self._page, k, period) for k in ("runtime", "wrapped", "chart", "settings")],
-                [b("app", self._cloud, period), back, close],
+                [back, close],
             ]
+            now = self._now()
+            if self._season(now):
+                link = self._app_link()
+                if (
+                    link and self._url_status and self._url_status[0] == (link, self._base_url())
+                    and self._url_status[2] == "verified" and self._data.get("recap_sync") == self._sync_key(now)
+                ):
+                    rows[-1].insert(0, {"text": self.strings["app"], "url": link, "_icon": "app"})
+                else:
+                    rows[-1].insert(0, b("app", self._cloud, "year"))
         else:
             rows.append([back, b("refresh", self._page, section, period, True), b("more", self._page, "more", period), close])
         return rows
@@ -1368,14 +1435,13 @@ class Statistics(loader.Module):
                 if line:
                     block = tl.PageBlockHeading5 if line.startswith("<b>") else tl.PageBlockParagraph
                     blocks.append(block(self._rich_text(line)))
-        if tuple(b.get("_icon") for row in rows[:2] for b in row) == PERIODS:
-            for index, row in enumerate(rows[:2], start=2):
-                buttons = []
-                for button in row:
-                    item = self._rich_button(actions, key_id, button)
-                    buttons.append(tl.PageButton(item.text, item.type, style=item.style))
-                blocks.insert(index, tl.PageBlockButtonRow(buttons, align_center=True))
-            rows = rows[2:]
+        if rows and tuple(b.get("_icon") for b in rows[0]) == PERIODS:
+            cells = [
+                tl.PageTableCell(text=self._rich_button(actions, key_id, button), align_center=True)
+                for button in rows[0]
+            ]
+            blocks.insert(2, tl.PageBlockTable(tl.TextPlain(""), [tl.PageTableRow(cells)], compact=True))
+            rows = rows[1:]
         controls = [self._rich_button(actions, key_id, button) for row in rows for button in row]
         if controls:
             table_rows = []
@@ -1497,9 +1563,7 @@ class Statistics(loader.Module):
                 try:
                     photo = await asyncio.wait_for(self._upload_chart(image), 25)
                     rich, actions = self._rich_view(text, reply_markup, call.key)
-                    index = 2
-                    while index < len(rich.blocks) and isinstance(rich.blocks[index], tl.PageBlockButtonRow):
-                        index += 1
+                    index = 3 if reply_markup and tuple(b.get("_icon") for b in reply_markup[0]) == PERIODS else 2
                     caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
                     rich.blocks.insert(index, tl.PageBlockPhoto(photo.id, caption))
                     rich.photos = [photo]
@@ -1826,18 +1890,42 @@ class Statistics(loader.Module):
                     pass
                 await proc.wait()
 
-    def _payload(self, period):
-        report = self._report(period)
+    def _payload(self, period="year"):
+        now = self._now()
+        year = self._season(now)
+        if not year:
+            return None
+        start = date(year, 1, 1)
+        end = min(now.date(), date(year, 12, 31))
         keys = "messages incoming active commands photos videos voice stickers replies forwards".split()
+        totals = Counter()
+        months = [0] * 12
+        hours = [0] * 24
+        dialogs = set()
+        peak = active = 0
+        best = None
+        for day, row in self._data["days"].items():
+            if not day.startswith(f"{year}-") or day > str(end):
+                continue
+            sent = row.get("messages", 0)
+            totals.update({k: row[k] for k in keys if k in row})
+            months[int(day[5:7]) - 1] += sent
+            dialogs.update(row.get("chat", {}))
+            if sent:
+                active += 1
+                for hour in range(24):
+                    hours[hour] += row.get(f"h{hour}", 0)
+                if sent > peak or (sent == peak and day < best):
+                    best, peak = day, sent
+        legacy = self._data["legacy"].get("year")
+        if legacy and legacy[0] == str(start):
+            totals.update(legacy[1])
+        totals["active"] = len(dialogs)
         return dict(
-            start=report["start"],
-            end=report["end"],
-            updated=self._now_str(),
-            cards=[[self.strings[k], report["totals"][k]] for k in keys],
-            series=report["series"],
-            hours=report["hours"],
-            heat=report["heat"],
-            labels=[self.strings[k] for k in ("timeline", "hourly", "heat", "days", "snapshot")],
+            year=year, start=str(start), end=str(end), updated=self._now_str(),
+            cards=[[self.strings[k], totals[k]] for k in keys],
+            months=months, hours=hours, active=active, best=best, peak=peak,
+            offset=self.config["timezone_offset"],
         )
 
     def _write_project(self, root, payload):
@@ -1847,12 +1935,20 @@ class Statistics(loader.Module):
         (dist / "index.html").write_text(APP_HTML, encoding="utf-8")
         endpoints = root / "tgcloud" / "endpoints"
         endpoints.mkdir(parents=True, exist_ok=True)
-        source = (
-            "export default function (input, ctx) {\n"
-            f"  if (ctx.initData?.user?.id !== {int(self._owner)}) return null;\n"
-            f"  return {json.dumps(payload, separators=(',', ':'))};\n"
-            "}\n"
-        )
+        source = "export default function () { return null; }"
+        if payload:
+            year = payload["year"]
+            tz = timezone(timedelta(hours=payload["offset"]))
+            opens = int(datetime(year, 12, 1, tzinfo=tz).timestamp()) * 1000
+            closes = int(datetime(year + 1, 1, 11, tzinfo=tz).timestamp()) * 1000
+            source = (
+                "export default function (input, ctx) {\n"
+                f"  if (ctx.initData?.user?.id !== {int(self._owner)}) return null;\n"
+                "  const now = Date.now();\n"
+                f"  if (now < {opens} || now >= {closes}) return null;\n"
+                f"  return {json.dumps(payload, separators=(',', ':'))};\n"
+                "}\n"
+            )
         (endpoints / "Feroku_Statistics.js").write_text(source, encoding="utf-8")
         self._write_routes(root, {})
 
@@ -1901,7 +1997,8 @@ class Statistics(loader.Module):
                 await asyncio.to_thread(path.write_bytes, content)
 
     async def _publish(self, period, check_only=False):
-        payload = self._payload(period)
+        sync_key = self._sync_key(self._now())
+        payload = self._payload()
         with tempfile.TemporaryDirectory(prefix="feroku-stats-") as tmp:
             root = Path(tmp)
             await asyncio.to_thread(self._write_project, root, payload)
@@ -1934,8 +2031,9 @@ class Statistics(loader.Module):
             else:
                 targets.append("dist")
             await self._cli(root, "push", *targets)
-        self._data["snapshot"] = payload["updated"]
-        self._data["snapshot_period"] = period if period in PERIODS else "month"
+        self._data["snapshot"] = payload["updated"] if payload else "-"
+        self._data["recap_sync"] = sync_key
+        self._data["snapshot_period"] = "year"
         self._dirty = True
         self._flush()
         return True
@@ -2169,6 +2267,9 @@ class Statistics(loader.Module):
     async def _cloud(self, call, period, publish=False, refresh=False):
         t = self.strings
         rows = [[self._button("back", self._page, "overview", period)]]
+        if not self._season(self._now()):
+            await self._edit(call, t["season"], reply_markup=rows)
+            return
         url = self._base_url()
         if not url:
             await self._edit(call, t["configured"], reply_markup=rows)
@@ -2222,81 +2323,168 @@ class Statistics(loader.Module):
         await self._edit(call, "\n".join(lines), reply_markup=rows)
 
 
-HEALTH = "Feroku/Statistics/v2"
+HEALTH = "Feroku/Statistics/v3"
 APP_HTML = """<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Feroku · Statistics</title>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Feroku · Year in review</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:auto;max-width:780px;padding:24px 16px 40px;background:radial-gradient(ellipse at 90% 0,#17364b,transparent 420px),#090f19;color:#eff6ff;font:15px system-ui;font-variant-numeric:tabular-nums}
-header{display:flex;align-items:center;gap:9px;color:#67ebcd;letter-spacing:3px;font-size:12px;font-weight:750}
-header:before{content:"";width:21px;height:20px;background:linear-gradient(90deg,#61e2ca 24%,transparent 24% 38%,#61e2ca 38% 62%,transparent 62% 76%,#61e2ca 76%);clip-path:polygon(0 60%,38% 60%,38% 0,65% 0,65% 30%,100% 30%,100% 100%,0 100%)}
-h1{font-size:34px;letter-spacing:-1px;margin:12px 0 0}
-p,footer,#legend{color:#a6bad2;font-size:13px;margin:6px 0 18px}
-main{display:flex;flex-direction:column;gap:12px}
-section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-article,figure{background:#121e2e;border:1px solid #ffffff12;border-radius:20px;padding:16px;margin:0;color:#bdcbe1;font-size:13px}
-strong{display:block;color:white;font-size:clamp(23px,6vw,32px);letter-spacing:-1px;margin-top:8px;overflow-wrap:anywhere}
-#totals article:first-child{background:linear-gradient(125deg,#174442,#112d34);color:#abf3df}
-#totals article:first-child strong{color:#77f2cd}
-#totals article:last-child{background:linear-gradient(120deg,#21365b,#1a2342)}
-nav{display:flex;background:#0a1322;border-radius:14px;padding:4px;gap:4px;margin-bottom:16px}
-button{color:#bccde4;background:transparent;border:0;border-radius:11px;padding:9px 5px;flex:1;font:600 12px system-ui;cursor:pointer}
-button.active{background:#78efd2;color:#0b2830}
-canvas{width:100%;height:186px;display:block}
-#legend{display:flex;justify-content:space-between;margin:10px 0 0}
-footer{margin-top:20px;text-align:center}
-@media(min-width:620px){#details{grid-template-columns:repeat(4,1fr)}article,figure{padding:21px}}
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#080808;color:#fafafa;font-variant-numeric:tabular-nums}
+body{margin:auto;max-width:620px;padding:calc(16px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+header,nav,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header,footer,.tag{font:600 12px ui-monospace,monospace;letter-spacing:1.6px;color:#ccc}
+header{margin:4px 2px 18px}
+header b{color:white;letter-spacing:3px}
+section{margin-bottom:14px;overflow:hidden;border-radius:22px;border:1px solid #303030;background:#141414;padding:18px}
+#sky{position:relative;isolation:isolate;background:#111;height:262px;display:flex;flex-direction:column;justify-content:space-between}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+h1,h2,p{margin:0}
+h1{font-size:clamp(42px,14vw,74px);letter-spacing:-.06em;line-height:1.08}
+h2{font-size:20px;letter-spacing:-.04em}
+#title{font-size:18px;font-weight:550}
+#dates{font:13px ui-monospace,monospace;color:#ddd}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+article{border-radius:16px;padding:14px;background:#1a1a1a;overflow-wrap:anywhere}
+article:first-child{background:linear-gradient(130deg,#fff,#bbb);color:#111}
+strong{display:block;font-size:clamp(21px,6.6vw,34px);line-height:1.3;letter-spacing:-.045em}
+small{display:block;font-size:13px;opacity:.85}
+nav{margin:12px 0}
+button{color:#ccc;border:0;border-radius:14px;font:inherit;min-height:44px;background:#242424;flex:1;cursor:pointer}
+button[aria-pressed=true]{color:#111;background:#eee}
+#bars{height:112px;display:flex;align-items:end;gap:4px}
+i{flex:1;border-radius:4px 4px 1px 1px;background:#585858;min-height:2px}
+i.high{background:linear-gradient(white,#aaa)}
+#axis,.line{font-size:13px;color:#ccc;padding:8px 0}
+#axis{display:flex;justify-content:space-between}
+#peak{border-top:1px solid #333;padding-top:12px;margin-top:8px;font-size:15px}
+#record{background:repeating-radial-gradient(ellipse at 115% 150%,#333 0 1px,transparent 2px 11px),#151515}
+#record strong{font-size:34px}
+#details .line{border-bottom:1px solid #292929}
+.line b{color:#fff;text-align:right}
+footer{letter-spacing:0;font-weight:400}
+#status{padding:24px;line-height:1.5;text-align:center}
 </style></head>
-<body><header>FEROKU</header><h1>Statistics</h1><p id="range"></p>
-<main><section id="totals"></section><figure hidden><nav></nav><canvas></canvas><div id="legend"></div></figure><section id="details"></section></main><footer></footer>
-<script>
-const app=window.Telegram?.WebApp, el=s=>document.querySelector(s);
-const ru=app?.initDataUnsafe?.user?.language_code==='ru';
-const fail=()=>el('#range').textContent=ru?'Открой приложение из Telegram с аккаунта владельца.':'Open in Telegram with the owner account.';
-function render(data){
- const {start,end,updated,cards,labels,series,hours,heat}=data;
- el('#range').textContent=start+'  /  '+end;
- for(const [label,value] of cards){
-  const tile=document.createElement('article'),n=document.createElement('strong');
-  tile.textContent=label;n.textContent=value.toLocaleString();tile.append(n);el(el('#totals').childElementCount<2?'#totals':'#details').append(tile)
- }
- el('figure').hidden=false;
- let mode=0;
- function plot(){
-  const c=el('canvas'),x=c.getContext('2d'),w=c.clientWidth;
-  c.width=w*2;c.height=372;x.scale(2,2);
-  document.querySelectorAll('button').forEach((b,i)=>b.className=i===mode?'active':'');
-  if(mode===2){
-   const max=Math.max(1,...heat.flat()),dw=(w-35)/24;
-   heat.forEach((row,i)=>{
-    x.fillStyle='#bdcbe1';x.fillText(labels[3].split(' ')[i],0,i*26+15);
-    row.forEach((v,j)=>{x.fillStyle='rgba(90,231,189,'+(.09+.91*v/max)+')';x.fillRect(35+j*dw,i*26,dw-2,22)})
-   })
-  }else{
-   const a=mode?hours:series,step=Math.ceil(a.length/50),v=[];
-   for(let i=0;i<a.length;i+=step)v.push(a.slice(i,i+step).reduce((s,n)=>s+n,0));
-   const max=Math.max(1,...v),dx=w/Math.max(7,v.length);
-   x.fillStyle='#283952';
-   for(let i=0;i<5;i++)x.fillRect(0,8+43*i,w,1);
-   const gradient=x.createLinearGradient(0,6,0,180);
-   gradient.addColorStop(0,'#93b7ff');gradient.addColorStop(1,'#4260a4');
-   v.forEach((n,i)=>{const h=2+170*n/max;x.fillStyle=n===max?'#5ae7bd':gradient;x.beginPath();x.roundRect(dx*i,180-h,dx*.78,h,4);x.fill()})
-  }
-  const peak=mode===2?Math.max(...heat.flat()):Math.max(...(mode?hours:series));
-  const legend=el('#legend');
-  legend.replaceChildren();
-  for(const value of [mode?'00:00':start,(ru?'Пик ':'Peak ')+peak,mode?'23:59':end]){
-   const label=document.createElement('span');label.textContent=value;legend.append(label)
-  }
- }
- labels.slice(0,3).forEach((s,i)=>{const b=document.createElement('button');b.textContent=s;b.onclick=()=>{mode=i;plot()};el('nav').append(b)});
- el('footer').textContent=labels[4]+' · '+updated;window.addEventListener('resize',plot);plot()
+<body><header><b>FEROKU</b><span id="edition"></span></header>
+<p id="status" role="status"></p>
+<main hidden>
+<section id="sky"><canvas aria-hidden="true"></canvas><div><p id="title"></p><h1></h1></div><p id="dates"></p></section>
+<div class="grid"></div>
+<section style="margin-top:14px"><h2></h2><nav></nav><div id="bars" role="img"></div>
+<div id="axis"></div><p id="peak" aria-live="polite"></p></section>
+<section id="record"><p class="tag"></p><strong></strong><p id="best"></p></section>
+<section id="details"></section><footer></footer>
+</main><script>
+const app=window.Telegram?.WebApp, q=s=>document.querySelector(s)
+const ru=app?.initDataUnsafe?.user?.language_code==='ru', tr=(a,b)=>ru?a:b
+const locale=tr('ru-RU','en-US'), fmt=n=>n.toLocaleString(locale)
+document.documentElement.lang=locale
+function add(parent,tag,text){
+ const node=document.createElement(tag)
+ node.textContent=text
+ parent.append(node)
+ return node
 }
-if(ru)el('h1').textContent='Статистика';
-app?.ready();
-el('#range').textContent=ru?'Загружаю статистику…':'Loading statistics…';
-if(!app?.Serverless?.call)fail();
+function winter(){
+ const c=q('canvas'),x=c.getContext('2d'),motion=matchMedia('(prefers-reduced-motion: reduce)')
+ const scene=document.createElement('canvas'),g=scene.getContext('2d')
+ let w,h,flakes,frame,last=0
+ function paint(t){
+  if(!motion.matches&&!document.hidden)frame=requestAnimationFrame(paint)
+  if(t&&t-last<40)return
+  last=t
+  x.drawImage(scene,0,0,w,h)
+  for(const [a,b,r] of flakes){
+   x.fillStyle='rgba(255,255,255,'+(.35+r*.28)+')'
+   x.beginPath()
+   x.arc((a+Math.sin(b+t/2400)*6+w)%w,(b+t*r/65)%h,r,0,7)
+   x.fill()
+  }
+ }
+ function build(){
+  cancelAnimationFrame(frame)
+  w=c.clientWidth;h=c.clientHeight
+  const d=Math.min(devicePixelRatio,2)
+  c.width=scene.width=w*d;c.height=scene.height=h*d
+  x.scale(d,d);g.scale(d,d)
+  let seed=217
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+  const moon=w*.785,glow=g.createRadialGradient(moon,66,21,moon,66,w*.65)
+  glow.addColorStop(0,'#999');glow.addColorStop(.26,'#474747');glow.addColorStop(1,'#101010')
+  g.fillStyle=glow;g.fillRect(0,0,w,h)
+  g.fillStyle='#fff';g.beginPath();g.arc(moon,66,24,0,7);g.fill()
+  for(let layer=0;layer<4;layer++){
+   g.fillStyle=['#999','#555','#242424','#070707'][layer]
+   for(let i=0;i<w+2;i+=2){
+    const y=145+layer*31+Math.sin(i/43+layer*4)*16+Math.cos(i/25)*7+rand()*3
+    g.fillRect(i,y,3,h-y)
+    if(layer>0&&rand()<.22){
+     const height=(10+rand()*19)*layer
+     for(let j=0;j<7;j++){
+      const top=y-height+height*j*.12,r=height*(.035+j*.022)
+      g.beginPath();g.moveTo(i,top);g.lineTo(i-r,top+height*.31)
+      g.lineTo(i+r,top+height*.31);g.fill()
+     }
+    }
+   }
+  }
+  g.fillStyle='#070707';g.fillRect(0,h-40,w,40)
+  flakes=Array.from({length:95},()=>[rand()*w,rand()*h,.4+rand()*1.25])
+  paint(0)
+ }
+ new ResizeObserver(build).observe(c)
+ motion.addEventListener('change',build)
+ document.addEventListener('visibilitychange',build)
+}
+function render(data){
+ const {year,start,end,updated,cards,months,hours,active,best,peak}=data
+ q('main').hidden=false;q('#status').hidden=true
+ q('#edition').textContent=tr('ЗИМА','WINTER')+' / '+year
+ q('#title').textContent=tr('Твой год в Telegram','Your year in Telegram')
+ q('h1').textContent=year
+ const day=s=>new Date(s+'T12:00:00').toLocaleDateString(locale,{month:'short',day:'numeric'})
+ q('#dates').textContent=day(start)+' - '+day(end)+'   /   '+year
+ const names=tr(['Отправлено','Получено','Диалоги','Команды','Фото','Видео','Голосовые','Стикеры','Ответы','Пересылки'],
+ ['Sent','Received','Chats','Commands','Photos','Videos','Voice notes','Stickers','Replies','Forwards'])
+ cards.forEach(([,value],i)=>{
+  if(i<2){
+   const tile=add(q('.grid'),'article','')
+   add(tile,'strong',fmt(value));add(tile,'small',names[i])
+  }else{
+   const row=add(q('#details'),'div','');row.className='line'
+   add(row,'span',names[i]);add(row,'b',fmt(value))
+  }
+ })
+ q('h2').textContent=tr('Когда ты писал','When you sent messages')
+ function plot(mode){
+  const values=mode?hours:months, max=Math.max(...values)
+  const label=i=>mode?String(i).padStart(2,'0')+':00':new Date(year,i,1).toLocaleString(locale,{month:'short'})
+  const bars=q('#bars'),axis=q('#axis')
+  bars.replaceChildren();axis.replaceChildren()
+  bars.setAttribute('aria-label',values.map((n,i)=>label(i)+' '+fmt(n)).join(', '))
+  values.forEach((n,i)=>{
+   const bar=add(bars,'i','')
+   bar.style.height=100*n/(max||1)+'%'
+   if(max&&n===max)bar.className='high'
+   bar.title=label(i)+' · '+fmt(n)
+  })
+  for(const i of mode?[0,6,12,18,23]:[0,3,6,9,11])add(axis,'span',label(i))
+  q('#peak').textContent=max?tr('Пик','Peak')+' · '+label(values.indexOf(max))+' / '+fmt(max):tr('Нет данных по датам','No dated activity')
+  document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===mode)))
+ }
+ tr(['Месяцы','Часы'],['Months','Hours']).forEach((s,i)=>add(q('nav'),'button',s).onclick=()=>plot(i))
+ plot(0)
+ q('.tag').textContent=tr('АКТИВНЫЕ ДНИ','ACTIVE DAYS')
+ q('#record strong').textContent=fmt(active)
+ q('#best').textContent=best?tr('Рекорд','Best day')+' · '+day(best)+' / '+fmt(peak):''
+ q('footer').textContent=tr('Обновлено','Updated')+' · '+updated+' UTC'+(data.offset>=0?'+':'')+data.offset
+ winter()
+}
+app?.ready()
+app?.setHeaderColor?.('#080808')
+q('#status').textContent=tr('Собираем итоги…','Loading your year…')
+function fail(){q('#status').textContent=tr('Итоги доступны владельцу в Telegram с 1 декабря по 10 января.','Open in Telegram as the owner from December 1 through January 10.')}
+if(!app?.Serverless?.call)fail()
 else app.Serverless.call('Feroku_Statistics',{},(error,data)=>error||!data?fail():render(data))
 </script></body></html>"""
