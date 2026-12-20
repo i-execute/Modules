@@ -181,7 +181,7 @@ def test_charts_edit_existing_form_without_sending_messages():
 def test_serverless_snapshot_is_restricted_to_owner(tmp_path):
     async def scenario(m):
         await m.watcher(message(message="private message"))
-        m._write_project(tmp_path, m._payload("day"))
+        m._write_project(tmp_path, m._payload("day"), await m._web())
         site = tmp_path / "dist/Feroku/Statistics"
         assert (site / "health/index.html").read_text() == stats.HEALTH
         endpoint = tmp_path / "tgcloud/endpoints/Feroku_Statistics.js"
@@ -194,7 +194,7 @@ def test_serverless_snapshot_is_restricted_to_owner(tmp_path):
             await asyncio.to_thread(
                 subprocess.run,
                 ["node", "--check"],
-                input=stats.APP_HTML.split("<script>")[-1].split("</script>")[0],
+                input=(await m._web()).split("<script>")[-1].split("</script>")[0],
                 text=True,
                 check=True,
             )
@@ -325,7 +325,7 @@ def test_deleted_endpoint_is_restored_without_replacing_static_files():
             if args == ("fetch",):
                 (root / ".tgcloud").mkdir()
                 manifest = {"other/index.html": {}}
-                for name, body in [("index.html", stats.APP_HTML), ("health/index.html", stats.HEALTH)]:
+                for name, body in [("index.html", await m._web()), ("health/index.html", stats.HEALTH)]:
                     manifest["Feroku/Statistics/" + name] = {"hash": sha256(body.encode()).hexdigest()}
                 (root / ".tgcloud/static.json").write_text(json.dumps({"manifest": manifest}))
             else:
@@ -1120,7 +1120,7 @@ def test_recap_season_boundaries_and_new_year(tmp_path):
             assert data["end"] == "2026-12-31" and data["active"] == 2
             assert sum(data["months"]) == 36 and data["hours"][7] == 32
             assert data["best"] == "2026-03-01"
-            m._write_project(tmp_path, data)
+            m._write_project(tmp_path, data, await m._web())
             if shutil.which("node"):
                 js = (tmp_path / "tgcloud/endpoints/Feroku_Statistics.js").read_text()
                 js = js.replace("export default function", "function report")
@@ -1180,3 +1180,46 @@ def test_direct_season_button_requires_current_verified_target():
         assert m._markup("more", "week")[-1][0]["callback"] == m._cloud
 
     run(scenario)
+
+
+def test_year_story_aggregates_trackers_without_exporting_identities():
+    async def scenario(m):
+        tag = m._tag(77)
+        m._data["days"] = {
+            "2026-01-01": {
+                "messages": 3, "incoming": 7, "h18": 3, "voice_s": 56, "in_round_s": 42,
+                "chat": {tag: [0, 3, 7]}, "cmd": {"stat": 2}, "mod": {"Statistics": 2},
+                "pack": {"secret-set": 2}, "in_pack": {"secret-set": 1}, "out_private": 3,
+                "in_private": 7, "inline": 4, "seconds": 900, "words": 200, "unused_secret": 72,
+            },
+            "2026-01-02": {"messages": 2, "h18": 2, "chat": {tag: [0, 2, 0]}, "cmd": {"stat": 1}},
+            "2026-01-04": {"messages": 1, "h22": 1, "reactions_sent": 2, "buttons": 4},
+            "2025-12-31": {"messages": 900, "cmd": {"ignored": 400}},
+        }
+        m._data["account"] = {"chats": 8, "folders": 3, "phone": "private"}
+        m._names[tag] = "private"
+        data = m._payload()
+        assert data["series"][:4] == [[3, 7], [2, 0], [0, 0], [1, 0]]
+        assert data["heat"][3][18] == 3 and data["hours"][18] == 5
+        assert data["longest"] == 2 and data["streak"] == 0
+        assert data["chats"]["private"] == [5]
+        assert data["account"] == {"chats": 8, "folders": 3}
+        assert data["top"] == {"cmd": [["stat", 3]], "mod": [["Statistics", 2]]}
+        assert data["packs"] == [[2, 1]]
+        assert data["totals"]["in_round_s"] == 42 and data["totals"]["buttons"] == 4
+        assert data["totals"]["active"] == 1 and data["totals"]["words"] == 200
+        assert all(secret not in json.dumps(data) for secret in [tag, "secret-set", "unused_secret", "phone"])
+
+    run(scenario)
+
+
+def test_story_assets_are_complete_and_integrity_checked():
+    directory = PATH.parent / "Storage" / "Statistics" / "WEB"
+    files = {key: (directory / key).read_bytes() for key in stats.WEB_FILES}
+    html = stats.Statistics._bundle(files)
+    assert 'src="winter.js"' not in html and 'href="style.css"' not in html
+    assert html.count("data:font/woff2;base64,") == 4
+    assert "function winter(" in html and "function postcard(" in html
+    files["story.js"] += b" "
+    with pytest.raises(ValueError):
+        stats.Statistics._bundle(files)
