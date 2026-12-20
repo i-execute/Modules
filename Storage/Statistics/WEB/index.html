@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090a0b">
+<title>Feroku · Telegram</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+<header hidden>
+  <div class="track"></div>
+  <div class="toolbar">
+    <button id="contents"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 15h12"/></svg><span></span></button>
+    <button id="share" hidden><svg viewBox="0 0 24 24"><path d="M5 10H3v11h18V10h-2M12 15V2m-5 5 5-5 5 5"/></svg></button>
+    <button id="snow"><svg viewBox="0 0 24 24"><path d="M12 1v22M2.5 6.5l19 11M2.5 17.5l19-11M9 3l3 3 3-3M9 21l3-3 3 3M3 10l4-1-1-4M18 19l-1-4 4-1M3 14l4 1-1 4M18 5l-1 4 4 1"/></svg></button>
+  </div>
+</header>
+<main>
+<section id="cover">
+  <canvas id="landscape" aria-hidden="true"></canvas>
+  <div class="title"><div class="signature"><i></i>Feroku<i></i></div><h1></h1><p></p></div>
+  <div id="status" role="status"></div>
+</section>
+</main>
+<dialog><form method="dialog"><strong>Feroku</strong><button value="close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></svg></button></form><nav></nav></dialog>
+<dialog id="postcard"><form method="dialog"><strong>Feroku</strong><button><svg viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></svg></button></form>
+<img alt=""><a class="pill"></a><small></small></dialog>
+<script src="winter.js"></script>
+<script src="story.js"></script>
+</body>
+</html>
