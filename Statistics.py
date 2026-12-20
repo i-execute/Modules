@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 9, 0)
+__version__ = (2, 9, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -2407,11 +2407,11 @@ class Statistics(loader.Module):
         await self._edit(call, "\n".join(lines), reply_markup=rows)
 
 
-HEALTH = "Feroku/Statistics/v4"
-WEB_URL = "https://raw.githubusercontent.com/i-execute/Modules/116506e30b5088e11c9db482d23099b915447c33/Storage/Statistics/WEB/"
+HEALTH = "Feroku/Statistics/v5"
+WEB_URL = "https://raw.githubusercontent.com/i-execute/Modules/a9d4ab241557414eea360a376cf39007c36f284f/Storage/Statistics/WEB/"
 WEB_FILES = (
     "index.html", "style.css", "winter.js", "story.js",
     "serif-latin.woff2", "serif-cyrillic.woff2", "sans-latin.woff2", "sans-cyrillic.woff2",
     "Cormorant-LICENSE.txt", "Manrope-LICENSE.txt",
 )
-WEB_HASH = "74c646c3fc8e3404267b5849a8b8c478caad39e03b80522a90ebd8380fedb66e"
+WEB_HASH = "0b4577744a946c5dd88c21ed3aaa59aa71ad01ebe2578207e1ba6aa086cc7d1d"
