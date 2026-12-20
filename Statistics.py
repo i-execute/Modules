@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 9, 1)
+__version__ = (2, 9, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -164,7 +164,6 @@ class Statistics(loader.Module):
         "latency": "Mean duration, ms",
         "inline": "Via bots",
         "more": "More",
-        "basic": "Rich view unavailable. Using inline controls.",
         "unknown": "Unavailable",
         "forms": "Forms opened",
         "buttons": "Button taps",
@@ -302,7 +301,6 @@ class Statistics(loader.Module):
         "latency": "Среднее время, мс",
         "inline": "Через ботов",
         "more": "Ещё",
-        "basic": "Rich недоступен. Включено обычное меню.",
         "unknown": "Нет доступа",
         "forms": "Открыто форм",
         "buttons": "Нажатия",
@@ -604,6 +602,7 @@ class Statistics(loader.Module):
         self._owner = client.tg_id
         self._rich_bot = None
         self._panels = OrderedDict()
+        self._premium = False
         if hasattr(client, "get_me"):
             try:
                 me = await asyncio.wait_for(client.get_me(), 10)
@@ -1329,17 +1328,16 @@ class Statistics(loader.Module):
         await self._page(call, "settings", period)
 
     async def _close(self, call):
-        if isinstance(call, _Panel):
-            if call.message_id:
-                await self._client.delete_messages(call.chat_id, [call.message_id])
-            else:
-                await self._edit(call, f"<b>{self.strings['close']}</b>", [])
-            self._panels.pop(call.key, None)
-            return
-        if await call.delete():
-            await call.unload()
+        if call.message_id:
+            await self._client.delete_messages(call.chat_id, [call.message_id])
+        else:
+            await self._edit(call, f"<b>{self.strings['close']}</b>", [])
+        self._panels.pop(call.key, None)
 
     def _rich_label(self, key, label, active=False):
+        if not self._premium:
+            text = tl.TextPlain(label)
+            return tl.TextBold(text) if active else text
         doc, alt = ICONS.get(key, ICONS["overview"])
         title = tl.TextPlain(" " + label)
         return tl.TextConcat([tl.TextCustomEmoji(doc, alt), tl.TextBold(title) if active else title])
@@ -1524,12 +1522,16 @@ class Statistics(loader.Module):
                 if not panel.actions:
                     await self._page(panel, "overview", "day")
 
-    async def _upload_chart(self, image):
+    async def _upload_photo(self, image):
         bot = self._rich_bot
         peer = await bot.get_input_entity(self._owner)
-        image.seek(0)
-        file = await bot.upload_file(image, file_name=image.name)
-        uploaded = await bot(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
+        if isinstance(image, str):
+            media = tl.InputMediaPhotoExternal(image)
+        else:
+            image.seek(0)
+            file = await bot.upload_file(image, file_name=image.name)
+            media = tl.InputMediaUploadedPhoto(file)
+        uploaded = await bot(functions.messages.UploadMediaRequest(peer, media))
         photo = uploaded.photo
         return tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
 
@@ -1558,31 +1560,21 @@ class Statistics(loader.Module):
         text = "\n".join(line.strip() for line in text.splitlines() if line.strip())
         if not text.startswith("<b>"):
             text = f"<b>Statistics</b>\n<blockquote>{text}</blockquote>"
-        if isinstance(call, _Panel):
-            if image is not None:
-                try:
-                    photo = await asyncio.wait_for(self._upload_chart(image), 25)
-                    rich, actions = self._rich_view(text, reply_markup, call.key)
-                    index = 3 if reply_markup and tuple(b.get("_icon") for b in reply_markup[0]) == PERIODS else 2
-                    caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
-                    rich.blocks.insert(index, tl.PageBlockPhoto(photo.id, caption))
-                    rich.photos = [photo]
-                    await self._send_edit(call, rich, actions, text)
-                    return
-                except (BadRequestError, TimeoutError, OSError, ValueError, TypeError, AttributeError) as exc:
-                    logger.debug("Statistics chart: %s", type(exc).__name__)
-            text = fallback or text
-            rich, actions = self._rich_view(text, reply_markup, call.key)
-            await self._send_edit(call, rich, actions, text)
-            return
         if image is not None:
             try:
-                image.seek(0)
-                if await call.edit(text, photo=image, reply_markup=reply_markup) is not False:
-                    return
-            except Exception as exc:
-                logger.debug("Statistics photo: %s", type(exc).__name__)
-        await call.edit(fallback or text, reply_markup=reply_markup)
+                photo = await asyncio.wait_for(self._upload_photo(image), 25)
+                rich, actions = self._rich_view(text, reply_markup, call.key)
+                index = 3 if reply_markup and tuple(b.get("_icon") for b in reply_markup[0]) == PERIODS else 2
+                caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
+                rich.blocks.insert(index, tl.PageBlockPhoto(photo.id, caption))
+                rich.photos = [photo]
+                await self._send_edit(call, rich, actions, text)
+                return
+            except (BadRequestError, TimeoutError, OSError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("Statistics chart: %s", type(exc).__name__)
+        text = fallback or text
+        rich, actions = self._rich_view(text, reply_markup, call.key)
+        await self._send_edit(call, rich, actions, text)
 
     async def _page(self, call, section, period, refresh=False):
         if section == "account":
@@ -1591,12 +1583,8 @@ class Statistics(loader.Module):
             try:
                 text = self._account_text(await asyncio.wait_for(self._account(refresh), 90))
                 banner = self.config["banner_url"]
-                if not self._premium and banner and banner.startswith("https://"):
-                    try:
-                        if await call.edit(text, photo=banner, reply_markup=self._markup(section, period)) is not False:
-                            return
-                    except Exception as exc:
-                        logger.debug("Statistics banner: %s", type(exc).__name__)
+                if banner and banner.startswith("https://"):
+                    return await self._edit(call, text, self._markup(section, period), image=banner)
             except Exception:
                 text = self.strings["failure"]
         else:
@@ -1619,34 +1607,24 @@ class Statistics(loader.Module):
     async def stat(self, message: Message):
         """Open account and activity statistics."""
         report = self._report("day")
-        if self._premium:
-            try:
-                form = await self._premium_form(message, report)
-            except Exception as exc:
-                logger.debug("Statistics rich form: %s", type(exc).__name__)
-                form = None
-            if form:
-                try:
-                    async with form.lock:
-                        await self._summary(form, "day", report)
-                except Exception as exc:
-                    logger.warning("Statistics first edit: %s", type(exc).__name__)
-                if message.out:
-                    try:
-                        await message.delete()
-                    except Exception as exc:
-                        logger.debug("Statistics command cleanup: %s", type(exc).__name__)
-                return
-        form = await self.inline.form(
-            message=message, force_me=True, silent=True,
-            text=self._render("overview", report), reply_markup=self._markup("overview", "day"),
-        )
-        if not form:
+        try:
+            panel = await self._rich_form(message, report)
+        except Exception as exc:
+            logger.warning("Statistics rich form: %s", type(exc).__name__)
             await utils.answer(message, self.strings["failure"])
             return
-        await self._summary(form, "day", report)
+        try:
+            async with panel.lock:
+                await self._summary(panel, "day", report)
+        except Exception as exc:
+            logger.warning("Statistics first edit: %s", type(exc).__name__)
+        if message.out:
+            try:
+                await message.delete()
+            except Exception as exc:
+                logger.debug("Statistics command cleanup: %s", type(exc).__name__)
 
-    async def _premium_form(self, message, report):
+    async def _rich_form(self, message, report):
         bot = self._listen()
         self._expire_panels()
         panel = _Panel(self._owner, message.chat_id)

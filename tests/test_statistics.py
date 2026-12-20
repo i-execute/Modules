@@ -144,20 +144,21 @@ def test_message_metrics_and_command_events_are_independent():
 
 def test_views_use_existing_form():
     async def scenario(m):
-        form = AsyncMock()
+        m._edit = AsyncMock()
+        form = stats._Panel(1, 77)
         for lang in (m.strings, m.strings_ru):
             m.strings = lang
             for section in "overview messages media modules dialogs commands runtime settings records inline activity".split():
-                form.edit.reset_mock()
+                m._edit.reset_mock()
                 await m._page(form, section, "day")
-                assert form.edit.await_count == 1
-                assert form.edit.await_args.kwargs["reply_markup"]
+                assert m._edit.await_count == 1
+                assert m._edit.await_args.kwargs.get("reply_markup") or m._edit.await_args.args[2]
             rows = m._markup("overview", "day")
             assert [len(row) for row in rows] == [4, 4, 4] and all("input" not in b for row in rows for b in row)
             m._account = AsyncMock(side_effect=TimeoutError())
             await m._page(form, "account", "day")
-            assert form.edit.await_args_list[-2].args == (lang["loading"],)
-            assert form.edit.await_args.args == (lang["failure"],)
+            assert m._edit.await_args_list[-2].args[1] == lang["loading"]
+            assert m._edit.await_args.args[1] == lang["failure"]
 
     run(scenario)
 
@@ -165,10 +166,11 @@ def test_views_use_existing_form():
 def test_charts_edit_existing_form_without_sending_messages():
     async def scenario(m):
         await m.watcher(message(message="hello"))
-        form = AsyncMock()
+        m._edit = AsyncMock()
+        form = stats._Panel(1, 77)
         for kind in "overview chart activity records modules dialogs media commands wrapped".split():
             await m._page(form, kind, "day")
-            image = form.edit.await_args.kwargs["photo"]
+            image = m._edit.await_args.kwargs["image"]
             with Image.open(image) as result:
                 assert result.format == "PNG" and result.size == (1200, 820)
                 assert result.mode == "L"
@@ -269,13 +271,14 @@ def test_account_dialog_count_cache_and_feedback():
         )
         client.iter_dialogs = dialogs
         m._client = client
-        form = AsyncMock()
+        m._edit = AsyncMock()
+        form = stats._Panel(1, 77)
         await m._page(form, "account", "day")
-        assert form.edit.await_args_list[0].args == (m.strings["loading"],)
-        assert m.strings["failure"] not in form.edit.await_args.args
-        form.edit.reset_mock()
+        assert m._edit.await_args_list[0].args[1] == m.strings["loading"]
+        assert m.strings["failure"] not in m._edit.await_args.args
+        m._edit.reset_mock()
         await m._page(form, "account", "day")
-        assert form.edit.await_count == 1
+        assert m._edit.await_count == 1
         counts = await m._account(False)
         assert (counts["contacts"], counts["blocked"], counts["bots"], counts["archived"]) == (1, 4, 1, 1)
         assert client.await_count == 3
@@ -361,36 +364,6 @@ def test_sibling_pages_are_preserved_only_when_hash_matches(tmp_path, monkeypatc
     run(scenario)
 
 
-def test_opening_panel_does_not_scan_dialogs(monkeypatch):
-    async def scenario(m):
-        answer = AsyncMock()
-        monkeypatch.setattr(stats.utils, "answer", answer)
-        m.inline = AsyncMock()
-        m._count_dialogs = AsyncMock()
-        msg = message(message=".stat")
-        await m.stat(msg)
-        answer.assert_not_awaited()
-        assert m.inline.form.await_args.kwargs["text"] == m._render("overview", m._report("day"))
-        m.inline.form.assert_awaited_once()
-        assert m.inline.form.await_args.kwargs["force_me"]
-        assert m.inline.form.await_args.kwargs["reply_markup"]
-        m._count_dialogs.assert_not_called()
-        assert "photo" not in m.inline.form.await_args.kwargs
-        edit = m.inline.form.return_value.edit
-        photo = edit.await_args.kwargs["photo"]
-        assert photo.name == "Statistics.png" and photo.tell() == 0
-        with Image.open(photo) as image:
-            assert image.format == "PNG"
-        edit.reset_mock()
-        edit.side_effect = [False, True]
-        await m._page(m.inline.form.return_value, "overview", "week")
-        assert "photo" in edit.await_args_list[0].kwargs
-        assert "photo" not in edit.await_args.kwargs
-        assert edit.await_args.kwargs["reply_markup"]
-
-    run(scenario)
-
-
 def test_app_routes_keep_existing_redirects(tmp_path):
     other = {"from": "/other", "to": "/home", "status": 301}
     stats.Statistics._write_routes(tmp_path, {"redirects": [other], "spa": True})
@@ -439,10 +412,11 @@ def test_telegram_check_never_edits_settings_or_deploys(inactive, target, result
         m._client.get_input_entity.return_value = tl.InputPeerUser(12, 5)
         m._healthy = AsyncMock(return_value=True)
         m._publish = AsyncMock()
-        call = AsyncMock()
+        m._edit = AsyncMock()
+        call = stats._Panel(1, 77)
         await m._cloud(call, "day", refresh=True)
-        assert m.strings[result] in call.edit.await_args.args[0]
-        assert "private" not in repr(call.edit.await_args)
+        assert m.strings[result] in m._edit.await_args.args[1]
+        assert "private" not in repr(m._edit.await_args)
         assert "private" not in repr(m._url_status)
         m._publish.assert_not_called()
         m._client.send_message.assert_not_called()
@@ -543,14 +517,15 @@ def test_discovery_without_local_link_never_assumes_timeout_means_missing(outcom
         m._client.get_input_entity.return_value = tl.InputPeerUser(12, 5)
         m._healthy = AsyncMock(return_value=True)
         m._new_statistics_app = AsyncMock()
-        call = AsyncMock()
+        m._edit = AsyncMock()
+        call = stats._Panel(1, 77)
         await m._cloud(call, "day")
-        buttons = call.edit.await_args.kwargs["reply_markup"]
+        buttons = m._edit.await_args.kwargs["reply_markup"]
         assert any(b.get("callback") == m._register_statistics for row in buttons for b in row) == (
             outcome == "missing_app"
         )
         assert m._client.await_args_list[0].args[0].app.short_name == "statistics"
-        assert m.strings[outcome] in call.edit.await_args.args[0]
+        assert m.strings[outcome] in m._edit.await_args.args[1]
         assert not m.config["MINI_APP_LINK"]
         m._new_statistics_app.assert_not_called()
 
@@ -613,15 +588,16 @@ def test_dialog_names_and_sticker_links_stay_local():
             SimpleNamespace(set=SimpleNamespace(title="Other", short_name="OtherPack")),
         ])
         m._client.iter_dialogs = dialogs
-        form = AsyncMock()
+        m._edit = AsyncMock()
+        form = stats._Panel(1, 77)
         await m._page(form, "dialogs", "day")
-        assert "A &amp; &lt;B&gt;" in form.edit.await_args.args[0]
-        assert form.edit.await_args_list[0].args == (m.strings["labels"],)
-        form.edit.reset_mock()
+        assert "A &amp; &lt;B&gt;" in m._edit.await_args.args[1]
+        assert m._edit.await_args_list[0].args[1] == m.strings["labels"]
+        m._edit.reset_mock()
         await m._page(form, "dialogs", "day")
-        assert form.edit.await_count == 1
+        assert m._edit.await_count == 1
         await m._page(form, "media", "day")
-        text = form.edit.await_args.args[0]
+        text = m._edit.await_args.args[1]
         assert '<a href="https://t.me/addstickers/Ice_fire">Ice &amp; Fire</a>' in text
         assert "addstickers/OtherPack" in text
         assert "A &" not in repr(m._data) + repr(m._payload("day"))
@@ -678,12 +654,14 @@ def test_account_selects_statistics_ui(premium):
         client.get_me = AsyncMock(return_value=tl.User(1, premium=premium))
         await m.client_ready(client, m._db)
         assert m._premium is premium
-        call = AsyncMock()
-        if not premium:
-            await m._edit(call, "Test\n\nValue", m._markup("overview", "day"))
-            text = call.edit.await_args.args[0]
-            assert "<blockquote>" in text and "\n\n" not in text and "tg-emoji" not in text
-            assert call.edit.await_args.kwargs["reply_markup"]
+        for lang in (m.strings, m.strings_ru):
+            m.strings = lang
+            for section in ("overview", "dialogs", "media", "more", "settings"):
+                rich, actions = m._rich_view(m._render(section, m._report("day")), m._markup(section, "day"))
+                assert actions and bytes(rich)
+                assert ("TextCustomEmoji" in str(rich.to_dict())) is premium
+            loading, _ = m._rich_view(lang["loading"], [])
+            assert ("TextCustomEmoji" in str(loading.to_dict())) is premium
 
     run(scenario)
 
@@ -692,6 +670,7 @@ def test_statistics_rich_wire_format_and_actions():
     from telethon.extensions import BinaryReader
 
     async def scenario(m):
+        m._premium = True
         for size in range(4):
             rows = [[m._button("back", m._page, "overview", "day") for _ in range(size)]] if size else []
             rich, actions = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
@@ -721,11 +700,14 @@ def test_statistics_rich_wire_format_and_actions():
     (10, None, True, 50),
     (20, 10, True, 20),
 ])
-def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
+@pytest.mark.parametrize("premium", [True, False])
+def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor, premium):
     from telethon.extensions import BinaryReader
 
     async def scenario(m):
         bot = raw_bot(m)
+        m._premium = premium
+        m._count_dialogs = AsyncMock()
         bot.get_input_entity.return_value = tl.InputPeerUser(1, 123)
         bot.upload_file.return_value = tl.InputFile(1, 1, "Statistics.png", "")
         m._client = AsyncMock()
@@ -751,6 +733,7 @@ def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
                 result = bot.await_args.args[0]
                 assert isinstance(result, rpc.SetInlineBotResultsRequest)
                 assert result.private and result.cache_time == 0
+                assert ("TextCustomEmoji" in str(result.results[0].to_dict())) is premium
                 return SimpleNamespace(query_id=2, results=result.results)
             assert isinstance(req, rpc.SendInlineBotResultRequest)
             assert req.reply_to.reply_to_msg_id == anchor
@@ -782,43 +765,15 @@ def test_premium_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
         for selected, rich in enumerate(edits):
             assert rich.photos[0].id == rich.blocks[3].photo_id == 14
             assert len(rich.blocks[2].rows[0].cells) == 4 and not rich.blocks[2].bordered
-            assert isinstance(rich.blocks[2].rows[0].cells[selected].text.text.texts[1], tl.TextBold)
+            label = rich.blocks[2].rows[0].cells[selected].text.text
+            assert isinstance(label.texts[1] if premium else label, tl.TextBold)
+            assert ("TextCustomEmoji" in str(rich.to_dict())) is premium
+        m._count_dialogs.assert_not_called()
         with Image.open(bot.upload_file.await_args.args[0]) as image:
             image.verify()
         m._detach()
         bot.remove_event_handler.assert_called_once()
         assert not m._panels
-
-    run(scenario)
-
-
-def test_nonpremium_chart_reaches_feroku_as_photo(monkeypatch):
-    from feroku.inline.core import InlineManager
-    from feroku.inline.types import InlineMessage
-
-    async def scenario(m):
-        manager = InlineManager(m._client, m._db, m.allmodules)
-        manager._bot_client = AsyncMock()
-        manager._units["uid"] = {"force_me": True, "type": "form"}
-        form = InlineMessage(manager, "uid", "inline-id")
-        manager.form = AsyncMock(return_value=form)
-        m.inline = manager
-        monkeypatch.setattr(stats.utils, "answer", AsyncMock())
-        await m.stat(message(message=".stat"))
-        assert "photo" not in manager.form.await_args.kwargs
-        await m._page(form, "overview", "week")
-        edits = manager._bot_client.edit_message.await_args_list
-        assert len(edits) == 2
-        for edit in edits:
-            assert edit.args[0] == "inline-id"
-            assert edit.kwargs["force_document"] is False
-            assert edit.kwargs["buttons"]
-            photo = edit.kwargs["file"]
-            assert isinstance(photo, stats.io.BytesIO)
-            assert photo.name == "Statistics.png" and photo.tell() == 0
-            with Image.open(photo) as image:
-                assert image.format == "PNG"
-                image.verify()
 
     run(scenario)
 
@@ -840,12 +795,13 @@ def test_history_restores_missing_legacy_after_v2_backup_without_double_counting
             await m.client_ready(m._client, restored)
             assert m._report("day")["totals"]["messages"] == 1
             assert m._report("month")["totals"]["messages"] == 26
-            form = AsyncMock()
+            m._edit = AsyncMock()
+            form = stats._Panel(1, 77)
             await m._history(form, "day")
-            assert "2026-12-16" in form.edit.await_args.args[0]
-            assert "<b>25</b>" in form.edit.await_args.args[0]
+            assert "2026-12-16" in m._edit.await_args.args[1]
+            assert "<b>25</b>" in m._edit.await_args.args[1]
             await m._archive(form, "day")
-            assert "2026-12-01" in form.edit.await_args.args[0]
+            assert "2026-12-01" in m._edit.await_args.args[1]
             assert restored.get("Statistics", "cnt_day_messages") == 25
             db = restored
             await m.on_unload()
@@ -862,13 +818,14 @@ def test_history_keeps_old_days_and_navigates_across_gaps():
         await m.watcher(message(message="test"))
         m._now = lambda: NOW + timedelta(days=1)
         await m.watcher(message(2, message="test"))
-        form = AsyncMock()
+        m._edit = AsyncMock()
+        form = stats._Panel(1, 77)
         await m._history(form, "day")
-        assert "2026-12-17" in form.edit.await_args.args[0]
-        older = form.edit.await_args.kwargs["reply_markup"][0][0]
+        assert "2026-12-17" in m._edit.await_args.args[1]
+        older = m._edit.await_args.args[2][0][0]
         await older["callback"](form, *older["args"])
-        assert "2023-01-03" in form.edit.await_args.args[0]
-        assert "<b>31</b>" in form.edit.await_args.args[0]
+        assert "2023-01-03" in m._edit.await_args.args[1]
+        assert "<b>31</b>" in m._edit.await_args.args[1]
         m._flush()
         await m.on_unload()
         await m.client_ready(m._client, m._db)
@@ -1078,15 +1035,17 @@ def test_received_sticker_sets_and_all_dialogs_are_counted():
     run(scenario)
 
 
-def test_unavailable_rich_result_uses_html_form():
+def test_unavailable_rich_result_reports_error_without_html_form(monkeypatch):
     async def scenario(m):
         raw_bot(m)
         m._client = AsyncMock(return_value=SimpleNamespace(results=[]))
         m._client.get_input_entity.return_value = tl.InputPeerUser(42, 123)
-        await m.stat(message(50, message=".stat"))
-        m.inline.form.assert_awaited_once()
-        assert m.inline.form.await_args.kwargs["force_me"]
-        assert m.inline.form.await_args.kwargs["text"].startswith("<b>")
+        answer = AsyncMock()
+        monkeypatch.setattr(stats.utils, "answer", answer)
+        command = message(50, message=".stat")
+        await m.stat(command)
+        m.inline.form.assert_not_called()
+        answer.assert_awaited_once_with(command, m.strings["failure"])
         assert not m._panels
         m._client.delete_messages.assert_not_called()
 
@@ -1223,3 +1182,26 @@ def test_story_assets_are_complete_and_integrity_checked():
     files["story.js"] += b" "
     with pytest.raises(ValueError):
         stats.Statistics._bundle(files)
+
+
+def test_account_banner_uses_rich_photo_without_premium():
+    async def scenario(m):
+        bot = raw_bot(m)
+        m._premium = False
+        m._listen()
+        panel = stats._Panel(1, 77)
+        panel.inline_id = tl.InputBotInlineMessageID64(2, 77, 51, 123)
+        m._panels[panel.key] = panel
+        m.config["banner_url"] = "https://example.com/banner.jpg"
+        m._account = AsyncMock(return_value={})
+        m._account_text = Mock(return_value="<b>Account</b>")
+        bot.get_input_entity.return_value = tl.InputPeerUser(1, 123)
+        bot.side_effect = [True, SimpleNamespace(photo=tl.Photo(14, 42, b"photo", NOW, [], 1)), True]
+        await m._page(panel, "account", "day")
+        upload = bot.await_args_list[1].args[0]
+        assert isinstance(upload.media, tl.InputMediaPhotoExternal)
+        assert upload.media.url == m.config["banner_url"] and bytes(upload)
+        rich = bot.await_args.args[0].rich_message
+        assert rich.photos[0].id == 14 and "TextCustomEmoji" not in str(rich.to_dict())
+
+    run(scenario)
