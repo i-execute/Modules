@@ -13,11 +13,8 @@ button:active{opacity:.68}
 svg{display:block;flex:none}
 button svg,nav svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
 header{position:fixed;top:0;z-index:5;width:100%;padding:var(--top) 18px 22px;background:linear-gradient(#08090af5 10%,#08090ac9 65%,transparent);pointer-events:none}
-.track,.toolbar,dialog form,nav button,.line,.pair,.note,.legend,.meter label{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.toolbar,.track{max-width:620px;margin:auto}
-.track{gap:4px;padding-bottom:7px}
-.track i{height:2px;border-radius:4px;background:#ffffff38;flex:1}
-.track i.lit{background:white}
+.toolbar,dialog form,nav button,.line,.pair,.note,.legend,.meter label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.toolbar{max-width:620px;margin:auto}
 .toolbar button,dialog button{display:flex;align-items:center;gap:10px;font-size:14px;pointer-events:auto}
 #snow,dialog form button{width:44px;justify-content:center;margin-right:-8px}
 #snow[aria-pressed=false]{opacity:.42}
@@ -38,8 +35,8 @@ h1{font:500 min(38vw,max(103px,17svh))/.92 Story;letter-spacing:-.055em;padding-
 #status{position:absolute;bottom:5%;width:90%;text-align:center;display:grid;justify-items:center;gap:10px}
 #status small,small,.muted,.note,dt{color:var(--mist);font-size:13px;font-weight:500}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:18px;border-radius:32px;background:var(--frost);color:var(--night);font-weight:750;padding:14px 24px}
-.chapter{display:flex;align-items:center;min-height:100svh;padding:calc(var(--top) + 82px) 24px 60px;overflow:hidden}
-.inner{width:100%;max-width:550px;margin:auto}
+.chapter{display:flex;flex-direction:column;justify-content:center;padding:calc(var(--top) + 60px) 24px 46px}
+.inner,.intro{width:100%;max-width:550px;margin:0 auto}
 .chapter:nth-of-type(even){background:radial-gradient(ellipse at 30% 50%,#1a1d21,transparent 71%),linear-gradient(#08090a,#0d0f12 70%,#08090a)}
 h2{font:500 clamp(43px,11vw,63px)/.99 Story;letter-spacing:-.038em;text-wrap:balance;margin:0 0 18px}
 h3{font-size:18px;font-weight:650;letter-spacing:-.025em;margin:28px 0 10px}
@@ -104,7 +101,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--frost)}
 #dialogues .bar{height:14px}
 #dialogues details .bar{height:6px}
 #automation .meter{margin:14px 0}
-@media(min-width:740px){#cover{height:max(750px,100svh)}.title{top:14%}.inner{max-width:510px}.chapter{padding-block:125px}}
+@media(min-width:740px){#cover{height:max(750px,100svh)}.title{top:14%}.inner,.intro{max-width:510px}.chapter{padding-block:125px}}
 @media(max-width:360px){.chapter{padding-inline:16px}.tabs button,.week button,.meter label,dt,dd{font-size:12px}.month{gap:2px}.month button{min-height:34px}.title{top:18%}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 #share{width:44px;justify-content:center;margin-right:-8px}
@@ -126,3 +123,19 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--frost)}
 }
 .title{pointer-events:none}
 @media(max-height:740px){.title{top:14.5%}.title p{margin-top:7px}}
+
+.folio{display:flex;align-items:end;justify-content:space-between;border-bottom:1px solid var(--edge);margin-bottom:24px;color:var(--mist);font-size:11px;text-transform:uppercase;letter-spacing:.13em;font-weight:700}
+.folio span{padding-bottom:9px}
+.ridge{width:45%;mask-image:linear-gradient(90deg,transparent,#000 25% 80%,transparent)}
+.ridge svg{width:100%}
+@media(min-width:940px){
+  .chapter{display:grid;grid-template-columns:minmax(0,390px) minmax(0,530px);gap:7vw;padding-inline:5vw;min-height:85svh;align-content:center}
+  .intro{position:sticky;top:calc(var(--top) + 90px);align-self:start}
+  .toolbar{max-width:1030px}
+}
+@media(prefers-reduced-motion:no-preference){
+  @supports(animation-timeline:view()){
+    .intro,.inner{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 22%}
+    @keyframes rise{from{opacity:.3;translate:0 18px}to{opacity:1;translate:0}}
+  }
+}

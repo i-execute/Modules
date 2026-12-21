@@ -38,10 +38,23 @@ function chapter(id,name,heading,intro){
   titles.push(name)
   const section=add(q('main'),'section','chapter')
   section.id=id
-  const body=add(section,'div','inner')
-  add(body,'h2','',heading)
-  if(intro)add(body,'p','lead',intro)
-  return body
+  const title=add(section,'div','intro')
+  const label=add(title,'div','folio')
+  add(label,'span','',String(titles.length-1).padStart(2,'0')+' / '+name)
+  const sky=add(label,'div','ridge')
+  const seed=titles.length
+  const waves=[0,1,2].map(j=>{
+    let path='M0 50'
+    for(let i=0;i<=200;i++){
+      const y=24+7*j+7*Math.sin(i/30+seed+j*3)+4*Math.cos(i/13+j+seed)+Math.sin(i*7+seed)*1.3
+      path+='L'+i+' '+y.toFixed(1)
+    }
+    return '<path d="'+path+'V50Z" fill="rgb('+[69,44,23][j]+' '+[72,46,24][j]+' '+[76,49,26][j]+')" stroke="#ffffff55" stroke-width=".6"/>'
+  })
+  sky.innerHTML='<svg viewBox="0 0 200 50" aria-hidden="true"><circle cx="'+(45+seed*11)+'" cy="17" r="10" fill="#efefef"/>'+waves.join('')+'</svg>'
+  add(title,'h2','',heading)
+  if(intro)add(title,'p','lead',intro)
+  return add(section,'div','inner')
 }
 function pair(parent,...items){
   const row=add(parent,'div','pair')
@@ -105,7 +118,6 @@ function navigation(){
   modal.querySelector('button').ariaLabel=tr('Закрыть','Close')
   modal.onclick=e=>{if(e.target===modal)modal.close()}
   const links=pages.map((page,i)=>{
-    add(q('.track'),'i')
     const b=button(q('nav'),titles[i],()=>{modal.close();page.scrollIntoView()})
     icon(b,'M6 12h12m-5-5 5 5-5 5')
     return b
@@ -122,7 +134,6 @@ function navigation(){
     q('#share').hidden=index===0
     links.forEach((b,i)=>{
       b.setAttribute('aria-current',String(i===index))
-      q('.track').children[i].classList.toggle('lit',i<=index)
     })
     q('#contents span').textContent=titles[index]
     q('#contents').ariaLabel=tr('Все главы. ','All chapters. ')+titles[index]
