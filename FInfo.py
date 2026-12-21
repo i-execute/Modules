@@ -1,4 +1,4 @@
-__version__ = (2, 0, 0)
+__version__ = (2, 0, 1)
 
 import asyncio
 import contextlib
@@ -893,15 +893,9 @@ class FInfo(loader.Module):
             )
             return
 
-        preview_media = (
-            InputMediaWebPage(
-                url=banner_raw,
-                optional=True,
-                force_large_media=True,
-            )
-            if banner_raw
-            else None
-        )
+        preview_media = banner_raw or None
+        if banner_raw and self.config["QUOTE_MEDIA"]:
+            preview_media = InputMediaWebPage(url=banner_raw, optional=True, force_large_media=True)
 
         await utils.answer_with_media_fallback(
             message,
