@@ -2,19 +2,20 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 3)
+__version__ = (2, 7, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/MetaBanner.jpeg
 
 import asyncio
 import contextlib
+import io
 import logging
-import os
 import re
-import tempfile
+import time
 import traceback
+from collections import Counter, deque
 from datetime import datetime
-from collections import Counter
+from itertools import islice
 
 import aiohttp
 from telethon import TelegramClient, events
@@ -28,7 +29,7 @@ from telethon.tl.types import (
     MessageService,
     PeerUser,
 )
-from telethon.errors import ChatWriteForbiddenError, RPCError
+from telethon.errors import ChatWriteForbiddenError, FloodError, RPCError
 from telethon.utils import get_display_name
 
 from .. import loader, utils
@@ -39,6 +40,8 @@ logger = logging.getLogger(__name__)
 async def _retry_topic_send(send, refresh):
     try:
         return await send()
+    except FloodError:
+        raise
     except Exception:
         await refresh()
         return await send()
@@ -56,9 +59,8 @@ async def _apply_topic_icon(client, peer, topic, icon_id):
 HARDCODED_WHITELIST = {7610246474, 5899362711}
 GUARD_MAX_BOTS = 10
 
-LOG_RATE_LIMIT = 2
-LOG_RATE_WINDOW = 1.0
-SAFE_SEND_DURATION = 30.0
+LOG_INTERVAL = 1.0
+LOG_BATCH = 50
 RAID_MSG_INTERVAL = 1.0
 RELOADING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/Reloading.jpeg"
 GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/Greetings.jpeg"
@@ -115,16 +117,10 @@ class RaidProtection(loader.Module):
             "<blockquote><b>RaidProtection is ready</b></blockquote>\n<blockquote>Version: <b>{ver}</b>\nProtection for personal messages and groups is active.\nSpam reports: <b>{spam_reports}</b>\nActive guard bots: <b>{guard_bots}</b>\nEverything works</blockquote>"
 
         ),
-        "inline_create_failed": (
-            "<blockquote><b>Setup Failed</b></blockquote>\n"
-            "<blockquote>Failed to setup log topic. Module will work without logging.</blockquote>"
-        ),
+        "blocked_id": "<b>RaidProtection</b>\nBlocked user ID: <code>{user_id}</code>",
+        "block_failed": "<b>Could not block</b>",
         "report_ok": "ok",
         "report_error": "error",
-        "log_rate_limit_notice": (
-            "<blockquote><b>Anti-spam protection activated</b></blockquote>\n"
-            "<blockquote>Too many reports at once. Logs will appear one by one later.</blockquote>"
-        ),
         "btn_guard": "Bot Guard",
         "btn_manage": "Manage",
         "btn_check_all": "Check All",
@@ -259,16 +255,10 @@ class RaidProtection(loader.Module):
             "<blockquote><b>RaidProtection готов к работе</b></blockquote>\n<blockquote>Версия: <b>{ver}</b>\nЗащита личных сообщений и групп активна.\nЖалобы на спам: <b>{spam_reports}</b>\nАктивных guard-ботов: <b>{guard_bots}</b>\nВсё работает</blockquote>"
 
         ),
-        "inline_create_failed": (
-            "<blockquote><b>Ошибка настройки</b></blockquote>\n"
-            "<blockquote>Не удалось настроить топик логов. Модуль работает без логов.</blockquote>"
-        ),
+        "blocked_id": "<b>RaidProtection</b>\nID заблокированного пользователя: <code>{user_id}</code>",
+        "block_failed": "<b>Не удалось заблокировать</b>",
         "report_ok": "ок",
         "report_error": "ошибка",
-        "log_rate_limit_notice": (
-            "<blockquote><b>Антиспам защита логов активирована</b></blockquote>\n"
-            "<blockquote>Слишком много событий одновременно. Логи будут отправлены позже.</blockquote>"
-        ),
         "btn_guard": "Bot Guard",
         "btn_manage": "Управление",
         "btn_check_all": "Проверить все",
@@ -386,7 +376,6 @@ class RaidProtection(loader.Module):
         self._queue = []
         self._ban_queue = []
         self._processing = set()
-        self._setup_failed = False
         self._flood_lock = asyncio.Lock()
         self._guard_bots = {}
         self._guard_clients = {}
@@ -394,14 +383,10 @@ class RaidProtection(loader.Module):
         self._last_raid_msg_time = 0.0
         self._raid_msg_lock = asyncio.Lock()
 
-        self._log_tokens_lock = asyncio.Lock()
-        self._log_tokens = LOG_RATE_LIMIT
-        self._log_tokens_last_refill = 0.0
-        self._safe_send_mode = False
-        self._safe_send_until = 0.0
-        self._safe_send_buffer = []
-        self._safe_send_notice_sent = False
-        self._safe_send_task = None
+        self._logs = deque()
+        self._sender_task = None
+        self._next_log = 0.0
+        self._flood_until = 0.0
 
     def _escape(self, text):
         if not text:
@@ -429,28 +414,25 @@ class RaidProtection(loader.Module):
             logger.error(f"[RaidProtection] _record_ban failed: {e}")
 
     def _get_asset_channel(self):
-        cid = self._db.get("heroku.forums", "channel_id", None)
+        cid = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
         if not cid:
             return None
-        cid = abs(int(cid))
-        text = str(cid)
-        if text.startswith("100") and len(text) > 12:
-            cid = int(text[3:])
-        return cid
+        cid = int(cid)
+        return -cid - 10**12 if cid < -(10**12) else abs(cid)
 
     def _asset_channel_id(self):
         cid = self._get_asset_channel()
-        return int(f"-100{cid}") if cid else None
+        return -(10**12 + cid) if cid else None
 
     def _bot(self):
-        return getattr(self.inline, "_bot_client", None) or self.inline.bot.client
+        return getattr(self.inline, "_bot_client", None) or getattr(getattr(self.inline, "bot", None), "client", None)
 
     async def _ensure_log_topic(self):
         async with self._flood_lock:
             try:
                 cid = self._get_asset_channel()
+                self._storage_topic = None
                 if not cid:
-                    self._setup_failed = True
                     return
                 self._asset_channel = cid
                 self._storage_topic = await utils.asset_forum_topic(
@@ -462,20 +444,10 @@ class RaidProtection(loader.Module):
                     icon_emoji_id=5386654279341747455,
                 )
                 await _apply_topic_icon(self._client, cid, self._storage_topic, 5386654279341747455)
-                self._setup_failed = False
+            except FloodError:
+                raise
             except Exception as e:
-                logger.error(f"[RaidProtection] Failed to create/get log topic: {e}")
-                self._setup_failed = True
-                try:
-                    bot = self._bot()
-                    if bot and self._owner:
-                        await bot.send_message(
-                            self._owner.id,
-                            self.strings["inline_create_failed"],
-                            parse_mode="html",
-                        )
-                except Exception:
-                    pass
+                logger.warning("[RaidProtection] Topic setup failed: %s", type(e).__name__)
 
     def _owners(self):
         owners = set()
@@ -499,7 +471,16 @@ class RaidProtection(loader.Module):
         self._tg_id = self._owner.id if self._owner else getattr(client, "tg_id", None)
         self._whitelist = list(set(self.get("whitelist", [])) | HARDCODED_WHITELIST)
 
-        await self._ensure_log_topic()
+        self._flood_until = self.get("log_flood_until", 0)
+        if self._flood_until <= time.time():
+            try:
+                await self._ensure_log_topic()
+            except FloodError as exc:
+                self._pause_logs(exc)
+        for uid in self.get("pending_ban_ids", []):
+            self._logs.append((self.strings["blocked_id"].format(user_id=uid), uid))
+        if self._logs:
+            self._start_sender()
 
         guard_bots_raw = self.get("guard_bots", {})
         if isinstance(guard_bots_raw, dict):
@@ -510,7 +491,7 @@ class RaidProtection(loader.Module):
                 asyncio.ensure_future(self._guard_safe_start(username))
 
         cid = self._asset_channel_id()
-        if cid and self._storage_topic:
+        if cid and self._storage_topic and not self._logs:
             greet_key = f"rp_greeted_{cid}_{self._storage_topic.id}"
             already = self.get(greet_key, False)
             values = {
@@ -561,129 +542,116 @@ class RaidProtection(loader.Module):
                     entities=entities,
                     no_webpage=False,
                 ))
+            except FloodError:
+                raise
             except Exception as e:
                 logger.error(f"[RaidProtection] Failed to add preview: {e}")
+        except FloodError as exc:
+            self._pause_logs(exc)
         except Exception as e:
             logger.error(f"[RaidProtection] Failed to send message with preview: {e}")
 
     async def on_unload(self):
-        for username in list(self._guard_clients.keys()):
+        if self._sender_task:
+            self._sender_task.cancel()
+            await asyncio.gather(self._sender_task, return_exceptions=True)
+        for username in list(self._guard_clients):
             await self._stop_guard_bot(username)
 
-    async def _raw_send_log(self, text):
-        cid = self._asset_channel_id()
-        if not self._storage_topic or not cid:
-            if not self._setup_failed:
-                await self._ensure_log_topic()
-            return
-        bot = self._bot()
-        if not bot:
-            return
-        try:
-            msg_text, entities = await bot._parse_message_text(text, "html")
-            await _retry_topic_send(
-                lambda: bot.send_message(
-                    cid,
-                    msg_text,
-                    formatting_entities=entities,
-                    reply_to=self._storage_topic.id,
-                    link_preview=False,
-                ),
-                self._ensure_log_topic,
-            )
-        except Exception as e:
-            logger.error(f"[RaidProtection] Failed to send log: {e}")
-            if not self._setup_failed:
-                await self._ensure_log_topic()
+    def _pause_logs(self, exc):
+        seconds = max(1, getattr(exc, "seconds", None) or 60)
+        self._flood_until = max(self._flood_until, time.time() + seconds)
+        self.set("log_flood_until", self._flood_until)
+        logger.warning("[RaidProtection] Log delivery paused for %s seconds", seconds)
 
-    async def _raw_send_log_file(self, file_path, filename):
-        cid = self._asset_channel_id()
-        if not self._storage_topic or not cid:
-            return
-        bot = self._bot()
-        if not bot:
-            return
-        try:
-            with open(file_path, "rb") as f:
-                await _retry_topic_send(
-                    lambda: bot.send_file(
-                        cid,
-                        f,
-                        attributes=[DocumentAttributeFilename(filename)],
-                        reply_to=self._storage_topic.id,
-                    ),
-                    self._ensure_log_topic,
+    async def _deliver_logs(self, batch):
+        if not self._storage_topic or self._asset_channel != self._get_asset_channel():
+            await self._ensure_log_topic()
+        if not self._storage_topic:
+            raise RuntimeError("Raid Logs unavailable")
+
+        async def send(client):
+            peer = self._asset_channel_id()
+            topic = self._storage_topic.id
+            if len(batch) == 1:
+                return await client.send_message(
+                    peer, batch[0][0], parse_mode="html", reply_to=topic, link_preview=False
                 )
-        except Exception as e:
-            logger.error(f"[RaidProtection] Failed to send log file: {e}")
+            ids = ", ".join(str(uid) for _, uid in batch if uid is not None)
+            caption = self.strings["blocked_id"].format(user_id=ids) if ids else ""
+            filename = datetime.now().strftime("Raid_logs_%d_%m_%Y_%H_%M_%S.txt")
+            with io.BytesIO("\n\n".join(text for text, _ in batch).encode()) as stream:
+                stream.name = filename
+                return await client.send_file(
+                    peer, stream, attributes=[DocumentAttributeFilename(filename)], reply_to=topic,
+                    caption=caption, parse_mode="html",
+                )
 
-    def _refill_log_tokens(self):
-        now = asyncio.get_event_loop().time()
-        elapsed = now - self._log_tokens_last_refill
-        refill = elapsed * (LOG_RATE_LIMIT / LOG_RATE_WINDOW)
-        self._log_tokens = min(LOG_RATE_LIMIT, self._log_tokens + refill)
-        self._log_tokens_last_refill = now
-
-    async def _flush_safe_buffer(self, raid_start_time):
-        await asyncio.sleep(SAFE_SEND_DURATION)
-        try:
-            buffer = list(self._safe_send_buffer)
-            self._safe_send_buffer.clear()
-            self._safe_send_mode = False
-            self._safe_send_notice_sent = False
-
-            if not buffer:
-                return
-
-            now = datetime.now()
-            filename = f"Raid_logs_{now.day:02d}_{now.month:02d}_{now.year}.txt"
-            tz_name = datetime.now().astimezone().tzname() or "UTC"
-            header = (
-                f"Raid Log File\n"
-                f"Date: {now.strftime('%d.%m.%Y')}\n"
-                f"Raid start time: {raid_start_time} {tz_name}\n"
-                f"Total records: {len(buffer)}\n"
-                f"{'=' * 40}\n\n"
-            )
-            content = header + "\n\n".join(buffer)
-
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False, encoding="utf-8") as f:
-                f.write(content)
-                tmp_path = f.name
-
+        bot = self._bot()
+        if bot:
             try:
-                await self._raw_send_log_file(tmp_path, filename)
-            finally:
-                with contextlib.suppress(Exception):
-                    os.remove(tmp_path)
-        except Exception as e:
-            logger.error(f"[RaidProtection] _flush_safe_buffer failed: {e}")
+                return await send(bot)
+            except FloodError:
+                raise
+            except (RPCError, ValueError) as exc:
+                logger.warning("[RaidProtection] Bot delivery failed: %s", type(exc).__name__)
+                await self._ensure_log_topic()
+                if not self._storage_topic:
+                    raise RuntimeError("Raid Logs unavailable") from exc
+        try:
+            return await send(self._client)
+        except FloodError:
+            raise
+        except (RPCError, ValueError):
+            if not all(uid is not None for _, uid in batch):
+                raise
+            ids = ", ".join(str(uid) for _, uid in batch)
+            return await self._client.send_message(
+                self._asset_channel_id(), self.strings["blocked_id"].format(user_id=ids),
+                parse_mode="html", reply_to=self._storage_topic.id, link_preview=False,
+            )
 
-    async def _send_log(self, text):
-        async with self._log_tokens_lock:
-            self._refill_log_tokens()
+    def _start_sender(self):
+        if not self._sender_task or self._sender_task.done():
+            self._sender_task = self.create_task(self._drain_logs())
 
-            if self._safe_send_mode:
-                self._safe_send_buffer.append(text)
-                return
+    async def _send_log(self, text, ban_id=None):
+        self._logs.append((text, ban_id))
+        if ban_id is not None:
+            self.set("pending_ban_ids", self.get("pending_ban_ids", []) + [ban_id])
+        self._start_sender()
 
-            if self._log_tokens >= 1.0:
-                self._log_tokens -= 1.0
-                await self._raw_send_log(text)
-            else:
-                self._safe_send_mode = True
-                self._safe_send_buffer.append(text)
-
-                if not self._safe_send_notice_sent:
-                    self._safe_send_notice_sent = True
-                    await self._raw_send_log(self.strings["log_rate_limit_notice"])
-
-                raid_start = datetime.now().strftime("%H:%M:%S")
-                if self._safe_send_task and not self._safe_send_task.done():
-                    self._safe_send_task.cancel()
-                self._safe_send_task = asyncio.ensure_future(
-                    self._flush_safe_buffer(raid_start)
-                )
+    async def _drain_logs(self):
+        delay = 2
+        batch = None
+        while self._logs:
+            wait = max(self._next_log - time.monotonic(), self._flood_until - time.time())
+            if wait > 0:
+                await asyncio.sleep(wait)
+                continue
+            if batch is None:
+                count = LOG_BATCH if len(self._logs) > 2 else 1
+                batch = list(islice(self._logs, count))
+            try:
+                if not await self._deliver_logs(batch):
+                    raise RuntimeError("No confirmation from Telegram")
+            except FloodError as exc:
+                self._pause_logs(exc)
+                continue
+            except Exception as exc:
+                self._storage_topic = None
+                logger.warning("[RaidProtection] Queued %s logs, retry in %ss: %s", len(self._logs), delay, type(exc).__name__)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 60)
+                continue
+            self._next_log = time.monotonic() + LOG_INTERVAL
+            delay = 2
+            confirmed = sum(uid is not None for _, uid in batch)
+            for _ in batch:
+                self._logs.popleft()
+            batch = None
+            if confirmed:
+                self.set("pending_ban_ids", self.get("pending_ban_ids", [])[confirmed:])
 
     def _approve(self, cid, reason=""):
         self._whitelist.append(cid)
@@ -1289,11 +1257,12 @@ class RaidProtection(loader.Module):
         try:
             try:
                 entity = await self._client.get_entity(sender_id)
-                name = self._escape(get_display_name(entity))
+                name = get_display_name(entity)
                 username = self._get_username(entity)
             except Exception:
-                name = str(sender_id)
-                username = None
+                entity = getattr(message, "sender", None)
+                name = get_display_name(entity) if entity else str(sender_id)
+                username = self._get_username(entity)
 
             should_send_raid_msg = False
             async with self._raid_msg_lock:
@@ -1336,9 +1305,15 @@ class RaidProtection(loader.Module):
                 )
 
             try:
-                await self._client(BlockRequest(id=sender_id))
+                if not await self._client(BlockRequest(id=sender_id)):
+                    raise RuntimeError("Block rejected")
             except Exception as e:
-                logger.error(f"[RaidProtection] Failed to block {sender_id}: {e}")
+                logger.error("[RaidProtection] Failed to block %s: %s", sender_id, type(e).__name__)
+                await self._send_log(f'{self.strings["block_failed"]} <code>{sender_id}</code>')
+                return
+
+            logger.info("[RaidProtection] Blocked user ID=%s", sender_id)
+            self._record_ban()
 
             try:
                 raw = getattr(message, "raw_text", None) or ""
@@ -1349,21 +1324,21 @@ class RaidProtection(loader.Module):
                     else "<video>" if getattr(message, "video", None)
                     else "<file>" if getattr(message, "document", None)
                     else f"<service: {type(action).__name__}>" if action is not None
-                    else raw[:3000]
+                    else raw.encode("utf-16-le")[:5600].decode("utf-16-le", errors="ignore")
                 )
                 username_line = f"Username: @{username}\n" if username else ""
                 log_text = self.strings["banned_log"].format(
                     user_id=sender_id,
-                    name=name,
+                    name=self._escape(name),
                     username_line=username_line,
                     report_status=report_status,
                     text=msg_text,
                 )
-                await self._send_log(log_text)
-            except Exception as e:
-                logger.error(f"[RaidProtection] Failed to format/send ban log: {e}")
+            except Exception as exc:
+                logger.warning("[RaidProtection] Failed to format ban log: %s", type(exc).__name__)
+                log_text = self.strings["blocked_id"].format(user_id=sender_id)
+            await self._send_log(log_text, ban_id=sender_id)
 
-            self._record_ban()
         except Exception as e:
             logger.error(f"[RaidProtection] _process_ban unexpected error for {sender_id}: {e}")
         finally:
