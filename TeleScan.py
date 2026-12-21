@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (2, 0, 0)
 # meta developer: Execute_forge.t.me
 
 import io
@@ -85,7 +85,7 @@ class TeleScan(loader.Module):
         "no_token": (
             "<b>TeleScan</b>\n"
             "<blockquote>Token is not set.\n"
-            "Open <code>.config TeleScan</code> and paste it into <code>token</code></blockquote>"
+            "Open <code>.config TeleScan</code> and paste it into <code>TOKEN</code></blockquote>"
         ),
         "ask_target": (
             "<b>TeleScan</b>\n"
@@ -198,7 +198,7 @@ class TeleScan(loader.Module):
         "no_token": (
             "<b>TeleScan</b>\n"
             "<blockquote>Токен не установлен.\n"
-            "Открой <code>.config TeleScan</code> и вставь его в <code>token</code></blockquote>"
+            "Открой <code>.config TeleScan</code> и вставь его в <code>TOKEN</code></blockquote>"
         ),
         "ask_target": (
             "<b>TeleScan</b>\n"
@@ -309,7 +309,7 @@ class TeleScan(loader.Module):
     def __init__(self):
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
-                "token", "",
+                "TOKEN", "",
                 "TeleScan API token",
                 validator=loader.validators.Hidden(),
             ),
@@ -321,7 +321,7 @@ class TeleScan(loader.Module):
         self._db = db
 
     def _token(self):
-        return (self.config["token"] or "").strip()
+        return (self.config["TOKEN"] or "").strip()
 
     async def _api(self, path, payload):
         token = self._token()

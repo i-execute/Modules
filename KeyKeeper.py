@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 1, 1)
+__version__ = (4, 0, 0)
 # meta developer: Execute_forge.t.me
 
 import json
@@ -556,13 +556,13 @@ class KeyKeeper(loader.Module):
     def __init__(self):
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
-                "timezone",
+                "TIMEZONE",
                 3,
                 "Timezone offset (UTC)",
                 validator=loader.validators.Integer(minimum=-12, maximum=12),
             ),
             loader.ConfigValue(
-                "timeout",
+                "TIMEOUT",
                 30,
                 "Request timeout in seconds",
                 validator=loader.validators.Integer(minimum=5, maximum=300),
@@ -714,7 +714,7 @@ class KeyKeeper(loader.Module):
             await call.answer()
             return
         await call.edit(self.strings["fetching_models"].format(url=_escape(url)), reply_markup=[])
-        ok, models, err = await _fetch_models(url, api_key, self.config["timeout"])
+        ok, models, err = await _fetch_models(url, api_key, self.config["TIMEOUT"])
         if not ok:
             await call.edit(
                 self.strings["fetch_models_error"].format(error=_escape(err)),
@@ -788,7 +788,7 @@ class KeyKeeper(loader.Module):
                 "value": pending["api_key"],
                 "status": "valid",
                 "comment": "Initial key",
-                "date": _now_str(self.config["timezone"]),
+                "date": _now_str(self.config["TIMEZONE"]),
             })
         self._providers.append({
             "id": pid,
@@ -899,7 +899,7 @@ class KeyKeeper(loader.Module):
             await call.answer()
             return
         await call.edit(self.strings["fetching_models"].format(url=_escape(provider["url"])), reply_markup=[])
-        ok, models, err = await _fetch_models(provider["url"], self._provider_key(provider), self.config["timeout"])
+        ok, models, err = await _fetch_models(provider["url"], self._provider_key(provider), self.config["TIMEOUT"])
         if not ok:
             await call.edit(
                 self.strings["fetch_models_error"].format(error=_escape(err)),
@@ -951,7 +951,7 @@ class KeyKeeper(loader.Module):
             return
 
         await call.edit(self.strings["validating"], reply_markup=[])
-        result = await _validate_key(provider["url"], key, provider["model"], self.config["timeout"])
+        result = await _validate_key(provider["url"], key, provider["model"], self.config["TIMEOUT"])
 
         if result["status"] in ("valid", "rate-limited"):
             await call.edit(
@@ -988,7 +988,7 @@ class KeyKeeper(loader.Module):
             "value": key,
             "status": status,
             "comment": comment,
-            "date": _now_str(self.config["timezone"]),
+            "date": _now_str(self.config["TIMEZONE"]),
         })
         self._save()
         await call.edit(
@@ -1105,9 +1105,9 @@ class KeyKeeper(loader.Module):
             await call.answer()
             return
         await call.edit(self.strings["validating"], reply_markup=[])
-        result = await _validate_key(provider["url"], key_entry.get("value", ""), provider["model"], self.config["timeout"])
+        result = await _validate_key(provider["url"], key_entry.get("value", ""), provider["model"], self.config["TIMEOUT"])
         key_entry["status"] = result["status"]
-        key_entry["date"] = _now_str(self.config["timezone"])
+        key_entry["date"] = _now_str(self.config["TIMEZONE"])
         self._save()
         await self._cb_key_detail(call, pid, num)
 
@@ -1121,7 +1121,7 @@ class KeyKeeper(loader.Module):
             await call.answer()
             return
         await call.edit(self.strings["fetching_models"].format(url=_escape(provider["url"])), reply_markup=[])
-        ok, models, err = await _fetch_models(provider["url"], key_entry.get("value", ""), self.config["timeout"])
+        ok, models, err = await _fetch_models(provider["url"], key_entry.get("value", ""), self.config["TIMEOUT"])
         if not ok:
             await call.edit(
                 self.strings["models_error"].format(error=_escape(err)),
@@ -1169,10 +1169,10 @@ class KeyKeeper(loader.Module):
         await call.edit(self.strings["validate_provider_running"].format(name=_escape(provider["name"])), reply_markup=[])
         results = await _validate_many(
             [(provider["url"], k.get("value", ""), provider["model"]) for k in keys],
-            self.config["timeout"],
+            self.config["TIMEOUT"],
         )
         valid = rate_limited = invalid = 0
-        now = _now_str(self.config["timezone"])
+        now = _now_str(self.config["TIMEZONE"])
         for k, r in zip(keys, results):
             k["status"] = r["status"]
             k["date"] = now
@@ -1205,9 +1205,9 @@ class KeyKeeper(loader.Module):
         if not all_tasks:
             await call.edit(self._fmt_main(), reply_markup=self._markup_main())
             return
-        results = await _validate_many(all_tasks, self.config["timeout"])
+        results = await _validate_many(all_tasks, self.config["TIMEOUT"])
         valid = rate_limited = invalid = 0
-        now = _now_str(self.config["timezone"])
+        now = _now_str(self.config["TIMEZONE"])
         export_rows = []
         for (p, k), r in zip(key_refs, results):
             k["status"] = r["status"]

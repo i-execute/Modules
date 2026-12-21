@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 1)
+__version__ = (3, 0, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ServerBox/MetaBanner.jpeg
 
@@ -162,31 +162,31 @@ class ServerBox(loader.Module):
     def __init__(self):
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
-                "cpu_threshold",
+                "CPU_THRESHOLD",
                 80.0,
                 "CPU usage alert threshold (percent)",
                 validator=loader.validators.Float(),
             ),
             loader.ConfigValue(
-                "ram_system_threshold",
+                "RAM_SYSTEM_THRESHOLD",
                 80.0,
                 "System RAM usage alert threshold (percent)",
                 validator=loader.validators.Float(),
             ),
             loader.ConfigValue(
-                "ram_process_threshold",
+                "RAM_PROCESS_THRESHOLD",
                 500.0,
                 "Process RAM usage alert threshold (MB)",
                 validator=loader.validators.Float(),
             ),
             loader.ConfigValue(
-                "swap_threshold",
+                "SWAP_THRESHOLD",
                 50.0,
                 "Swap usage alert threshold (percent)",
                 validator=loader.validators.Float(),
             ),
             loader.ConfigValue(
-                "notification_interval",
+                "NOTIFICATION_INTERVAL",
                 5,
                 "Notification interval (seconds)",
                 validator=loader.validators.Integer(minimum=1),
@@ -233,11 +233,11 @@ class ServerBox(loader.Module):
 
         values = {
             "version": ".".join(map(str, __version__)),
-            "cpu": self.config["cpu_threshold"],
-            "ram": self.config["ram_system_threshold"],
-            "process_ram": self.config["ram_process_threshold"],
-            "swap": self.config["swap_threshold"],
-            "interval": self.config["notification_interval"],
+            "cpu": self.config["CPU_THRESHOLD"],
+            "ram": self.config["RAM_SYSTEM_THRESHOLD"],
+            "process_ram": self.config["RAM_PROCESS_THRESHOLD"],
+            "swap": self.config["SWAP_THRESHOLD"],
+            "interval": self.config["NOTIFICATION_INTERVAL"],
         }
         if already_greeted:
             await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
@@ -361,16 +361,16 @@ class ServerBox(loader.Module):
 
                 hostname = self._get_hostname()
                 now = time.time()
-                interval = self.config["notification_interval"]
+                interval = self.config["NOTIFICATION_INTERVAL"]
 
                 cpu = self._get_cpu()
-                if cpu >= self.config["cpu_threshold"]:
+                if cpu >= self.config["CPU_THRESHOLD"]:
                     self._cpu_high_samples += 1
                     if self._cpu_high_samples >= 3 and now - self._last_cpu_alert >= interval:
                         await self._send_log(
                             self.strings["cpu_alert"].format(
                                 cpu=round(cpu, 1),
-                                threshold=self.config["cpu_threshold"],
+                                threshold=self.config["CPU_THRESHOLD"],
                                 hostname=hostname,
                             )
                         )
@@ -379,40 +379,40 @@ class ServerBox(loader.Module):
                     self._cpu_high_samples = 0
 
                 ram = self._get_ram()
-                if "error" not in ram and ram["percent"] >= self.config["ram_system_threshold"]:
+                if "error" not in ram and ram["percent"] >= self.config["RAM_SYSTEM_THRESHOLD"]:
                     if now - self._last_ram_system_alert >= interval:
                         await self._send_log(
                             self.strings["ram_alert"].format(
                                 ram=ram["percent"],
                                 used=ram["used"],
                                 total=ram["total"],
-                                threshold=self.config["ram_system_threshold"],
+                                threshold=self.config["RAM_SYSTEM_THRESHOLD"],
                                 hostname=hostname,
                             )
                         )
                         self._last_ram_system_alert = now
 
                 ram_process = self._get_ram_process()
-                if ram_process >= self.config["ram_process_threshold"]:
+                if ram_process >= self.config["RAM_PROCESS_THRESHOLD"]:
                     if now - self._last_ram_process_alert >= interval:
                         await self._send_log(
                             self.strings["ram_process_alert"].format(
                                 used=round(ram_process, 1),
-                                threshold=self.config["ram_process_threshold"],
+                                threshold=self.config["RAM_PROCESS_THRESHOLD"],
                                 hostname=hostname,
                             )
                         )
                         self._last_ram_process_alert = now
 
                 swap = self._get_swap()
-                if "error" not in swap and swap["percent"] >= self.config["swap_threshold"]:
+                if "error" not in swap and swap["percent"] >= self.config["SWAP_THRESHOLD"]:
                     if now - self._last_swap_alert >= interval:
                         await self._send_log(
                             self.strings["swap_alert"].format(
                                 swap=swap["percent"],
                                 used=swap["used"],
                                 total=swap["total"],
-                                threshold=self.config["swap_threshold"],
+                                threshold=self.config["SWAP_THRESHOLD"],
                                 hostname=hostname,
                             )
                         )

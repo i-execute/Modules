@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 1)
+__version__ = (2, 0, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
 
@@ -181,25 +181,25 @@ class DepInvoice(loader.Module):
     def __init__(self):
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
-                "invoice_title",
+                "INVOICE_TITLE",
                 "",
                 "Invoice title template (use {stars} placeholder). Leave empty for default",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "invoice_description",
+                "INVOICE_DESCRIPTION",
                 "",
                 "Invoice description template (use {stars} placeholder). Leave empty for default",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "invoice_banner",
+                "INVOICE_BANNER",
                 None,
                 "Invoice banner image URL (shown in payment form). Set to None for no banner",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "inline_banner",
+                "INLINE_BANNER",
                 None,
                 "Inline preview banner image URL (shown in inline results). Set to None for no preview",
                 validator=loader.validators.String(),
@@ -250,12 +250,12 @@ class DepInvoice(loader.Module):
             chat_id = int(f"-100{self._asset_channel}")
             greeting_key = f"depinvoice_greeted_{self._asset_channel}_{self._logger_topic.id}"
             already_greeted = self.get(greeting_key, False)
-            title_mode = self.strings["yes"] if self.config["invoice_title"] else self.strings["no"]
+            title_mode = self.strings["yes"] if self.config["INVOICE_TITLE"] else self.strings["no"]
             values = {
                 "version": ".".join(map(str, __version__)),
                 "title_mode": title_mode,
-                "invoice_banner": self.strings["yes"] if self.config["invoice_banner"] else self.strings["no"],
-                "inline_banner": self.strings["yes"] if self.config["inline_banner"] else self.strings["no"],
+                "invoice_banner": self.strings["yes"] if self.config["INVOICE_BANNER"] else self.strings["no"],
+                "inline_banner": self.strings["yes"] if self.config["INLINE_BANNER"] else self.strings["no"],
                 "prefix": self.get_prefix(),
             }
             if already_greeted:
@@ -419,7 +419,7 @@ class DepInvoice(loader.Module):
             ))
 
     def _get_invoice_text(self, field: str, stars: int) -> str:
-        custom = self.config[f"invoice_{field}"]
+        custom = self.config[f"INVOICE_{field.upper()}"]
         template = custom if custom else self.strings[f"invoice_{field}_default"]
         try:
             return template.format(stars=stars)
@@ -456,7 +456,7 @@ class DepInvoice(loader.Module):
 
     async def _answer_hint(self, query):
         try:
-            thumb = self._make_web_document(self.config["inline_banner"])
+            thumb = self._make_web_document(self.config["INLINE_BANNER"])
             result = InputBotInlineResult(
                 id=f"hint_{int(time.time())}",
                 type="article",
@@ -473,8 +473,8 @@ class DepInvoice(loader.Module):
         try:
             title = self._get_invoice_text("title", stars)
             description = self._get_invoice_text("description", stars)
-            photo = self._make_web_document(self.config["invoice_banner"])
-            thumb = self._make_web_document(self.config["inline_banner"])
+            photo = self._make_web_document(self.config["INVOICE_BANNER"])
+            thumb = self._make_web_document(self.config["INLINE_BANNER"])
 
             invoice = Invoice(
                 currency="XTR",

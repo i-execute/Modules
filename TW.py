@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 3)
+__version__ = (2, 0, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -121,13 +121,13 @@ class TW(loader.Module):
 
     def __init__(self):
         self.config = loader.ModuleConfig(
-            loader.ConfigValue("notify_tags", True, lambda: self.strings["_cfg_doc_notify_tags"], validator=loader.validators.Boolean()),
-            loader.ConfigValue("pm_autoread", False, lambda: self.strings["_cfg_doc_pm_autoread"], validator=loader.validators.Boolean()),
-            loader.ConfigValue("ignore_chats", [], lambda: self.strings["_cfg_doc_ignore_chats"], validator=loader.validators.Series(validator=loader.validators.TelegramID())),
-            loader.ConfigValue("blacklist_chats", [], lambda: self.strings["_cfg_doc_blacklist_chats"], validator=loader.validators.Series(validator=loader.validators.TelegramID())),
-            loader.ConfigValue("ignore_users", [], lambda: self.strings["_cfg_doc_ignore_users"], validator=loader.validators.Series(validator=loader.validators.TelegramID())),
-            loader.ConfigValue("blacklist_users", [], lambda: self.strings["_cfg_doc_blacklist_users"], validator=loader.validators.Series(validator=loader.validators.TelegramID())),
-            loader.ConfigValue("custom_notif_text", None, lambda: self.strings["_cfg_doc_custom_notif_text"], validator=loader.validators.Union(loader.validators.String(), loader.validators.NoneType())),
+            loader.ConfigValue("NOTIFY_TAGS", True, lambda: self.strings["_cfg_doc_notify_tags"], validator=loader.validators.Boolean()),
+            loader.ConfigValue("PM_AUTOREAD", False, lambda: self.strings["_cfg_doc_pm_autoread"], validator=loader.validators.Boolean()),
+            loader.ConfigValue("IGNORE_CHATS", [], lambda: self.strings["_cfg_doc_ignore_chats"], validator=loader.validators.Series(validator=loader.validators.TelegramID())),
+            loader.ConfigValue("BLACKLIST_CHATS", [], lambda: self.strings["_cfg_doc_blacklist_chats"], validator=loader.validators.Series(validator=loader.validators.TelegramID())),
+            loader.ConfigValue("IGNORE_USERS", [], lambda: self.strings["_cfg_doc_ignore_users"], validator=loader.validators.Series(validator=loader.validators.TelegramID())),
+            loader.ConfigValue("BLACKLIST_USERS", [], lambda: self.strings["_cfg_doc_blacklist_users"], validator=loader.validators.Series(validator=loader.validators.TelegramID())),
+            loader.ConfigValue("CUSTOM_NOTIF_TEXT", None, lambda: self.strings["_cfg_doc_custom_notif_text"], validator=loader.validators.Union(loader.validators.String(), loader.validators.NoneType())),
         )
         self._asset_channel = None
         self._notif_topic = None
@@ -160,8 +160,8 @@ class TW(loader.Module):
         values = {
             "version": ".".join(map(str, __version__)),
             "prefix": utils.escape_html(self.get_prefix()),
-            "mentions": self._state("notify_tags"),
-            "pm": self._state("pm_autoread"),
+            "mentions": self._state("NOTIFY_TAGS"),
+            "pm": self._state("PM_AUTOREAD"),
         }
         if self.get(greeted_key, False):
             await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
@@ -247,8 +247,8 @@ class TW(loader.Module):
 
     def _panel_text(self):
         return self.strings["panel"].format(
-            mentions=self._state("notify_tags"),
-            pm=self._state("pm_autoread"),
+            mentions=self._state("NOTIFY_TAGS"),
+            pm=self._state("PM_AUTOREAD"),
             version=".".join(map(str, __version__)),
         )
 
@@ -263,8 +263,8 @@ class TW(loader.Module):
 
     def _main_markup(self):
         return [
-            [self._toggle_button("notify_tags", "toggle_notify_tags")],
-            [self._toggle_button("pm_autoread", "toggle_pm_autoread")],
+            [self._toggle_button("NOTIFY_TAGS", "toggle_notify_tags")],
+            [self._toggle_button("PM_AUTOREAD", "toggle_pm_autoread")],
             [{"text": self.strings["btn_close"], "action": "close", "style": "primary"}],
         ]
 
@@ -300,8 +300,8 @@ class TW(loader.Module):
         if not self._authorized_input(call):
             return
         allowed = {
-            "notify_tags": "toggle_notify_tags",
-            "pm_autoread": "toggle_pm_autoread",
+            "NOTIFY_TAGS": "toggle_notify_tags",
+            "PM_AUTOREAD": "toggle_pm_autoread",
         }
         if key not in allowed:
             return
@@ -325,14 +325,14 @@ class TW(loader.Module):
 
     @loader.watcher("only_pm")
     async def pm_reader(self, message: Message):
-        if not self.config["pm_autoread"] or message.out:
+        if not self.config["PM_AUTOREAD"] or message.out:
             return
         chat = await message.get_chat()
         if (
             not chat
             or getattr(chat, "bot", False)
-            or chat.id in self.config["ignore_users"]
-            or chat.id in self.config["ignore_chats"]
+            or chat.id in self.config["IGNORE_USERS"]
+            or chat.id in self.config["IGNORE_CHATS"]
         ):
             return
         try:
@@ -342,12 +342,12 @@ class TW(loader.Module):
 
     @loader.watcher("mention", "no_pm")
     async def inform(self, message: Message):
-        if not self.config["notify_tags"]:
+        if not self.config["NOTIFY_TAGS"]:
             return
         chat_id = utils.get_chat_id(message)
         sender = await utils.get_user(message)
         sender_id = getattr(sender, "id", None)
-        if chat_id in self.config["ignore_chats"] or sender_id in self.config["ignore_users"]:
+        if chat_id in self.config["IGNORE_CHATS"] or sender_id in self.config["IGNORE_USERS"]:
             return
         try:
             await self._client.send_read_acknowledge(message.chat_id, message, clear_mentions=True)
@@ -355,8 +355,8 @@ class TW(loader.Module):
             logger.debug("TW: failed to acknowledge a mention", exc_info=True)
         if (
             not sender
-            or chat_id in self.config["blacklist_chats"]
-            or sender_id in self.config["blacklist_users"]
+            or chat_id in self.config["BLACKLIST_CHATS"]
+            or sender_id in self.config["BLACKLIST_USERS"]
             or (self._notif_topic and chat_id == self._asset_entity_id() and getattr(message, "reply_to_msg_id", None) == self._notif_topic.id)
         ):
             return
@@ -384,7 +384,7 @@ class TW(loader.Module):
             reply = await message.get_reply_message()
             if reply:
                 reply_content = reply.message or self.strings["no_message_content"]
-        text = self.config["custom_notif_text"] or self.strings["mentioned"]
+        text = self.config["CUSTOM_NOTIF_TEXT"] or self.strings["mentioned"]
         chat_uname = getattr(chat, "username", None)
         values = {
             "title": html.escape(str(title), quote=True),

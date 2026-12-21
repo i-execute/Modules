@@ -1,4 +1,4 @@
-__version__ = (1, 0, 0)
+__version__ = (2, 0, 0)
 
 import asyncio
 import contextlib
@@ -181,72 +181,72 @@ class FInfo(loader.Module):
     def __init__(self):
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
-                "custom_message",
+                "CUSTOM_MESSAGE",
                 None,
                 lambda: self.strings["custom_message_doc"],
             ),
             loader.ConfigValue(
-                "banner_url",
+                "BANNER_URL",
                 FEROKU_IMAGE_URL,
                 lambda: self.strings["banner_url_doc"],
                 validator=loader.validators.RandomLink(),
             ),
             loader.ConfigValue(
-                "city",
+                "CITY",
                 "",
                 lambda: self.strings["city_doc"],
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "github_user",
+                "GITHUB_USER",
                 "",
                 lambda: self.strings["github_user_doc"],
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "my_crypto_address",
+                "MY_CRYPTO_ADDRESS",
                 "",
                 lambda: "Custom crypto address for placeholder",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "my_card_number",
+                "MY_CARD_NUMBER",
                 "",
                 lambda: "Custom bank card number for placeholder",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "my_donate_site",
+                "MY_DONATE_SITE",
                 "",
                 lambda: "Custom donate link for placeholder",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "my_channel",
+                "MY_CHANNEL",
                 "",
                 lambda: "Custom Telegram channel for placeholder",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "my_social_network",
+                "MY_SOCIAL_NETWORK",
                 "",
                 lambda: "Custom social link for placeholder",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
-                "quote_media",
+                "QUOTE_MEDIA",
                 False,
                 lambda: self.strings["quote_media_doc"],
                 validator=loader.validators.Boolean(),
             ),
             loader.ConfigValue(
-                "invert_media",
+                "INVERT_MEDIA",
                 False,
                 lambda: self.strings["invert_media_doc"],
                 validator=loader.validators.Boolean(),
             ),
             loader.ConfigValue(
-                "rich_mode",
+                "RICH_MODE",
                 False,
                 lambda: self.strings["rich_mode_doc"],
                 validator=loader.validators.Boolean(),
@@ -751,7 +751,7 @@ class FInfo(loader.Module):
         return "Capricorn"
 
     async def _get_weather_data(self) -> dict | None:
-        city_param = quote(str(self.config["city"]).strip()) if self.config["city"] else ""
+        city_param = quote(str(self.config["CITY"]).strip()) if self.config["CITY"] else ""
         return await self._fetch_json(f"https://wttr.in/{city_param}?format=j1", timeout=3)
 
     async def get_weather(self, data=None) -> str:
@@ -800,22 +800,22 @@ class FInfo(loader.Module):
         return self.strings["no_val"]
 
     async def get_my_crypto_address(self, data=None) -> str:
-        return str(self.config["my_crypto_address"]) or self.strings["no_val"]
+        return str(self.config["MY_CRYPTO_ADDRESS"]) or self.strings["no_val"]
 
     async def get_my_card_number(self, data=None) -> str:
-        return str(self.config["my_card_number"]) or self.strings["no_val"]
+        return str(self.config["MY_CARD_NUMBER"]) or self.strings["no_val"]
 
     async def get_my_donate_site(self, data=None) -> str:
-        return str(self.config["my_donate_site"]) or self.strings["no_val"]
+        return str(self.config["MY_DONATE_SITE"]) or self.strings["no_val"]
 
     async def get_my_channel(self, data=None) -> str:
-        return str(self.config["my_channel"]) or self.strings["no_val"]
+        return str(self.config["MY_CHANNEL"]) or self.strings["no_val"]
 
     async def get_my_social_network(self, data=None) -> str:
-        return str(self.config["my_social_network"]) or self.strings["no_val"]
+        return str(self.config["MY_SOCIAL_NETWORK"]) or self.strings["no_val"]
 
     async def get_github_repos(self, data=None) -> str:
-        user = str(self.config["github_user"]).strip()
+        user = str(self.config["GITHUB_USER"]).strip()
         if user:
             gh = await self._fetch_json(f"https://api.github.com/users/{quote(user)}", timeout=3)
             if isinstance(gh, dict):
@@ -823,7 +823,7 @@ class FInfo(loader.Module):
         return self.strings["no_val"]
 
     async def get_github_followers(self, data=None) -> str:
-        user = str(self.config["github_user"]).strip()
+        user = str(self.config["GITHUB_USER"]).strip()
         if user:
             gh = await self._fetch_json(f"https://api.github.com/users/{quote(user)}", timeout=3)
             if isinstance(gh, dict):
@@ -864,10 +864,10 @@ class FInfo(loader.Module):
         """Show Feroku runtime, status bar and placeholders."""
         await utils.answer(message, self.strings["fetching"])
         start = time.perf_counter()
-        banner_raw = str(self.config["banner_url"]).strip() if self.config["banner_url"] else ""
-        rich = bool(self.config["rich_mode"])
+        banner_raw = str(self.config["BANNER_URL"]).strip() if self.config["BANNER_URL"] else ""
+        rich = bool(self.config["RICH_MODE"])
 
-        custom = self.config["custom_message"]
+        custom = self.config["CUSTOM_MESSAGE"]
         template = str(custom) if custom else (self.strings["rich_status_bar"] if rich else self.strings["default_status_bar"])
 
         data = {
@@ -908,6 +908,6 @@ class FInfo(loader.Module):
             rendered,
             file=preview_media,
             reply_to=getattr(message, "reply_to_msg_id", None),
-            invert_media=bool(self.config["invert_media"]),
+            invert_media=bool(self.config["INVERT_MEDIA"]),
             link_preview=True,
         )

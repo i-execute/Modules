@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 1)
+__version__ = (2, 0, 0)
 # meta developer: Execute_forge.t.me 
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Stories/MetaBanner.jpeg
 
@@ -372,13 +372,13 @@ class Stories(loader.Module):
         self._pending_reply = None
         self.config = loader.ModuleConfig(
             loader.ConfigValue(
-                "period",
+                "PERIOD",
                 24,
                 "Visibility period in hours (6, 12, 24, or 48)",
                 validator=loader.validators.Choice([6, 12, 24, 48]),
             ),
             loader.ConfigValue(
-                "cooldown",
+                "COOLDOWN",
                 1,
                 "Cooldown between actions in seconds",
                 validator=loader.validators.Integer(minimum=0),
@@ -466,7 +466,7 @@ class Stories(loader.Module):
                     id=[sid]
                 ))
                 c += 1
-                await asyncio.sleep(self.config["cooldown"])
+                await asyncio.sleep(self.config["COOLDOWN"])
             except:
                 pass
         return c
@@ -476,7 +476,7 @@ class Stories(loader.Module):
         part.save(out, "JPEG", quality=95)
         out.seek(0)
         uploaded = await self.client.upload_file(out, file_name="story.jpg")
-        period = self.VALID_PERIODS.get(self.config["period"], 86400)
+        period = self.VALID_PERIODS.get(self.config["PERIOD"], 86400)
         res = await self.client(functions.stories.SendStoryRequest(
             peer=types.InputPeerSelf(),
             media=types.InputMediaUploadedPhoto(file=uploaded),
@@ -518,8 +518,8 @@ class Stories(loader.Module):
                 story_id = await self._upload_story(part)
                 if story_id:
                     story_ids.append(story_id)
-                if self.config["cooldown"] > 0 and i < len(parts_list) - 1:
-                    await asyncio.sleep(self.config["cooldown"])
+                if self.config["COOLDOWN"] > 0 and i < len(parts_list) - 1:
+                    await asyncio.sleep(self.config["COOLDOWN"])
             except:
                 continue
 
@@ -881,7 +881,7 @@ class Stories(loader.Module):
                         pinned=False
                     ))
                     c += 1
-                    await asyncio.sleep(self.config["cooldown"])
+                    await asyncio.sleep(self.config["COOLDOWN"])
                 except:
                     pass
 
@@ -917,7 +917,7 @@ class Stories(loader.Module):
                         pinned=False
                     ))
                     c += 1
-                    await asyncio.sleep(self.config["cooldown"])
+                    await asyncio.sleep(self.config["COOLDOWN"])
                 except:
                     pass
 
@@ -956,7 +956,7 @@ class Stories(loader.Module):
                         pinned=True
                     ))
                     c += 1
-                    await asyncio.sleep(self.config["cooldown"])
+                    await asyncio.sleep(self.config["COOLDOWN"])
                 except:
                     pass
 

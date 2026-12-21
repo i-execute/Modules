@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 0)
+__version__ = (3, 0, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -382,7 +382,7 @@ class Statistics(loader.Module):
     }
 
     def _tz(self):
-        return timezone(timedelta(hours=self.config["timezone_offset"]))
+        return timezone(timedelta(hours=self.config["TIMEZONE_OFFSET"]))
 
     def _now(self):
         return datetime.now(self._tz())
@@ -391,7 +391,7 @@ class Statistics(loader.Module):
         return self._now().strftime("%d.%m.%Y %H:%M:%S")
 
     def _tz_label(self):
-        o = self.config["timezone_offset"]
+        o = self.config["TIMEZONE_OFFSET"]
         return f"+{o}" if o >= 0 else str(o)
 
     def _dialog_kind(self, ent):
@@ -453,8 +453,8 @@ class Statistics(loader.Module):
 
         self._premium = False
         self.config = loader.ModuleConfig(
-            option("timezone_offset", 3, "tz", loader.validators.Integer(minimum=-12, maximum=14)),
-            option("banner_url", "", "banner", loader.validators.String()),
+            option("TIMEZONE_OFFSET", 3, "tz", loader.validators.Integer(minimum=-12, maximum=14)),
+            option("BANNER_URL", "", "banner", loader.validators.String()),
             option("TGCLOUD_TOKEN", "", "token", loader.validators.Hidden()),
             option("MINI_APP_LINK", "", "link", loader.validators.String()),
             option("AUTO_RESTORE", False, "sync", loader.validators.Boolean()),
@@ -738,7 +738,7 @@ class Statistics(loader.Module):
         self._flush()
 
     def _sync_key(self, now):
-        return [now.date().isoformat(), self._base_url(), self.config["timezone_offset"], HEALTH]
+        return [now.date().isoformat(), self._base_url(), self.config["TIMEZONE_OFFSET"], HEALTH]
 
     def _bucket(self):
         today = self._now().date()
@@ -1605,7 +1605,7 @@ class Statistics(loader.Module):
                 await self._edit(call, self.strings["loading"], reply_markup=[])
             try:
                 text = self._account_text(await asyncio.wait_for(self._account(refresh), 90))
-                banner = self.config["banner_url"]
+                banner = self.config["BANNER_URL"]
                 if banner and banner.startswith("https://"):
                     return await self._edit(call, text, self._markup(section, period), image=banner)
             except Exception:
@@ -1958,7 +1958,7 @@ class Statistics(loader.Module):
             year=year, start=str(start), end=str(end), updated=self._now_str(),
             cards=[[self.strings[k], totals[k]] for k in keys],
             months=months, hours=list(map(sum, zip(*heat))), active=active, best=best, peak=peak,
-            offset=self.config["timezone_offset"], totals=totals, heat=heat, series=series,
+            offset=self.config["TIMEZONE_OFFSET"], totals=totals, heat=heat, series=series,
             longest=longest, streak=streak, since=self._data["since"], undated=undated, previous=prior,
             top={k: [[name[:32], n] for name, n in ranks[k].most_common(5)] for k in ("cmd", "mod")},
             chats={kind: [n for _, n in counts.most_common(5) if n] for kind, counts in peers.items()},

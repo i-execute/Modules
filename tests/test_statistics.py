@@ -1203,7 +1203,7 @@ def test_account_banner_uses_rich_photo_without_premium():
         panel = stats._Panel(1, 77)
         panel.inline_id = tl.InputBotInlineMessageID64(2, 77, 51, 123)
         m._panels[panel.key] = panel
-        m.config["banner_url"] = "https://example.com/banner.jpg"
+        m.config["BANNER_URL"] = "https://example.com/banner.jpg"
         m._account = AsyncMock(return_value={})
         m._account_text = Mock(return_value="<b>Account</b>")
         bot.get_input_entity.return_value = tl.InputPeerUser(1, 123)
@@ -1211,7 +1211,7 @@ def test_account_banner_uses_rich_photo_without_premium():
         await m._page(panel, "account", "day")
         upload = bot.await_args_list[1].args[0]
         assert isinstance(upload.media, tl.InputMediaPhotoExternal)
-        assert upload.media.url == m.config["banner_url"] and bytes(upload)
+        assert upload.media.url == m.config["BANNER_URL"] and bytes(upload)
         rich = bot.await_args.args[0].rich_message
         assert rich.photos[0].id == 14 and "TextCustomEmoji" not in str(rich.to_dict())
 
