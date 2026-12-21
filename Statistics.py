@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 9, 2)
+__version__ = (2, 10, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -611,6 +611,9 @@ class Statistics(loader.Module):
                 logger.debug("Statistics account status: %s", type(exc).__name__)
         self._data = self._restore(self.get("activity_v2"))
         self._streak_cache = None
+        notices = self._data.setdefault("recap_notices", {})
+        if old_year := self._data.pop("recap_notice", None):
+            notices[str(old_year)] = True
         self._import_counters()
         self._disabled = set(self._data["disabled"])
         self._dirty = True
@@ -635,12 +638,19 @@ class Statistics(loader.Module):
         self._flush()
         self._url_status = None
         self._url_lock = asyncio.Lock()
-        if self._base_url() and self._season(self._now()):
-            await self._check_url(refresh=True)
+        binding = self._data.get("mini_app", {})
+        if binding.get("link") != self._app_link() or binding.get("url") != self._base_url():
+            self._data.pop("mini_app", None)
+            self._dirty = True
+            self._flush()
+        self._startup = self.create_task(self._startup_cloud()) if self._base_url() else None
         self._worker = self.create_task(self._maintain())
 
     async def on_unload(self):
         self._detach()
+        if startup := getattr(self, "_startup", None):
+            startup.cancel()
+            await asyncio.gather(startup, return_exceptions=True)
         if getattr(self, "_hooks", False):
             self.allmodules.unsubscribe_activity(self._event)
         if worker := getattr(self, "_worker", None):
@@ -689,28 +699,41 @@ class Statistics(loader.Module):
             return now.year - 1
         return None
 
-    async def _season_sync(self, now):
+    async def _startup_cloud(self):
+        try:
+            async with self._cloud_lock:
+                now = self._now()
+                await self._season_sync(now, startup=True)
+                self._check_day = now.date()
+                self._last_check = time.monotonic()
+        except Exception as exc:
+            logger.warning("Statistics Serverless startup: %s", type(exc).__name__)
+
+    async def _season_sync(self, now, startup=False):
         year = self._season(now)
-        if not year:
-            return
         fresh = self._data.get("recap_sync") == self._sync_key(now)
-        if fresh and self._data.get("recap_notice") == year and not self.config["AUTO_RESTORE"]:
+        notified = self._data["recap_notices"].get(str(year), False)
+        if not startup and (not year or (fresh and notified and not self.config["AUTO_RESTORE"])):
             return
+        if startup:
+            await self._publish("year", check_only=fresh or not year)
+            if not await self._healthy() or not year:
+                return
         link = self._app_link()
         if not link or await self._check_url() not in ("verified", "needs_open"):
             return
-        if not fresh or self.config["AUTO_RESTORE"]:
+        if not startup and (not fresh or self.config["AUTO_RESTORE"]):
             if not await self._ensure_app("year", publish=not fresh):
                 return
-        if self._data.get("recap_notice") == year or self._season(self._now()) != year:
+        if notified or self._season(self._now()) != year:
             return
-        if fresh and not self.config["AUTO_RESTORE"] and not await self._healthy():
+        if not startup and fresh and not self.config["AUTO_RESTORE"] and not await self._healthy():
             return
         markup = self.inline.generate_markup([[{"text": self.strings["open"], "url": link}]])
         await self.inline.bot.send_message(
             self._owner, self.strings["invitation"].format(year=year), reply_markup=markup
         )
-        self._data["recap_notice"] = year
+        self._data["recap_notices"][str(year)] = True
         self._dirty = True
         self._flush()
 
@@ -2067,11 +2090,9 @@ class Statistics(loader.Module):
             await self._cli(root, "fetch")
             snapshot = root / ".tgcloud" / "static.json"
             remote_endpoint = root / ".tgcloud" / "remote" / "endpoints" / "Feroku_Statistics.js"
-            if check_only and remote_endpoint.is_file() and snapshot.exists():
-                remote = json.loads(await asyncio.to_thread(snapshot.read_text, encoding="utf-8"))
-                if "Feroku/Statistics/index.html" in remote["manifest"]:
-                    return False
-            targets = ["tgcloud/endpoints/Feroku_Statistics.js"]
+            endpoint = "tgcloud/endpoints/Feroku_Statistics.js"
+            endpoint_hash = hashlib.sha256((root / endpoint).read_bytes()).hexdigest()
+            targets = [endpoint]
             if snapshot.exists():
                 remote = json.loads(await asyncio.to_thread(snapshot.read_text, encoding="utf-8"))
                 manifest = remote["manifest"]
@@ -2083,6 +2104,11 @@ class Statistics(loader.Module):
                     manifest.get(k, {}).get("hash") != hashlib.sha256(v.encode()).hexdigest()
                     for k, v in files.items()
                 )
+                if check_only and not changed and remote_endpoint.is_file():
+                    remote_hash = hashlib.sha256(await asyncio.to_thread(remote_endpoint.read_bytes)).hexdigest()
+                    expected = self._data.get("endpoint_hash") if payload else endpoint_hash
+                    if remote_hash == expected:
+                        return False
                 if changed and set(manifest) - files.keys():
                     await asyncio.wait_for(
                         self._preserve_pages(root, manifest, set(manifest) - files.keys()), 60
@@ -2094,6 +2120,7 @@ class Statistics(loader.Module):
                 targets.append("dist")
             await self._cli(root, "push", *targets)
         self._data["snapshot"] = payload["updated"] if payload else "-"
+        self._data["endpoint_hash"] = endpoint_hash
         self._data["recap_sync"] = sync_key
         self._data["snapshot_period"] = "year"
         self._dirty = True
@@ -2150,12 +2177,24 @@ class Statistics(loader.Module):
         )
         return "verified" if self._matches_url(view.url, expected) else "different"
 
+    def _save_binding(self, link, expected, status):
+        self._url_status = ((link, expected), time.monotonic(), status)
+        if status == "unconfirmed":
+            return
+        self._data["mini_app"] = dict(link=link, url=expected, configured=status == "verified")
+        self._dirty = True
+        self._flush()
+
     async def _check_url(self, refresh=False):
         async with self._url_lock:
             link = self._app_link()
             expected = self._base_url()
             if not link or not expected:
                 return "no_link"
+            binding = self._data.get("mini_app", {})
+            if not refresh and binding == dict(link=link, url=expected, configured=True):
+                self._url_status = ((link, expected), time.monotonic(), "verified")
+                return "verified"
             if not refresh and self._url_status:
                 key, when, status = self._url_status
                 if key == (link, expected) and time.monotonic() - when < 300:
@@ -2164,7 +2203,7 @@ class Statistics(loader.Module):
                 status = await asyncio.wait_for(self._telegram_url_status(link, expected), 15)
             except Exception:
                 status = "unconfirmed"
-            self._url_status = ((link, expected), time.monotonic(), status)
+            self._save_binding(link, expected, status)
             return status
 
     async def _botfather_card(self, conv, bot, link):
@@ -2212,6 +2251,7 @@ class Statistics(loader.Module):
                     addr = re.search(r"^Web App URL:\s*(https://\S+)", card.raw_text, re.M) if card else None
                     if addr:
                         status = "verified" if self._matches_url(addr[1], expected) else "different"
+                        self._save_binding(link, expected, status)
         except Exception as exc:
             logger.warning("Statistics BotFather check: %s", type(exc).__name__)
         await self._edit(call, self.strings[status], reply_markup=[[self._button("back", self._cloud, period)]])
@@ -2385,11 +2425,11 @@ class Statistics(loader.Module):
         await self._edit(call, "\n".join(lines), reply_markup=rows)
 
 
-HEALTH = "Feroku/Statistics/v5"
-WEB_URL = "https://raw.githubusercontent.com/i-execute/Modules/a9d4ab241557414eea360a376cf39007c36f284f/Storage/Statistics/WEB/"
+HEALTH = "Feroku/Statistics/v6"
+WEB_URL = "https://raw.githubusercontent.com/i-execute/Modules/ba39ba618b006ac77f0fc7138cbcbfaecdaa975a/Storage/Statistics/WEB/"
 WEB_FILES = (
     "index.html", "style.css", "winter.js", "story.js",
     "serif-latin.woff2", "serif-cyrillic.woff2", "sans-latin.woff2", "sans-cyrillic.woff2",
     "Cormorant-LICENSE.txt", "Manrope-LICENSE.txt",
 )
-WEB_HASH = "0b4577744a946c5dd88c21ed3aaa59aa71ad01ebe2578207e1ba6aa086cc7d1d"
+WEB_HASH = "dae81607dcce6ea9aef58c91dc02082cd696579889c2625b54c123753dedc98c"

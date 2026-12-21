@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 1)
+__version__ = (1, 5, 2)
 # meta developer: I_execute.t.me
 
 import os
@@ -16,6 +16,8 @@ import shutil
 import re
 import random
 import string
+import secrets
+import threading
 
 from telethon.tl.types import MessageMediaWebPage
 
@@ -305,7 +307,9 @@ class Uploader(loader.Module):
             "<blockquote><code>{error}</code></blockquote>"
         ),
         "killed": "<b>Upload cancelled</b>",
-        "kill_stale": "Download is already finished or cancelled",
+        "missing": "File or curl not found",
+        "timeout": "Upload timed out",
+        "kill_stale": "Transfer is already finished or cancelled",
         "album_choose": (
             "<b>Album detected</b>\n"
             "<blockquote>Files in album: <code>{count}</code></blockquote>\n"
@@ -402,6 +406,8 @@ class Uploader(loader.Module):
             "<blockquote><code>{error}</code></blockquote>"
         ),
         "killed": "<b>Загрузка отменена</b>",
+        "missing": "Не найден файл или curl",
+        "timeout": "Истекло время загрузки",
         "kill_stale": "Загрузка уже завершена или отменена",
         "album_choose": (
             "<b>Обнаружен альбом</b>\n"
@@ -424,10 +430,10 @@ class Uploader(loader.Module):
     }
 
     def __init__(self):
-        self._upload_procs = {}
+        self._jobs = {}
+        self._stopping = set()
         self._pending_files = {}
         self._albums = {}
-        self._dl_tasks = {}
 
     def _s(self, key, **kwargs):
         prefix = self.get_prefix()
@@ -508,44 +514,39 @@ class Uploader(loader.Module):
                     return sz
         return None
 
-    def _cleanup(self, uid, tmp_path):
-        self._upload_procs.pop(uid, None)
-        self._pending_files.pop(uid, None)
-        _remove_file(tmp_path)
-
     def _make_curl_args(self, host, tmp_path):
         ua = UA
         if host == "tempsh":
             return [
-                "curl", "-sL", "--max-time", "120",
+                "curl", "-fsSL", "--max-time", "120",
                 "-A", ua,
                 "-F", f"file=@{tmp_path}",
                 "https://temp.sh/upload",
             ]
         if host == "uguu":
             return [
-                "curl", "-sL", "--max-time", "120",
+                "curl", "-fsSL", "--max-time", "120",
                 "-A", ua,
                 "-F", f"files[]=@{tmp_path}",
                 "https://uguu.se/upload?output=text",
             ]
         if host == "tmpfiles":
             return [
-                "curl", "-sL", "--max-time", "120",
+                "curl", "-fsSL", "--max-time", "120",
                 "-A", ua,
                 "-F", f"file=@{tmp_path}",
                 "https://tmpfiles.org/api/v1/upload",
             ]
         if host == "x0.at":
             return [
-                "curl", "-sL", "--max-time", "120",
+                "curl", "-fsSL", "--max-time", "120",
                 "-A", ua,
                 "-F", f"file=@{tmp_path}",
                 "https://x0.at",
             ]
         if host == "litterbox":
             return [
-                "curl", "-sL", "--max-time", "120",
+                "curl", "-fsSL", "--max-time", "120",
                 "-A", ua,
                 "-F", "reqtype=fileupload",
                 "-F", "time=72h",
@@ -554,85 +555,111 @@ class Uploader(loader.Module):
             ]
         if host == "gofile":
             return [
-                "curl", "-sL", "--max-time", "120",
+                "curl", "-fsSL", "--max-time", "120",
                 "-A", ua,
                 "-F", f"file=@{tmp_path}",
                 "https://store1.gofile.io/uploadFile",
             ]
         if host == "pomf":
             return [
-                "curl", "-sL", "--max-time", "120",
+                "curl", "-fsSL", "--max-time", "120",
                 "-A", ua,
                 "-F", f"files[]=@{tmp_path}",
                 "https://pomf.lain.la/upload.php?output=text",
             ]
         if host == "quax":
             return [
-                "curl", "-sL", "--max-time", "120",
+                "curl", "-fsSL", "--max-time", "120",
                 "-A", ua,
                 "-F", f"files[]=@{tmp_path}",
                 "https://qu.ax/upload.php",
             ]
         return []
 
-    async def _cb_close(self, call: InlineCall, uid=None):
-        if uid is not None:
-            self._albums.pop(uid, None)
-            data = self._pending_files.pop(uid, None)
-            self._upload_procs.pop(uid, None)
-            if data:
-                _remove_file(data[0])
-        await call.delete()
-
-    def _dl_kill_rows(self, uid):
-        return [[{
-            "text": self.strings["btn_kill"],
-            "callback": self._cb_dl_kill,
-            "args": (uid,),
-            "style": "danger",
-        }]]
-
-    async def _cb_dl_kill(self, call: InlineCall, uid):
-        rec = self._dl_tasks.get(uid)
-        if not rec:
-            try:
-                await call.answer(self._s("kill_stale"))
-            except Exception:
-                pass
-            return
-        rec["killed"] = True
-        rec["stop"].set()
-        task = rec.get("task")
-        if task is not None and not task.done():
-            task.cancel()
-        if rec.get("path"):
-            _remove_file(rec["path"])
-        await call.edit(
-            self._s("killed"),
-            reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
-        )
-
-    async def _cb_kill(self, call: InlineCall, uid):
-        proc = self._upload_procs.get(uid)
-        if proc is None and uid not in self._pending_files:
-            try:
-                await call.answer(self._s("kill_stale"))
-            except Exception:
-                pass
-            return
-        if proc:
-            try:
-                proc.kill()
-            except Exception:
-                pass
+    def _discard(self, uid):
+        self._albums.pop(uid, None)
         data = self._pending_files.pop(uid, None)
-        self._upload_procs.pop(uid, None)
         if data:
             _remove_file(data[0])
-        await call.edit(
-            self._s("killed"),
-            reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
-        )
+
+    async def _stop(self, uid):
+        task = self._jobs.get(uid)
+        if task:
+            if uid not in self._stopping:
+                self._stopping.add(uid)
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            if self._jobs.get(uid) is task:
+                self._jobs.pop(uid)
+            self._stopping.discard(uid)
+        self._discard(uid)
+
+    async def on_unload(self):
+        await asyncio.gather(*(self._stop(uid) for uid in set(self._jobs) | set(self._pending_files)))
+        self._albums.clear()
+
+    async def _cb_close(self, call: InlineCall, uid=None):
+        if uid is not None:
+            await self._stop(uid)
+        await call.delete()
+
+    async def _cb_kill(self, call: InlineCall, uid, run):
+        task = self._jobs.get(uid)
+        if uid in self._stopping or not task or task.done() or task.get_name() != run:
+            await call.answer(self._s("kill_stale"))
+            return
+        await self._stop(uid)
+        await call.edit(self._s("killed"), reply_markup=self._close_rows())
+
+    def _launch(self, uid, operation, *args):
+        if uid in self._jobs or uid in self._stopping:
+            return
+
+        async def execute():
+            try:
+                await operation(*args)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self._discard(uid)
+                logger.warning("Uploader transfer failed: %s", type(exc).__name__)
+            finally:
+                self._jobs.pop(uid, None)
+
+        self._jobs[uid] = asyncio.create_task(execute(), name=secrets.token_hex(12))
+
+    async def _transfer(self, form, uid, operation, host=None):
+        start = time.monotonic()
+        buttons = [[{
+            "text": self.strings["btn_kill"], "callback": self._cb_kill,
+            "args": (uid, asyncio.current_task().get_name()), "style": "danger",
+        }]]
+
+        async def update():
+            elapsed = _format_time(time.monotonic() - start)
+            text = self._s("uploading", host=host, time=elapsed) if host else self._s("downloading", time=elapsed)
+            return await form.edit(text, reply_markup=buttons)
+
+        async def timer():
+            while True:
+                await asyncio.sleep(1.7)
+                try:
+                    await update()
+                except Exception:
+                    return
+
+        if await update() is False or uid in self._stopping:
+            self._discard(uid)
+            raise asyncio.CancelledError
+        progress = asyncio.create_task(timer())
+        try:
+            result = await operation()
+            if uid in self._stopping:
+                raise asyncio.CancelledError
+            return result, time.monotonic() - start
+        finally:
+            progress.cancel()
+            await asyncio.gather(progress, return_exceptions=True)
 
     def _host_rows(self, uid):
         buttons = [
@@ -654,19 +681,14 @@ class Uploader(loader.Module):
             [{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"}],
         ]
 
-    async def _fail(self, form, uid, error):
-        self._upload_procs.pop(uid, None)
-        await form.edit(
-            self._s("upload_fail", error=error),
-            reply_markup=self._fail_rows(uid),
-        )
-
     async def _cb_back(self, call: InlineCall, uid):
+        if uid in self._jobs or uid in self._stopping:
+            return
         data = self._pending_files.get(uid)
         if not data or not os.path.exists(data[0]):
             self._pending_files.pop(uid, None)
             await call.edit(
-                self._s("upload_fail", error="temp file not found"),
+                self._s("upload_fail", error=self._s("missing")),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
             return
@@ -678,127 +700,53 @@ class Uploader(loader.Module):
 
     async def _cb_upload(self, call: InlineCall, uid, host):
         data = self._pending_files.get(uid)
-        if not data or host not in PROVIDERS:
-            return
-        tmp_path, filename, file_type, file_size, dl_elapsed = data
-        await self._do_upload(call, uid, tmp_path, filename, file_type, file_size, dl_elapsed, host)
+        if data and host in PROVIDERS:
+            self._launch(uid, self._do_upload, call, uid, *data, host)
 
-    async def _do_upload(self, form, uid, tmp_path, filename, file_type, file_size, dl_elapsed, host):
-        if not os.path.exists(tmp_path):
-            await form.edit(
-                self._s("upload_fail", error="temp file not found"),
-                reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
-            )
-            return
-
-        stop_event = asyncio.Event()
-        ul_start = time.time()
-        host_label = PROVIDERS.get(host, {}).get("label", host)
-
-        async def _timer():
-            while not stop_event.is_set():
-                elapsed = time.time() - ul_start
-                try:
-                    await form.edit(
-                        self._s("uploading", host=host_label, time=_format_time(elapsed)),
-                        reply_markup=[[
-                            {
-                                "text": self.strings["btn_kill"],
-                                "callback": self._cb_kill,
-                                "args": (uid,),
-                                "style": "danger",
-                            }
-                        ]],
-                    )
-                except Exception:
-                    pass
-                try:
-                    await asyncio.wait_for(stop_event.wait(), timeout=1.7)
-                    break
-                except asyncio.TimeoutError:
-                    pass
-
-        timer_task = asyncio.ensure_future(_timer())
-
+    async def _curl(self, host, path):
+        launch = asyncio.create_task(asyncio.create_subprocess_exec(
+            *self._make_curl_args(host, path), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        ))
+        proc = None
         try:
-            args = self._make_curl_args(host, tmp_path)
-
-            proc = await asyncio.create_subprocess_exec(
-                *args,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            self._upload_procs[uid] = proc
-
-            try:
-                out, err = await asyncio.wait_for(proc.communicate(), timeout=130)
-            except asyncio.TimeoutError:
-                stop_event.set()
+            proc = await asyncio.shield(launch)
+            out, err = await asyncio.wait_for(proc.communicate(), timeout=130)
+        finally:
+            if proc is None and not launch.cancelled():
+                proc = await launch
+            if proc is not None and proc.returncode is None:
                 try:
                     proc.kill()
-                except Exception:
+                except ProcessLookupError:
                     pass
-                await timer_task
-                await self._fail(form, uid, "timeout")
-                return
+                await proc.communicate()
+        response = out.decode("utf-8", errors="replace").strip()
+        url = _parse_url(host, response) if proc.returncode == 0 else None
+        if not url or not re.fullmatch(r"https?://[^\s<>\"]+", url):
+            raise ValueError(err.decode("utf-8", errors="replace").strip() or response or f"curl {proc.returncode}")
+        return url
 
-            ul_elapsed = time.time() - ul_start
-            stop_event.set()
-            await timer_task
-
-            stdout_text = out.decode("utf-8", errors="replace").strip()
-            stderr_text = err.decode("utf-8", errors="replace").strip()
-
-            if uid not in self._pending_files:
-                return
-
-            if proc.returncode != 0:
-                error = stderr_text or stdout_text or f"exit code {proc.returncode}"
-                await self._fail(form, uid, _escape(error[:300]))
-                return
-
-            if not stdout_text:
-                error = stderr_text or "empty response"
-                await self._fail(form, uid, _escape(error[:300]))
-                return
-
-            url = _parse_url(host, stdout_text)
-            if not url:
-                await self._fail(form, uid, _escape(stdout_text[:300]))
-                return
-
-            self._cleanup(uid, tmp_path)
-            total_elapsed = dl_elapsed + ul_elapsed
-
-            await form.edit(
-                self._s(
-                    "done",
-                    url=_escape(url),
-                    name=_escape(filename),
-                    type=_escape(file_type),
-                    size=_format_bytes(file_size),
-                    dl_time=_format_time(dl_elapsed),
-                    ul_time=_format_time(ul_elapsed),
-                    total_time=_format_time(total_elapsed),
-                ),
-                reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
+    async def _do_upload(self, form, uid, tmp_path, filename, file_type, file_size, dl_elapsed, host):
+        try:
+            if not os.path.isfile(tmp_path):
+                raise FileNotFoundError(tmp_path)
+            url, elapsed = await self._transfer(
+                form, uid, lambda: self._curl(host, tmp_path), PROVIDERS[host]["label"]
             )
-
         except FileNotFoundError:
-            stop_event.set()
-            await timer_task
-            self._cleanup(uid, tmp_path)
-            await form.edit(
-                self._s("upload_fail", error="curl not found"),
-                reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
-            )
-        except Exception as e:
-            stop_event.set()
-            try:
-                await timer_task
-            except Exception:
-                pass
-            await self._fail(form, uid, _escape(str(e)[:300]))
+            self._discard(uid)
+            await form.edit(self._s("upload_fail", error=self._s("missing")), reply_markup=self._close_rows())
+            return
+        except Exception as exc:
+            error = self._s("timeout") if isinstance(exc, asyncio.TimeoutError) else _escape(str(exc)[:300])
+            await form.edit(self._s("upload_fail", error=error), reply_markup=self._fail_rows(uid))
+            return
+        self._discard(uid)
+        await form.edit(self._s(
+            "done", url=_escape(url), name=_escape(filename), type=_escape(file_type),
+            size=_format_bytes(file_size), dl_time=_format_time(dl_elapsed), ul_time=_format_time(elapsed),
+            total_time=_format_time(dl_elapsed + elapsed),
+        ), reply_markup=self._close_rows())
 
     async def _get_album_messages(self, chat_id, message_id, grouped_id):
         album_messages = []
@@ -835,105 +783,53 @@ class Uploader(loader.Module):
                 await m.download_media(file=os.path.join(work, name))
                 names.append(name)
 
+            stop = threading.Event()
+
+            class Reader:
+                def __init__(self, source):
+                    self.source = source
+
+                def read(self, size):
+                    if stop.is_set():
+                        raise InterruptedError
+                    return self.source.read(size)
+
             def _pack():
                 with tarfile.open(tmp_path, "w:gz") as tar:
                     for n in names:
-                        tar.add(os.path.join(work, n), arcname=n)
+                        with open(os.path.join(work, n), "rb") as source:
+                            tar.addfile(tar.gettarinfo(fileobj=source, arcname=n), Reader(source))
 
-            await asyncio.get_event_loop().run_in_executor(None, _pack)
+            worker = asyncio.create_task(asyncio.to_thread(_pack))
+            try:
+                await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                stop.set()
+                await asyncio.gather(worker, return_exceptions=True)
+                raise
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
     async def _download_flow(self, form, filename, file_type, fetch, uid):
         filename = _hashed_name(filename)
-        stop_event = asyncio.Event()
-        dl_start = time.time()
-        self._dl_tasks[uid] = {"task": None, "path": None, "stop": stop_event, "killed": False}
-        kill_rows = self._dl_kill_rows(uid)
-
-        async def _dl_timer():
-            while not stop_event.is_set():
-                elapsed = time.time() - dl_start
-                try:
-                    await form.edit(self._s("downloading", time=_format_time(elapsed)), reply_markup=kill_rows)
-                except Exception:
-                    pass
-                try:
-                    await asyncio.wait_for(stop_event.wait(), timeout=1.7)
-                    break
-                except asyncio.TimeoutError:
-                    pass
-
-        timer_task = asyncio.ensure_future(_dl_timer())
-        tmp_path = None
-
+        tmp_path = os.path.join(tempfile.mkdtemp(prefix="upl_"), _safe_name(filename))
         try:
-            tmp_path = os.path.join(tempfile.mkdtemp(prefix="upl_"), _safe_name(filename))
-            self._dl_tasks[uid]["path"] = tmp_path
-
-            if self._dl_tasks.get(uid, {}).get("killed"):
-                stop_event.set()
-                try:
-                    await timer_task
-                except Exception:
-                    pass
-                self._dl_tasks.pop(uid, None)
-                _remove_file(tmp_path)
+            _, elapsed = await self._transfer(form, uid, lambda: fetch(tmp_path))
+            size = os.path.getsize(tmp_path)
+            if size > MAX_FILE_SIZE:
+                await form.edit(self._s("too_large", size=_format_bytes(size)), reply_markup=self._close_rows())
                 return
-
-            try:
-                task = asyncio.ensure_future(fetch(tmp_path))
-                self._dl_tasks[uid]["task"] = task
-                await task
-            except asyncio.CancelledError:
-                stop_event.set()
-                try:
-                    await timer_task
-                except Exception:
-                    pass
-                _remove_file(tmp_path)
-                self._dl_tasks.pop(uid, None)
-                return
-            rec = self._dl_tasks.pop(uid, None)
-            if rec and rec.get("killed"):
-                stop_event.set()
-                try:
-                    await timer_task
-                except Exception:
-                    pass
-                _remove_file(tmp_path)
-                return
-            dl_elapsed = time.time() - dl_start
-            stop_event.set()
-            await timer_task
-
-            file_size = os.path.getsize(tmp_path)
-            if file_size > MAX_FILE_SIZE:
-                _remove_file(tmp_path)
-                await form.edit(
-                    self._s("too_large", size=_format_bytes(file_size)),
-                    reply_markup=self._close_rows(),
-                )
-                return
-
-            self._pending_files[uid] = (tmp_path, filename, file_type, file_size, dl_elapsed)
-
+            self._pending_files[uid] = (tmp_path, filename, file_type, size, elapsed)
             await form.edit(
-                self._s("choose_host", name=_escape(filename), size=_format_bytes(file_size)),
+                self._s("choose_host", name=_escape(filename), size=_format_bytes(size)),
                 reply_markup=self._host_rows(uid),
             )
-
-        except Exception as e:
-            stop_event.set()
-            try:
-                await timer_task
-            except Exception:
-                pass
-            await form.edit(
-                self._s("download_fail", error=_escape(str(e)[:300])),
-                reply_markup=self._close_rows(),
-            )
-            _remove_file(tmp_path)
+        except Exception as exc:
+            self._pending_files.pop(uid, None)
+            await form.edit(self._s("download_fail", error=_escape(str(exc)[:300])), reply_markup=self._close_rows())
+        finally:
+            if uid not in self._pending_files:
+                _remove_file(tmp_path)
 
     async def _process_single(self, reply, message=None, call=None):
         media = reply.media
@@ -956,26 +852,18 @@ class Uploader(loader.Module):
 
         file_type = _detect_type(filename)
 
-        if call is not None:
-            form = call
-            uid = str(id(form))
-            await form.edit(
-                self._s("downloading", time="0.00s"),
-                reply_markup=self._dl_kill_rows(uid),
-            )
-        else:
-            form = await self.inline.form(
-                text=self._s("downloading", time="0.00s"),
-                message=message,
-                reply_markup=self._close_rows(),
-                silent=True,
-            )
-            uid = str(id(form))
+        uid = secrets.token_hex(12)
+        form = call or await self.inline.form(
+            text=self._s("downloading", time="0.00s"), message=message, silent=True, force_me=True,
+            reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,)}]],
+        )
+        if not form:
+            return
 
         async def _fetch(path):
             await reply.download_media(file=path)
 
-        await self._download_flow(form, filename, file_type, _fetch, uid)
+        self._launch(uid, self._download_flow, form, filename, file_type, _fetch, uid)
 
     async def _process_album(self, album, call):
         total = 0
@@ -987,16 +875,11 @@ class Uploader(loader.Module):
             await self._reject(self._s("too_large", size=_format_bytes(total)), call=call)
             return
 
-        uid = str(id(call))
-        await call.edit(
-            self._s("downloading", time="0.00s"),
-            reply_markup=self._dl_kill_rows(uid),
-        )
-
         async def _fetch(path):
             await self._build_archive(album, path)
 
-        await self._download_flow(call, "album.tar.gz", _detect_type("album.tar.gz"), _fetch, uid)
+        uid = secrets.token_hex(12)
+        self._launch(uid, self._download_flow, call, "album.tar.gz", _detect_type("album.tar.gz"), _fetch, uid)
 
     async def _cb_album_all(self, call: InlineCall, uid):
         data = self._albums.pop(uid, None)
@@ -1030,7 +913,7 @@ class Uploader(loader.Module):
             except Exception:
                 album = []
             if len(album) > 1:
-                uid = f"{reply.chat_id}_{reply.id}_{message.id}"
+                uid = secrets.token_hex(12)
                 self._albums[uid] = (reply, album)
                 await self.inline.form(
                     text=self._s("album_choose", count=len(album)),
@@ -1052,7 +935,7 @@ class Uploader(loader.Module):
                         ],
                         [{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"}],
                     ],
-                    silent=True,
+                    silent=True, force_me=True,
                 )
                 return
 

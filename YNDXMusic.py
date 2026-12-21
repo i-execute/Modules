@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 1)
+__version__ = (3, 2, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 
@@ -789,8 +789,8 @@ class YNDXMusic(loader.Module):
         "yma_cancel": "Cancel",
         "yma_kill": "Kill",
         "yma_stopped": "<b>Download stopped: {done}/{total} tracks sent.</b>\n<blockquote>Failed on track {idx}: {name}\nReason: {error}</blockquote>",
-        "btn_left": "«",
-        "btn_right": "»",
+        "btn_left": "\u2b05\ufe0f",
+        "btn_right": "\u27a1\ufe0f",
         "unknown_device": "Unknown",
         "source_liked": "Liked",
         "link_text": "Song",
@@ -893,8 +893,8 @@ class YNDXMusic(loader.Module):
         "yma_cancel": "Отмена",
         "yma_kill": "Остановить",
         "yma_stopped": "<b>Загрузка остановлена: {done}/{total} треков отправлено.</b>\n<blockquote>Ошибка на треке {idx}: {name}\nПричина: {error}</blockquote>",
-        "btn_left": "«",
-        "btn_right": "»",
+        "btn_left": "\u2b05\ufe0f",
+        "btn_right": "\u27a1\ufe0f",
         "unknown_device": "Неизвестно",
         "source_liked": "Мне нравится",
         "link_text": "Песня",

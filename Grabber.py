@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 1)
+__version__ = (4, 2, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -430,6 +430,8 @@ class Grabber(loader.Module):
 
         ),
         "btn_video": "Video",
+        "no_audio": "No audio track in the downloaded video. Try another quality.",
+        "media_missing": "Download failed. No complete media file.",
         "btn_audio": "Audio (MP3)",
         "btn_cancel": "Cancel",
         "btn_back": "Back",
@@ -627,6 +629,8 @@ class Grabber(loader.Module):
 
         ),
         "btn_video": "Видео",
+        "no_audio": "В загруженном видео нет звуковой дорожки. Попробуй другое качество.",
+        "media_missing": "Не удалось получить готовый медиафайл.",
         "btn_audio": "Аудио (MP3)",
         "btn_cancel": "Отмена",
         "btn_back": "Назад",
@@ -973,7 +977,7 @@ class Grabber(loader.Module):
         title_block = f"<b>{title}</b>"
         debug_block = f'<pre><code class="language-grabber">{chr(10).join(inner)}</code></pre>'
         return f"{title_block}\n{debug_block}"
-    def _make_progress_hook(self, task_id, final=True):
+    def _make_progress_hook(self, task_id):
         def _hook(d):
             dl = self._current_downloads.get(task_id)
             if not dl:
@@ -999,15 +1003,15 @@ class Grabber(loader.Module):
                 dl["dl_size"] = new_base
                 dl["dl_total"] = new_base
                 dl["dl_percent"] = 100.0
-                if final:
-                    dl["dl_done"] = True
         return _hook
+
     def _make_pp_hook(self, task_id):
         def _hook(d):
             dl = self._current_downloads.get(task_id)
             if not dl:
                 return
             if d.get("status") == "started":
+                dl["dl_done"] = True
                 dl["ffmpeg_active"] = True
                 dl["stage"] = "ffmpeg"
             elif d.get("status") == "finished":
@@ -1053,11 +1057,8 @@ class Grabber(loader.Module):
         return getattr(chat, "forum", False)
 
     def _make_workdir(self):
-        name = f"job_{int(time.time() * 1000)}_{os.getpid()}"
         self._ensure_cache()
-        path = os.path.join(self._cache_dir, name)
-        os.makedirs(path, exist_ok=True)
-        return path
+        return tempfile.mkdtemp(prefix="job_", dir=self._cache_dir)
 
     def _clean_workdir(self, path):
         if path and os.path.exists(path):
@@ -2590,28 +2591,55 @@ class Grabber(loader.Module):
         available = sorted([h for h in standard if h in heights], reverse=True)
         return available or [720, 480, 360]
 
-    def _is_combined_format(self, info, height):
-        for fmt in info.get("formats", []):
-            h = fmt.get("height") or 0
-            vcodec = fmt.get("vcodec", "none") or "none"
-            acodec = fmt.get("acodec", "none") or "none"
-            if h <= height and vcodec != "none" and acodec != "none":
-                return True
-        return False
-
-    def _build_format_string(self, height):
+    @staticmethod
+    def _build_format_string(height):
         return (
-            f"bestvideo[height<={height}][vcodec^=avc1]+bestaudio[ext=m4a]"
-            f"/bestvideo[height<={height}]+bestaudio"
-            f"/best[height<={height}][ext=mp4]/best[height<={height}]"
+            f"bestvideo[height<=?{height}][vcodec^=avc1]+bestaudio[ext=m4a]"
+            f"/bestvideo[height<=?{height}]+bestaudio"
+            f"/best[height<=?{height}][ext=mp4]/best[height<=?{height}]"
         )
 
-    def _build_video_only_format(self, height):
-        return (
-            f"bestvideo[height<={height}][vcodec^=avc1]"
-            f"/bestvideo[height<={height}]"
-            f"/best[height<={height}]"
+    def _check_video_audio(self, filepath):
+        import subprocess
+
+        audio = self._get_audio_info_ffprobe(filepath)
+        if not audio:
+            raise RuntimeError(self.strings["no_audio"])
+        if audio["codec"] == "aac" and filepath.lower().endswith(".mp4"):
+            return filepath
+        output = os.path.splitext(filepath)[0] + ".telegram.mp4"
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", filepath,
+             "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "aac",
+             "-b:a", "192k", "-movflags", "+faststart", output],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=300, check=True,
         )
+        if not self._get_audio_info_ffprobe(output):
+            raise RuntimeError(self.strings["no_audio"])
+        os.replace(output, filepath)
+        return filepath
+
+    def _fetch_media(self, backend, url, options, is_audio, height):
+        output = []
+        options = {
+            **options, "post_hooks": [output.append], "noplaylist": True,
+            "skip_unavailable_fragments": False, "ignoreerrors": False,
+        }
+        if is_audio:
+            options.update(
+                format="bestaudio/best",
+                postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "320"}],
+            )
+        else:
+            options.update(
+                format=self._build_format_string(height),
+                merge_output_format="mp4",
+                postprocessors=[{"key": "FFmpegVideoConvertor", "preferedformat": "mp4"}],
+            )
+        with backend.YoutubeDL(options) as ydl:
+            if ydl.download([url]) or len(output) != 1 or not os.path.isfile(output[0]):
+                raise RuntimeError(self.strings["media_missing"])
+        return output[0] if is_audio else self._check_video_audio(output[0])
 
     async def _progress_loop(self, task_id, chat_id, msg_id, done_event):
         delay = max(1, self._get_setting("ACTION_DELAY"))
@@ -2798,261 +2826,24 @@ class Grabber(loader.Module):
         if os.path.exists(self._cookie_path) and self._get_setting("COOKIES_ENABLED"):
             base_opts["cookiefile"] = self._cookie_path
 
-        if is_audio:
-            out_tmpl = os.path.join(workdir, f"{safe_title}.%(ext)s")
-            dl_opts = {
-                **base_opts,
-                "outtmpl": out_tmpl,
-                "format": "bestaudio/best",
-                "progress_hooks": [self._make_progress_hook(task_id)],
-                "postprocessor_hooks": [self._make_pp_hook(task_id)],
-                "postprocessors": [{"key": "FFmpegExtractAudio",
-                                    "preferredcodec": "mp3", "preferredquality": "320"}],
-            }
-            done_event = asyncio.Event()
-            dl_error = [None]
-
-            def do_audio():
-                try:
-                    with yt_dlp.YoutubeDL(dl_opts) as ydl:
-                        ydl.download([url])
-                except Exception as e:
-                    dl_error[0] = e
-                finally:
-                    loop.call_soon_threadsafe(done_event.set)
-
-            fut = loop.run_in_executor(self._executor, do_audio)
-            up_task = asyncio.create_task(self._progress_loop(task_id, chat_id, msg_id, done_event))
-            await done_event.wait()
-            await fut
-            up_task.cancel()
-            await asyncio.gather(up_task, return_exceptions=True)
-            if dl_error[0]:
-                raise dl_error[0]
-
-        else:
-            height = int(mode)
-            is_combined = self._is_combined_format(info, height)
-            dl["is_combined"] = is_combined
-
-            if is_combined:
-                dl["audio_done"] = True
-                dl["audio_percent"] = 100.0
-                out_tmpl = os.path.join(workdir, f"{safe_title}.%(ext)s")
-                dl_opts = {
-                    **base_opts,
-                    "outtmpl": out_tmpl,
-                    "format": self._build_format_string(height),
-                    "progress_hooks": [self._make_progress_hook(task_id)],
-                    "postprocessor_hooks": [self._make_pp_hook(task_id)],
-                    "postprocessors": [{"key": "FFmpegVideoConvertor", "preferedformat": "mp4"}],
-                }
-                done_event = asyncio.Event()
-                dl_error = [None]
-
-                def do_combined():
-                    try:
-                        with yt_dlp.YoutubeDL(dl_opts) as ydl:
-                            ydl.download([url])
-                    except Exception as e:
-                        dl_error[0] = e
-                    finally:
-                        loop.call_soon_threadsafe(done_event.set)
-
-                fut = loop.run_in_executor(self._executor, do_combined)
-                up_task = asyncio.create_task(self._progress_loop(task_id, chat_id, msg_id, done_event))
-                await done_event.wait()
-                await fut
-                up_task.cancel()
-                await asyncio.gather(up_task, return_exceptions=True)
-                if dl_error[0]:
-                    raise dl_error[0]
-
-            else:
-                video_out = os.path.join(workdir, f"{safe_title}_video.%(ext)s")
-                video_opts = {
-                    **base_opts,
-                    "outtmpl": video_out,
-                    "format": self._build_video_only_format(height),
-                    "progress_hooks": [self._make_progress_hook(task_id, final=False)],
-                }
-                done_v = asyncio.Event()
-                dl_error = [None]
-
-                def do_video():
-                    try:
-                        with yt_dlp.YoutubeDL(video_opts) as ydl:
-                            ydl.download([url])
-                    except Exception as e:
-                        dl_error[0] = e
-                    finally:
-                        loop.call_soon_threadsafe(done_v.set)
-
-                fut_v = loop.run_in_executor(self._executor, do_video)
-                up_task_v = asyncio.create_task(self._progress_loop(task_id, chat_id, msg_id, done_v))
-                await done_v.wait()
-                await fut_v
-                up_task_v.cancel()
-                await asyncio.gather(up_task_v, return_exceptions=True)
-                if dl_error[0]:
-                    raise dl_error[0]
-
-                dl["video_done"] = True
-                dl["video_percent"] = 100.0
-
-                audio_out = os.path.join(workdir, f"{safe_title}_audio.%(ext)s")
-                audio_opts = {
-                    **base_opts,
-                    "outtmpl": audio_out,
-                    "format": "bestaudio[ext=m4a]/bestaudio",
-                    "progress_hooks": [self._make_progress_hook(task_id)],
-                }
-                done_a = asyncio.Event()
-                dl_error_a = [None]
-
-                def do_audio_sep():
-                    try:
-                        with yt_dlp.YoutubeDL(audio_opts) as ydl:
-                            ydl.download([url])
-                    except Exception as e:
-                        dl_error_a[0] = e
-                    finally:
-                        loop.call_soon_threadsafe(done_a.set)
-
-                fut_a = loop.run_in_executor(self._executor, do_audio_sep)
-                up_task_a = asyncio.create_task(self._progress_loop(task_id, chat_id, msg_id, done_a))
-                await done_a.wait()
-                await fut_a
-                up_task_a.cancel()
-                await asyncio.gather(up_task_a, return_exceptions=True)
-
-                dl["audio_done"] = True
-                dl["audio_percent"] = 100.0
-
-                video_files = [
-                    f for f in os.listdir(workdir)
-                    if f.startswith(f"{safe_title}_video") and os.path.isfile(os.path.join(workdir, f))
-                ]
-                audio_files = [
-                    f for f in os.listdir(workdir)
-                    if f.startswith(f"{safe_title}_audio") and os.path.isfile(os.path.join(workdir, f))
-                ]
-                if not video_files:
-                    raise Exception("Video file not found after download")
-
-                vf = os.path.join(workdir, video_files[0])
-
-                if audio_files and not dl_error_a[0]:
-                    af = os.path.join(workdir, audio_files[0])
-                    merged = os.path.join(workdir, f"{safe_title}_merged.mp4")
-                    dl["stage"] = "ffmpeg"
-                    dl["ffmpeg_active"] = True
-                    await self._edit_progress(task_id, chat_id, msg_id)
-                    merge_cmd = [
-                        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                        "-i", vf, "-i", af, "-c:v", "copy", "-c:a", "aac", merged,
-                    ]
-                    proc = await asyncio.create_subprocess_exec(
-                        *merge_cmd,
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE,
-                    )
-                    try:
-                        stdout_data, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=300)
-                    except asyncio.TimeoutError:
-                        proc.kill()
-                        try:
-                            await proc.communicate()
-                        except Exception:
-                            pass
-                        logger.error(f"[GRABBER] ffmpeg merge timeout (>300s): {vf} + {af}")
-                        stderr_data = b""
-                    else:
-                        if proc.returncode != 0:
-                            logger.error(f"[GRABBER] ffmpeg merge failed rc={proc.returncode}: {stderr_data.decode(errors='replace')[:500]}")
-                    dl["ffmpeg_active"] = False
-                    dl["ffmpeg_done"] = True
-                    if proc.returncode == 0 and os.path.exists(merged) and os.path.getsize(merged) > 0:
-                        try:
-                            os.remove(vf)
-                            os.remove(af)
-                        except Exception:
-                            pass
-                        final_path = merged
-                    else:
-                        final_path = vf
-                else:
-                    dl["ffmpeg_done"] = True
-                    final_path = vf
-
-                filesize = os.path.getsize(final_path) / (1024 * 1024)
-                dl["final_size"] = filesize
-                dl["stage"] = "probe"
-                await self._edit_progress(task_id, chat_id, msg_id)
-
-                probe = self._get_video_info_ffprobe(final_path)
-                real_width = probe["width"] if probe else orig_width
-                real_height = probe["height"] if probe else orig_height
-                real_duration = probe["duration"] if probe and probe["duration"] > 0 else orig_duration
-
-                dl["stage"] = "upload"
-                dl["upload_started"] = True
-                upload_start = time.time()
-                await self._edit_progress(task_id, chat_id, msg_id)
-
-                caption = self.strings["file_caption"].format(
-                    title=_escape_html(title[:120]),
-                    size_mb=filesize, width=real_width, height=real_height, elapsed=self.strings["calc_label"],
-                )
-                fname = os.path.basename(final_path)
-                attrs = [
-                    DocumentAttributeFilename(file_name=fname),
-                    DocumentAttributeVideo(
-                        duration=int(real_duration), w=int(real_width), h=int(real_height),
-                        supports_streaming=True,
-                    ),
-                ]
-
-                up_loop = asyncio.create_task(self._upload_progress_loop(task_id, chat_id, msg_id, upload_start))
-                try:
-                    sent_msg = await self._send_or_forward(
-                        task_id, chat_id, final_path, caption, attrs,
-                        filesize, reply_to_topic, False,
-                    )
-                finally:
-                    up_loop.cancel()
-                    await asyncio.gather(up_loop, return_exceptions=True)
-
-                final_caption = self.strings["file_caption"].format(
-                    title=_escape_html(title[:120]),
-                    size_mb=filesize, width=real_width, height=real_height,
-                    elapsed=_fmt_elapsed(time.time() - task_start),
-                )
-                await self._finalize_caption_elapsed(sent_msg, chat_id, final_caption)
-
-                await self._log_to_topic(self.strings["log_done"].format(
-                    title=_escape_html(title[:60]), size_mb=filesize))
-                upload_elapsed = time.time() - upload_start
-                dl["upload_elapsed"] = upload_elapsed
-                dl["stage"] = "done"
-                await self._edit_progress(task_id, chat_id, msg_id)
-                await asyncio.sleep(3)
-                await self._safe_delete(chat_id, msg_id)
-                await self._try_delete_orig(chat_id, orig_msg_id)
-                return
-
-        extensions = (
-            (".mp3", ".m4a", ".opus", ".ogg", ".wav")
-            if is_audio
-            else (".mp4", ".mkv", ".webm", ".mov", ".avi")
+        base_opts.update(
+            outtmpl=os.path.join(workdir, "media.%(ext)s"),
+            progress_hooks=[self._make_progress_hook(task_id)],
+            postprocessor_hooks=[self._make_pp_hook(task_id)],
         )
-        all_files = os.listdir(workdir)
-        files = [f for f in all_files if f.endswith(extensions) and os.path.isfile(os.path.join(workdir, f))]
-        if not files:
-            raise Exception(f"File not found after download. Files: {all_files}")
+        done = asyncio.Event()
+        progress = asyncio.create_task(self._progress_loop(task_id, chat_id, msg_id, done))
+        try:
+            filepath = await loop.run_in_executor(
+                self._executor, self._fetch_media, yt_dlp, url, base_opts, is_audio, None if is_audio else int(mode)
+            )
+        finally:
+            done.set()
+            progress.cancel()
+            await asyncio.gather(progress, return_exceptions=True)
 
-        filepath = os.path.join(workdir, files[0])
         filesize = os.path.getsize(filepath) / (1024 * 1024)
+        dl["dl_done"] = True
         dl["final_size"] = filesize
         dl["ffmpeg_done"] = True
         dl["video_done"] = True
@@ -3110,14 +2901,14 @@ class Grabber(loader.Module):
 
         real_width, real_height, real_duration = orig_width, orig_height, orig_duration
         if not is_audio:
-            probe = self._get_video_info_ffprobe(filepath)
+            probe = await asyncio.to_thread(self._get_video_info_ffprobe, filepath)
             if probe:
                 real_width = probe["width"]
                 real_height = probe["height"]
                 if probe["duration"] > 0:
                     real_duration = probe["duration"]
         else:
-            probe = self._get_audio_info_ffprobe(filepath)
+            probe = await asyncio.to_thread(self._get_audio_info_ffprobe, filepath)
             if probe and probe["duration"] > 0:
                 real_duration = probe["duration"]
 
@@ -3126,7 +2917,7 @@ class Grabber(loader.Module):
         upload_start = time.time()
         await self._edit_progress(task_id, chat_id, msg_id)
 
-        fname = os.path.basename(filepath)
+        fname = (safe_title or "media") + os.path.splitext(filepath)[1]
         attrs = [DocumentAttributeFilename(file_name=fname)]
         if not is_audio:
             attrs.append(DocumentAttributeVideo(
@@ -3193,7 +2984,7 @@ class Grabber(loader.Module):
                     return {
                         "width": int(s.get("width", 0)),
                         "height": int(s.get("height", 0)),
-                        "duration": float(s.get("duration", 0)) if s.get("duration") else 0,
+                        "duration": float(s["duration"]) if s.get("duration") not in (None, "N/A", "") else 0,
                         "codec": s.get("codec_name", "unknown"),
                     }
         except Exception:
@@ -3215,7 +3006,7 @@ class Grabber(loader.Module):
                 if streams:
                     s = streams[0]
                     return {
-                        "duration": float(s.get("duration", 0)) if s.get("duration") else 0,
+                        "duration": float(s["duration"]) if s.get("duration") not in (None, "N/A", "") else 0,
                         "codec": s.get("codec_name", "unknown"),
                     }
         except Exception:

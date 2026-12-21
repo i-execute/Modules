@@ -5,7 +5,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Heart
-<img src="gifts/heart.png" width="128">
+<img src="gifts/heart.gif" width="128">
 
 **Price:** 15 ☆
 
@@ -16,7 +16,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Teddy Bear
-<img src="gifts/teddy-bear.png" width="128">
+<img src="gifts/teddy-bear.gif" width="128">
 
 **Price:** 15 ☆
 
@@ -27,7 +27,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Gift Box
-<img src="gifts/gift-box.png" width="128">
+<img src="gifts/gift-box.gif" width="128">
 
 **Price:** 25 ☆
 
@@ -38,7 +38,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Rose
-<img src="gifts/rose.png" width="128">
+<img src="gifts/rose.gif" width="128">
 
 **Price:** 25 ☆
 
@@ -49,7 +49,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Cake
-<img src="gifts/cake.png" width="128">
+<img src="gifts/cake.gif" width="128">
 
 **Price:** 50 ☆
 
@@ -60,7 +60,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Bouquet
-<img src="gifts/bouquet.png" width="128">
+<img src="gifts/bouquet.gif" width="128">
 
 **Price:** 50 ☆
 
@@ -71,7 +71,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Rocket
-<img src="gifts/rocket.png" width="128">
+<img src="gifts/rocket.gif" width="128">
 
 **Price:** 50 ☆
 
@@ -82,7 +82,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Champagne
-<img src="gifts/champagne.png" width="128">
+<img src="gifts/champagne.gif" width="128">
 
 **Price:** 50 ☆
 
@@ -93,7 +93,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Trophy
-<img src="gifts/trophy.png" width="128">
+<img src="gifts/trophy.gif" width="128">
 
 **Price:** 100 ☆
 
@@ -104,7 +104,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Ring
-<img src="gifts/ring.png" width="128">
+<img src="gifts/ring.gif" width="128">
 
 **Price:** 100 ☆
 
@@ -115,7 +115,7 @@ Ordinary gifts from the public Telegram catalog. Copy the ID and paste it into t
 ---
 
 ### Diamond
-<img src="gifts/diamond.png" width="128">
+<img src="gifts/diamond.gif" width="128">
 
 **Price:** 100 ☆
 

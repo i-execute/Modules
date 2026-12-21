@@ -305,10 +305,15 @@ def test_automatic_repair_does_not_push_a_healthy_project():
             assert args == ("fetch",)
             folder = root / ".tgcloud/remote/endpoints"
             folder.mkdir(parents=True)
-            (folder / "Feroku_Statistics.js").touch()
-            (root / ".tgcloud/static.json").write_text(
-                json.dumps({"manifest": {"Feroku/Statistics/index.html": {}}})
-            )
+            from hashlib import sha256
+
+            endpoint = root / "tgcloud/endpoints/Feroku_Statistics.js"
+            (folder / "Feroku_Statistics.js").write_bytes(endpoint.read_bytes())
+            m._data["endpoint_hash"] = sha256(endpoint.read_bytes()).hexdigest()
+            manifest = {}
+            for name, body in [("index.html", await m._web()), ("health/index.html", stats.HEALTH)]:
+                manifest["Feroku/Statistics/" + name] = {"hash": sha256(body.encode()).hexdigest()}
+            (root / ".tgcloud/static.json").write_text(json.dumps({"manifest": manifest}))
 
         m._cli = AsyncMock(side_effect=fetch)
         assert await m._ensure_app("day")
@@ -1118,6 +1123,12 @@ def test_season_notice_is_persistent_and_only_for_registered_app():
         await m._season_sync(NOW)
         m._data = m._restore(m.get("activity_v2"))
         await m._season_sync(NOW)
+        assert m._data["recap_notices"] == {"2026": True}
+        m._publish = AsyncMock()
+        m._healthy = AsyncMock(return_value=True)
+        await m._startup_cloud()
+        m._publish.assert_awaited_once()
+        m._healthy.assert_awaited_once()
         m.inline.bot.send_message.assert_awaited_once()
         sent = m.inline.bot.send_message.await_args
         assert sent.args[0] == 1 and "2026" in sent.args[1]
@@ -1203,5 +1214,28 @@ def test_account_banner_uses_rich_photo_without_premium():
         assert upload.media.url == m.config["banner_url"] and bytes(upload)
         rich = bot.await_args.args[0].rich_message
         assert rich.photos[0].id == 14 and "TextCustomEmoji" not in str(rich.to_dict())
+
+    run(scenario)
+
+
+def test_persisted_binding_is_scoped_to_bot_and_cloud():
+    async def scenario(m):
+        m.inline = SimpleNamespace(bot_username="my_bot")
+        m.config["TGCLOUD_TOKEN"] = "app123:test"
+        m._telegram_url_status = AsyncMock(return_value="verified")
+        assert await m._check_url() == "verified"
+        m._data = m._restore(m.get("activity_v2"))
+        m._url_status = None
+        assert await m._check_url() == "verified"
+        m._telegram_url_status.assert_awaited_once()
+        m.config["TGCLOUD_TOKEN"] = "app456:test"
+        m._telegram_url_status.return_value = "different"
+        assert await m._check_url() == "different"
+        assert not m.get("activity_v2")["mini_app"]["configured"]
+        m._telegram_url_status.return_value = "verified"
+        assert await m._check_url(refresh=True) == "verified"
+        m.inline.bot_username = "second_bot"
+        m._telegram_url_status.return_value = "missing_app"
+        assert await m._check_url() == "missing_app"
 
     run(scenario)
