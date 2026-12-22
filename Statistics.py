@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 6, 1)
+__version__ = (3, 6, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -54,6 +54,36 @@ CHAT_TYPES = ("private", "groups", "channels")
 HISTORY = 730
 EPOCH = date(1970, 1, 1)
 BLOCK_LIMIT = 16 * 1024 * 1024
+ICONS = {
+    "overview": (5936143551854285132, '\U0001f4ca'),
+    "loading": (5891211339170326418, '\u231b\ufe0f'),
+    "settings": (5904258298764334001, '\u2699\ufe0f'),
+    "dialogs": (6032609071373226027, '\U0001f465'),
+    "media": (6030506650522096180, '\U0001f4f7'),
+    "activity": (5938539885907415367, '\U0001f4c8'),
+    "account": (6032994772321309200, '\U0001f464'),
+    "messages": (6030784887093464891, '\U0001f4ac'),
+    "commands": (6039404727542747508, '\u2328'),
+    "more": (5776424837786374634, '\U0001f39b'),
+    "app": (6028115612163641653, '\u2601'),
+    "close": (6030757850274336631, '\u274c'),
+    "back": (5960671702059848143, '\u2b05\ufe0f'),
+    "refresh": (6030657343744644592, '\U0001f501'),
+    "modules": (6037475557082403885, '\U0001f4c1'),
+    "inline": (6030400221232501136, '\U0001f916'),
+    "runtime": (6037268453759389862, '\u23f2\ufe0f'),
+    "records": (6037428784888549034, '\U0001f947'),
+    "history": (5850317551090800862, "\u23f0"),
+    "day": (5850317551090800862, '\u23f0'),
+    "week": (5775896410780079073, '\U0001f553'),
+    "month": (6037268453759389862, '\u23f2\ufe0f'),
+    "year": (5891211339170326418, '\u231b\ufe0f'),
+    "text": (5920046907782074235, '\U0001f4dd'),
+    "reactions": (6037533152593842454, '\u2764\ufe0f'),
+    "chart": (5938539885907415367, '\U0001f4c8'),
+    "heat": (6032949275732742941, '\U0001f3af'),
+    "wrapped": (5773677501825945508, '\U0001f381'),
+}
 
 
 class _Panel:
@@ -414,6 +444,8 @@ class Statistics(loader.Module):
         return counts
 
     def __init__(self):
+        self._premium = False
+
         def option(name, default, label, validator):
             return loader.ConfigValue(name, default, lambda: self.strings[label], validator=validator)
 
@@ -567,6 +599,13 @@ class Statistics(loader.Module):
         self._owner = client.tg_id
         self._rich_bot = None
         self._panels = OrderedDict()
+        self._premium = False
+        if hasattr(client, "get_me"):
+            try:
+                me = await asyncio.wait_for(client.get_me(), 10)
+                self._premium = bool(getattr(me, "premium", False))
+            except Exception as exc:
+                logger.debug("Statistics account status: %s", type(exc).__name__)
         self._data = self._restore(self.get("activity_v2"))
         self._streak_cache = None
         notices = self._data.setdefault("recap_notices", {})
@@ -1348,10 +1387,13 @@ class Statistics(loader.Module):
             await self._edit(call, f"<b>{self.strings['close']}</b>", [])
         self._panels.pop(call.key, None)
 
-    @staticmethod
-    def _rich_label(label, active=False):
-        text = tl.TextPlain(label)
-        return tl.TextBold(text) if active else text
+    def _rich_label(self, key, label, active=False):
+        if not self._premium:
+            text = tl.TextPlain(label)
+            return tl.TextBold(text) if active else text
+        doc, alt = ICONS.get(key, ICONS["overview"])
+        title = tl.TextPlain(" " + label)
+        return tl.TextConcat([tl.TextCustomEmoji(doc, alt), tl.TextBold(title) if active else title])
 
     @staticmethod
     def _rich_text(value):
@@ -1416,20 +1458,28 @@ class Statistics(loader.Module):
             action = tl.InlineButtonTypeUrl(button["url"])
         else:
             if button.get("action") == "close":
-                callback = self._close
+                key, callback = "close", self._close
             else:
                 callback = button["callback"]
             data = f"stat.{key_id}.{secrets.token_hex(10)}".encode()
             actions[data] = (callback, button.get("args", ()))
             action = tl.InlineButtonTypeCallback(data)
-        return tl.TextButton(self._rich_label(label, active), action)
+        return tl.TextButton(self._rich_label(key, label, active), action)
 
     def _rich_view(self, text, rows, key_id=None):
         actions = {}
         key_id = key_id or secrets.token_hex(12)
         heading, _, body = text.partition("\n")
         title = heading.removeprefix("<b>").removesuffix("</b>")
-        blocks = [tl.PageBlockHeading3(self._rich_label(title, True))]
+        section = title.removeprefix("Statistics · ")
+        key = next((name for name in ICONS if self.strings[name] == section), "overview")
+        if section == self.strings["all_messages"]:
+            key = "messages"
+        elif text == self.strings["loading"]:
+            key = "loading"
+        elif section == self.strings["archive"]:
+            key = "history"
+        blocks = [tl.PageBlockHeading3(self._rich_label(key, title, True))]
         for part in re.split(r"(<blockquote>.*?</blockquote>)", body, flags=re.S):
             if part.startswith("<blockquote>"):
                 blocks.append(self._rich_group(part[12:-13]))

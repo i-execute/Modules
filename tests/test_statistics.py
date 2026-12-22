@@ -546,21 +546,21 @@ def test_rich_inline_without_chart():
 
 
 @pytest.mark.parametrize("premium", [True, False])
-def test_panel_is_text_only_without_account_status_lookup(premium):
+def test_account_selects_statistics_ui(premium):
     async def scenario(m):
         await m.on_unload()
         client = m._client
         client.get_me = AsyncMock(return_value=tl.User(1, premium=premium))
         await m.client_ready(client, m._db)
-        client.get_me.assert_not_awaited()
+        assert m._premium is premium
         for lang in (m.strings, m.strings_ru):
             m.strings = lang
             for section in ("overview", "dialogs", "media", "more", "settings"):
                 rich, actions = m._rich_view(m._render(section, m._report("day")), m._markup(section, "day"))
                 assert actions and bytes(rich)
-                assert "TextCustomEmoji" not in str(rich.to_dict())
+                assert ("TextCustomEmoji" in str(rich.to_dict())) is premium
             loading, _ = m._rich_view(lang["loading"], [])
-            assert "TextCustomEmoji" not in str(loading.to_dict())
+            assert ("TextCustomEmoji" in str(loading.to_dict())) is premium
 
     run(scenario)
 
@@ -569,6 +569,7 @@ def test_statistics_rich_wire_format_and_actions():
     from telethon.extensions import BinaryReader
 
     async def scenario(m):
+        m._premium = True
         for size in range(4):
             rows = [[m._button("back", m._page, "overview", "day") for _ in range(size)]] if size else []
             rich, actions = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
@@ -582,8 +583,9 @@ def test_statistics_rich_wire_format_and_actions():
                 assert sum(c.colspan or 1 for c in cells) == 4
             for cell in cells:
                 assert cell.text.type.data in actions
-                assert isinstance(cell.text.text, tl.TextPlain)
-                assert cell.text.text.text == m.strings["back"]
+                icon = cell.text.text.texts[0]
+                assert isinstance(icon, tl.TextCustomEmoji)
+                assert (icon.document_id, icon.alt) == stats.ICONS["back"]
         rich, actions = m._rich_view("<b>App</b>", [[{"text": "Open", "url": "https://t.me/test/myapp"}]])
         assert rich.blocks[-1].rows[0].cells[0].text.type.url == "https://t.me/test/myapp"
         assert not actions
@@ -597,10 +599,12 @@ def test_statistics_rich_wire_format_and_actions():
     (10, None, True, 50),
     (20, 10, True, 20),
 ])
-def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
+@pytest.mark.parametrize("premium", [True, False])
+def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor, premium):
     from telethon.extensions import BinaryReader
 
     async def scenario(m):
+        m._premium = premium
         bot = raw_bot(m)
         m._count_dialogs = AsyncMock()
         bot.get_input_entity.return_value = tl.InputPeerUser(1, 123)
@@ -628,7 +632,7 @@ def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
                 result = bot.await_args.args[0]
                 assert isinstance(result, rpc.SetInlineBotResultsRequest)
                 assert result.private and result.cache_time == 0
-                assert "TextCustomEmoji" not in str(result.results[0].to_dict())
+                assert ("TextCustomEmoji" in str(result.results[0].to_dict())) is premium
                 return SimpleNamespace(query_id=2, results=result.results)
             assert isinstance(req, rpc.SendInlineBotResultRequest)
             assert req.reply_to.reply_to_msg_id == anchor
@@ -661,8 +665,8 @@ def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
             assert rich.photos[0].id == rich.blocks[3].photo_id == 14
             assert len(rich.blocks[2].rows[0].cells) == 4 and not rich.blocks[2].bordered
             label = rich.blocks[2].rows[0].cells[selected].text.text
-            assert isinstance(label, tl.TextBold)
-            assert "TextCustomEmoji" not in str(rich.to_dict())
+            assert isinstance(label.texts[1] if premium else label, tl.TextBold)
+            assert ("TextCustomEmoji" in str(rich.to_dict())) is premium
         m._count_dialogs.assert_not_called()
         with Image.open(bot.upload_file.await_args.args[0]) as image:
             image.verify()
