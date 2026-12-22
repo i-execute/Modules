@@ -19,6 +19,13 @@ PATH = Path(__file__).resolve().parents[1] / "Statistics.py"
 spec = importlib.util.spec_from_file_location("feroku.Modules.Statistics", PATH)
 stats = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stats)
+WEB = PATH.parent / "Storage/Statistics/WEB"
+ROOT_ROUTER = (WEB / "router.html").read_text(encoding="utf-8")
+STORY = (WEB / "story.js").read_text(encoding="utf-8")
+REVIEW_GUARD_JS = STORY[:STORY.index("const app = window.Telegram")]
+RECAP_RESUME_JS = STORY[STORY.index("function recapAccountHint()"):STORY.index("function load(){")]
+POSTCARD_JS = STORY[STORY.index("function postcard("):STORY.index("function mountYearAtlas(")]
+FULLSCREEN_JS = "(() => {\n  if (!app || app.isFullscreen)" + STORY.split("(() => {\n  if (!app || app.isFullscreen)", 1)[1].split("})()", 1)[0] + "})()"
 NOW = datetime(2026, 12, 17, 14, tzinfo=timezone.utc)
 
 
@@ -196,7 +203,7 @@ def test_serverless_snapshot_is_restricted_to_owner(tmp_path):
             await asyncio.to_thread(
                 subprocess.run,
                 ["node", "--check"],
-                input=(await m._web()).split("<script>")[-1].split("</script>")[0],
+                input=(await m._web())["index.html"].split("<script>")[-1].split("</script>")[0],
                 text=True,
                 check=True,
             )
@@ -311,7 +318,7 @@ def test_automatic_repair_does_not_push_a_healthy_project():
             (folder / "Feroku_Statistics.js").write_bytes(endpoint.read_bytes())
             m._data["endpoint_hash"] = sha256(endpoint.read_bytes()).hexdigest()
             manifest = {"index.html": {"hash": stats.ROOT_HASH}}
-            for name, body in [("index.html", await m._web()), ("health/index.html", stats.HEALTH)]:
+            for name, body in [("index.html", (await m._web())["index.html"]), ("health/index.html", stats.HEALTH)]:
                 manifest["Feroku/Statistics/" + name] = {"hash": sha256(body.encode()).hexdigest()}
             (root / ".tgcloud/static.json").write_text(json.dumps({"manifest": manifest}))
 
@@ -333,7 +340,7 @@ def test_deleted_endpoint_is_restored_without_replacing_static_files():
             if args == ("fetch",):
                 (root / ".tgcloud").mkdir()
                 manifest = {"other/index.html": {}, "index.html": {"hash": stats.ROOT_HASH}}
-                for name, body in [("index.html", await m._web()), ("health/index.html", stats.HEALTH)]:
+                for name, body in [("index.html", (await m._web())["index.html"]), ("health/index.html", stats.HEALTH)]:
                     manifest["Feroku/Statistics/" + name] = {"hash": sha256(body.encode()).hexdigest()}
                 (root / ".tgcloud/static.json").write_text(json.dumps({"manifest": manifest}))
             else:
@@ -1083,7 +1090,7 @@ def test_health_checks_the_actual_static_file_without_following_redirects(monkey
     async def scenario(m):
         response = Mock(status=200)
         response.content.readexactly = AsyncMock(side_effect=[asyncio.IncompleteReadError(body, 100),
-            asyncio.IncompleteReadError(stats.ROOT_ROUTER.encode(), 1024)])
+            asyncio.IncompleteReadError(ROOT_ROUTER.encode(), 1024)])
         session = _http_session(monkeypatch, response)
         m._base_url = lambda: "https://app123.tgcloud.ai/Feroku/Statistics/"
         assert await m._healthy() is valid
@@ -1112,7 +1119,7 @@ def test_router_preserves_launch_context_without_open_redirects():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node not installed")
-    js = stats.ROOT_ROUTER.split("<script>")[1].split("</script>")[0]
+    js = ROOT_ROUTER.split("<script>")[1].split("</script>")[0]
     script = """
     const vm = require('node:vm'), run = (route) => {
         const a = {}, search='?lang=ru', hash='#tgWebAppData=' + encodeURIComponent('start_param=' + route);
@@ -1219,7 +1226,7 @@ def test_bundled_fullscreen_modern_legacy_denied_and_outside_telegram():
     node=shutil.which("node")
     if not node: pytest.skip("Node not installed")
     files={k:(PATH.parent/"Storage/Statistics/WEB"/k).read_bytes() for k in stats.WEB_FILES}
-    assert stats.FULLSCREEN_JS in stats.Statistics._bundle(files)
+    assert FULLSCREEN_JS in stats.Statistics._bundle(files)
     js="""const vm=require('node:vm'); const source=SOURCE;
     function run(mode){let full=0,expanded=0,fail=null;
       let app={isFullscreen:mode==='already',isVersionAtLeast:()=>mode!=='legacy',
@@ -1232,7 +1239,7 @@ def test_bundled_fullscreen_modern_legacy_denied_and_outside_telegram():
     }
     const cases={modern:'1,0',legacy:'0,1',denied:'1,1',throw:'1,1',outside:'0,0',already:'0,0'};
     for(const [k,v] of Object.entries(cases))if(run(k)!==v)throw Error(k);
-    """.replace('SOURCE',json.dumps(stats.FULLSCREEN_JS))
+    """.replace('SOURCE',json.dumps(FULLSCREEN_JS))
     subprocess.run([node,"-e",js],check=True)
 
 
@@ -1327,7 +1334,7 @@ def test_deterministic_cyrillic_banner_extremes_and_missing_font(monkeypatch):
 
 def test_legacy_router_is_ours_but_unknown_is_not():
     import hashlib
-    old=stats.ROOT_ROUTER.replace('<title>Execute Forge</title><h1>Userbot</h1>', '<title>Feroku</title><h1>Feroku</h1>')
+    old=ROOT_ROUTER.replace('<title>Execute Forge</title><h1>Userbot</h1>', '<title>Feroku</title><h1>Feroku</h1>')
     assert hashlib.sha256(old.encode()).hexdigest() in stats.ROOT_HASHES
     assert hashlib.sha256((old+' ').encode()).hexdigest() not in stats.ROOT_HASHES
 
@@ -1337,8 +1344,8 @@ def test_rebranded_bundle_keeps_endpoints_and_local_postcard():
     html=stats.Statistics._bundle(files)
     assert 'Feroku · Telegram' not in html and '>Feroku<' not in html
     assert 'Год с Feroku' not in html and 'Your year with Feroku' not in html
-    assert "app.Serverless.call('Feroku_Statistics'" in html and stats.POSTCARD_JS in html
-    assert stats.FULLSCREEN_JS in html
+    assert "app.Serverless.call('Feroku_Statistics'" in html and POSTCARD_JS in html
+    assert FULLSCREEN_JS in html
     node=shutil.which("node")
     if not node: pytest.skip("Node not installed")
     js="""
@@ -1357,7 +1364,7 @@ def test_rebranded_bundle_keeps_endpoints_and_local_postcard():
       const bars=rects.filter(r=>r[2]===52).length;
       if(bars!==months.filter(x=>x>0).length)throw Error('fabricated graph');
     } Promise.all([run([0,5,0,10]),run([])]).catch(e=>{console.error(e);process.exit(1)});
-    """.replace('SOURCE',json.dumps(stats.POSTCARD_JS))
+    """.replace('SOURCE',json.dumps(POSTCARD_JS))
     subprocess.run([node,"-e",js],check=True)
 
 
@@ -1414,7 +1421,7 @@ def test_localized_large_and_empty_banner_pixels_are_truly_neutral():
 def test_previous_router_exact_bytes_accepted_but_appended_content_not_accepted(monkeypatch):
     async def scenario(m):
         import hashlib
-        previous = stats.ROOT_ROUTER.replace('Forge</title>', 'Forge' + 't</title>').encode()
+        previous = ROOT_ROUTER.replace('Forge</title>', 'Forge' + 't</title>').encode()
         assert hashlib.sha256(previous).hexdigest() in stats.ROOT_HASHES
         for raw, expected in [(previous, True), (previous+b'junk'*2, False)]:
             response=Mock(status=200)
@@ -1429,7 +1436,7 @@ def test_release_brand_matches_in_native_banner_and_web_bundle():
     files={k:(PATH.parent/'Storage/Statistics/WEB'/k).read_bytes() for k in stats.WEB_FILES}
     html=stats.Statistics._bundle(files)
     assert 'Execute Forge · Userbot' in html and 'EXECUTE FORGE' in html
-    assert 'Execute-Forge-' in html and 'Execute Forge' in stats.ROOT_ROUTER
+    assert 'Execute-Forge-' in html and 'Execute Forge' in ROOT_ROUTER
     assert ('Execute Forge'+'t').casefold() not in html.casefold()
     for name in ('SETUP_EN.md', 'SETUP_RU.md'):
         assert 'Execute Forge' in (PATH.parent/'Storage/Statistics'/name).read_text('utf-8')
@@ -1464,7 +1471,7 @@ def test_resume_guard_preserves_owner_view_and_drops_stale_response_without_extr
     html = stats.Statistics._bundle({k: (PATH.parent / "Storage/Statistics/WEB" / k).read_bytes() for k in stats.WEB_FILES})
     start = html.index("function load(){")
     load = html[start:html.index("document.documentElement.lang=locale", start)]
-    assert stats.RECAP_RESUME_JS in html
+    assert RECAP_RESUME_JS in html
     harness = r"""
 const assert=require('node:assert/strict'), vm=require('node:vm');
 const source=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
@@ -1491,7 +1498,7 @@ function smoke(mode){
 }
 smoke('missing');smoke('owner');smoke('pending');
 """
-    subprocess.run([node, "-e", harness], input=json.dumps(stats.RECAP_RESUME_JS + "\n" + load),
+    subprocess.run([node, "-e", harness], input=json.dumps(RECAP_RESUME_JS + "\n" + load),
                    text=True, capture_output=True, check=True)
 
 

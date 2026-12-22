@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from PIL import Image, ImageChops, ImageDraw
 import pytest
-from test_statistics import run, stats
+from test_statistics import POSTCARD_JS, run, stats
 
 
 def trace(m, k, r):
@@ -120,4 +120,4 @@ def test_calendar_export_and_retry_in_offline_js_runtime():
     node=shutil.which('node')
     if not node:pytest.skip('Node unavailable')
     path=Path(__file__).with_name('postcard-contract36.cjs')
-    subprocess.run([node,str(path)],input=stats.POSTCARD_JS,text=True,check=True)
+    subprocess.run([node,str(path)],input=POSTCARD_JS,text=True,check=True)

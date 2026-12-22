@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 6, 0)
+__version__ = (3, 6, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from html import escape, unescape
 from functools import lru_cache
 from pathlib import Path
+from string import Template
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -2009,8 +2010,8 @@ class Statistics(loader.Module):
     async def _healthy(self):
         self._hosting_status = None
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
-            for url, expected in ((self._base_url() + "health/", HEALTH),
-                                  (self._root_url(), ROOT_ROUTER)):
+            for url, is_root in ((self._base_url() + "health/", False),
+                                 (self._root_url(), True)):
                 async with session.get(url, allow_redirects=False) as response:
                     if response.status == 404:
                         self._hosting_status = "absent"
@@ -2019,14 +2020,14 @@ class Statistics(loader.Module):
                         self._hosting_status = "unavailable"
                         response.raise_for_status()
                         return False
-                    wanted = expected.encode()
+                    wanted = HEALTH.encode()
                     try:
-                        body = await response.content.readexactly(4097 if expected == ROOT_ROUTER else len(wanted) + 1)
+                        body = await response.content.readexactly(4097 if is_root else len(wanted) + 1)
                     except asyncio.IncompleteReadError as exc:
                         body = exc.partial
-                    accepted = (hashlib.sha256(body).hexdigest() in ROOT_HASHES if expected == ROOT_ROUTER else body == wanted)
+                    accepted = (hashlib.sha256(body).hexdigest() in ROOT_HASHES if is_root else body == wanted)
                     if not accepted:
-                        if expected == ROOT_ROUTER:
+                        if is_root:
                             self._hosting_status = "conflict"
                         return False
         self._hosting_status = "ready"
@@ -2153,7 +2154,7 @@ class Statistics(loader.Module):
         if directory.is_dir():
             try:
                 local = await asyncio.to_thread(lambda: {k: (directory / k).read_bytes() for k in WEB_FILES})
-                self._web_cache = self._bundle(local)
+                self._web_cache = self._assemble(local)
                 return self._web_cache
             except (OSError, ValueError):
                 logger.debug("Statistics local web assets unavailable or outdated")
@@ -2174,100 +2175,59 @@ class Statistics(loader.Module):
                         await asyncio.sleep(0.5)
 
             assets = dict(zip(WEB_FILES, await asyncio.gather(*(fetch(k) for k in WEB_FILES))))
-        self._web_cache = self._bundle(assets)
+        self._web_cache = self._assemble(assets)
         return self._web_cache
 
     @staticmethod
     def _bundle(assets):
         if hashlib.sha256(b"\0".join(assets[k] for k in WEB_FILES)).hexdigest() != WEB_HASH:
             raise ValueError("Invalid Statistics assets")
-        css = assets["style.css"].decode() + "\n" + MINI_APP_CSS
-        for name, blob in assets.items():
+        stylesheet = assets["style.css"].decode()
+        for name in WEB_FILES:
             if name.endswith(".woff2"):
-                css = css.replace(name, "data:font/woff2;base64," + base64.b64encode(blob).decode())
-        html = assets["index.html"].decode().replace('content="#090a0b"', 'content="#0b0b0b"').replace(">Feroku<", ">Execute Forge<").replace("Feroku · Telegram", "Execute Forge · Userbot").replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
-        for name in ("winter.js", "story.js"):
-            source = assets[name].decode()
-            if name == "winter.js":
-                source = source.replace("const x = canvas.getContext('2d')", "let x, g; const still = document.createElement('canvas')").replace(
-                    "const still = document.createElement('canvas'), g = still.getContext('2d')",
-                    "try { x=canvas.getContext('2d'); g=still.getContext('2d') } catch (_) {}\n"
-                    "  if(!x || !g || typeof ResizeObserver !== 'function' || typeof IntersectionObserver !== 'function') "
-                    "{ if(toggle){toggle.disabled=true;toggle.hidden=true}return }")
-                source = source.replace("    const scale = card ? 2.5", "    if(!w||!h){cancelAnimationFrame(frame);return}\n"
-                                        "    const scale = card ? 2.5", 1)
-            if name == "story.js":
-                source = source.replace("app?.expand?.()", ";" + FULLSCREEN_JS + ";")
-                source = (source.replace("Год с Feroku","Год с юзерботом").replace("Your year with Feroku","Your year with Userbot")
-                          .replace("Запуски Feroku","Запуски юзербота").replace("Feroku launches","Userbot launches"))
-                source = (source.replace("app?.setHeaderColor?.('#090a0b')", "app?.setHeaderColor?.('#0b0b0b')")
-                          .replace("String(titles.length-1).padStart", "String(titles.length).padStart")
-                          .replace("status.textContent=tr('Собираем итоги…'", "q('.title p').textContent=tr('Итоги года','Year in review'); status.textContent=tr('Собираем итоги…'")
-                          .replace("q('#contents span').textContent=titles[index]",
-                                   "q('#contents').dataset.index=pad(index+1)+'/'+pad(pages.length);q('#contents span').textContent=titles[index]")
-                          .replace("const links=pages.map", "modal.querySelector('strong').textContent=tr('Содержание','Contents'); modal.setAttribute('aria-label',modal.querySelector('strong').textContent); const links=pages.map")
-                          .replace("if(retry)button(status", "const note=status.textContent; status.replaceChildren(); add(status,'p','status-note',note); if(retry)button(status")
-                          .replace("'#08090a':'#fff'", "'#090909':'#fff'")
-                          .replace("(data.length-1)", "Math.max(1,data.length-1)"))
-                a, b = source.index("function postcard("), source.index("function render(d)")
-                source = source[:a] + POSTCARD_JS + source[b:]
-                source = source.replace("b.style.background='rgba(255,255,255,'+(.03+amount*.94)+')'",
-                    "const tone=Math.round(28+206*Math.min(1,amount)); b.style.background=`rgb(${tone} ${tone} ${tone})`").replace(
-                    "b.style.color=amount>.44?'#090909':'#fff'", "b.style.color=tone>=118?'#000':'#fff'").replace(
-                    "if(d.previous)add", "if(d.previous!=null)add")
-                source = source.replace("if(retry)button(status,tr('Повторить','Try again'),load,'pill')",
-                    "if(retry){const again=button(status,tr('Повторить','Try again'),"
-                    "()=>{if(again.isConnected&&!again.disabled){again.disabled=true;load()}},'pill')}")
-                source = source.replace("tr('Отправлено за тот же период год назад: ','Sent in the same period last year: ')+fmt(d.previous)",
-                    "tr('Годом ранее, ','Prior year, ')+dateLabel(new Date(d.year-1,0,1),{day:'numeric',month:'short'})"
-                    "+String.fromCharCode(8211)+dateLabel(new Date(d.year-1,dateOf(d.end).getMonth(),dateOf(d.end).getDate()),"
-                    "{day:'numeric',month:'short',year:'numeric'})+tr(': отправлено ',': ')+fmt(d.previous)"
-                    "+tr(' (по датированным записям).',' sent (dated records).')")
-                source = (source.replace("tr('Дней на связи','Active days')", "tr('Дней с отправками','Days you sent messages')")
-                          .replace("tr('Время до ответа','Average reply time')", "tr('Среднее время ответа в личных чатах','Average reply time in DMs')")
-                          .replace("Названия остаются на устройстве. Показаны отправленные сообщения.",
-                                   "В отчёте нет названий чатов. Здесь только отправленные сообщения.")
-                          .replace("Names stay private. Counts show sent messages.",
-                                   "Chat names are omitted. These counts include only sent messages.")
-                          .replace("tr('Нет записей','No entries')", "tr('Нет отправок с известной датой','No dated sends')")
-                          .replace("tr('Нет сообщений с отметкой времени.','No timestamped messages.')",
-                                   "tr('Нет отправок с известным временем.','No sends with a recorded time.')")
-                          .replace("day.textContent+' '+value.textContent",
-                                   "day.textContent+': '+tr('отправлено ','sent ')+fmt(data[n][0])+', '+tr('получено ','received ')+fmt(data[n][1])"))
-                source = _improve_plot_semantics(source)
-                source = source.replace("function load(){\n", RECAP_RESUME_JS + "\nfunction load(){\n  const requestHint=recapAccountHint();\n", 1)
-                source = REVIEW_GUARD_JS + "\n" + source.replace(
-                    "    render(data)", "    const checked=reviewSnapshot(data); if(!checked)return failure(true);"
-                    " if(recapAccountHint()!==requestHint)return failure(false);"
-                    " render(checked); protectResumedReport(checked,requestHint)"
-                )
-            html = html.replace(f'<script src="{name}"></script>', "<script>" + source + "</script>")
-        html = _optimize_atlas(_apply_web_layout(html)).replace("</style>", TG_UX_CSS + RECAP_RESUME_CSS + "</style>", 1)
-        html = html.replace("</body>", "<script>" + TG_UX_JS + "</script></body>", 1)
-        licenses = "\n".join(escape(blob.decode()) for name, blob in assets.items() if name.endswith(".txt"))
-        return html.replace("</body>", f"<template>{licenses}</template></body>")
+                stylesheet = stylesheet.replace(name, "data:font/woff2;base64," + base64.b64encode(assets[name]).decode())
+        return Template(assets["index.html"].decode()).substitute(
+            stylesheet=stylesheet,
+            winter=assets["winter.js"].decode(),
+            story=assets["story.js"].decode(),
+            telegram=assets["telegram.js"].decode(),
+            licenses="\n".join(escape(assets[name].decode()) for name in WEB_FILES if name.endswith("-LICENSE.txt")),
+        )
 
-    def _write_project(self, root, payload, html):
-        dist = root / "dist" / "Feroku" / "Statistics"
-        (dist / "health").mkdir(parents=True, exist_ok=True)
-        (dist / "health" / "index.html").write_text(HEALTH, encoding="utf-8")
-        (dist / "index.html").write_text(html, encoding="utf-8")
-        (root / "dist/index.html").write_text(ROOT_ROUTER, encoding="utf-8")
+    @classmethod
+    def _assemble(cls, assets):
+        html = cls._bundle(assets)
+        return {
+            "index.html": html,
+            **{name: assets[name].decode() for name in ("router.html", "health.txt", "endpoint.js.tpl", "endpoint-disabled.js")},
+        }
+
+    @staticmethod
+    def _static_files(web):
+        return {
+            "index.html": web["router.html"],
+            "Feroku/Statistics/index.html": web["index.html"],
+            "Feroku/Statistics/health/index.html": web["health.txt"],
+        }
+
+    def _write_project(self, root, payload, web):
+        for name, body in self._static_files(web).items():
+            path = root / "dist" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body, encoding="utf-8")
         endpoints = root / "tgcloud" / "endpoints"
         endpoints.mkdir(parents=True, exist_ok=True)
-        source = "export default function () { return null; }"
+        source = web["endpoint-disabled.js"]
         if payload:
             year = payload["year"]
             tz = timezone(timedelta(hours=payload["offset"]))
             opens = int(datetime(year, 12, 1, tzinfo=tz).timestamp()) * 1000
             closes = int(datetime(year + 1, 1, 11, tzinfo=tz).timestamp()) * 1000
-            source = (
-                "export default function (input, ctx) {\n"
-                f"  if (ctx.initData?.user?.id !== {int(self._owner)}) return null;\n"
-                "  const now = Date.now();\n"
-                f"  if (now < {opens} || now >= {closes}) return null;\n"
-                f"  return {json.dumps(payload, separators=(',', ':'))};\n"
-                "}\n"
+            source = Template(web["endpoint.js.tpl"]).substitute(
+                owner=int(self._owner),
+                opens=opens,
+                closes=closes,
+                payload=json.dumps(payload, separators=(",", ":")),
             )
         (endpoints / "Feroku_Statistics.js").write_text(source, encoding="utf-8")
         self._write_routes(root, {})
@@ -2318,11 +2278,11 @@ class Statistics(loader.Module):
 
     async def _publish(self, period, check_only=False):
         sync_key = self._sync_key(self._now())
-        html = await self._web()
+        web = await self._web()
         payload = self._payload()
         with tempfile.TemporaryDirectory(prefix="feroku-stats-") as tmp:
             root = Path(tmp)
-            await asyncio.to_thread(self._write_project, root, payload, html)
+            await asyncio.to_thread(self._write_project, root, payload, web)
             await self._cli(root, "fetch")
             snapshot = root / ".tgcloud" / "static.json"
             remote_endpoint = root / ".tgcloud" / "remote" / "endpoints" / "Feroku_Statistics.js"
@@ -2338,11 +2298,7 @@ class Statistics(loader.Module):
                            for r in (remote.get("config") or {}).get("redirects", []))):
                     self._hosting_status = "conflict"
                     raise FileExistsError("serverless root is already in use")
-                files = {
-                    "index.html": ROOT_ROUTER,
-                    "Feroku/Statistics/index.html": html,
-                    "Feroku/Statistics/health/index.html": HEALTH,
-                }
+                files = self._static_files(web)
                 changed = any(
                     manifest.get(k, {}).get("hash") != hashlib.sha256(v.encode()).hexdigest()
                     for k, v in files.items()
@@ -2483,937 +2439,16 @@ class Statistics(loader.Module):
         await self._edit(call, text, reply_markup=rows)
 
 
-def _improve_plot_semantics(source):
-    def edit(old, new):
-        nonlocal source
-        if source.count(old) != 1:
-            raise ValueError("Unexpected statistics story chart: " + old[:50])
-        source = source.replace(old, new, 1)
-
-    edit("function messages(d,v){", """
-function chartStart(d){
-  return Math.round((Date.parse(d.since+'T00:00:00Z')-Date.parse(d.start+'T00:00:00Z'))/864e5)
-}
-function chartSeen(row,i,from){return Boolean(row&&(i>=from||row[0]>0||row[1]>0))}
-function messages(d,v){""")
-    edit("const data=[],first=[]", "const data=[],first=[],last=[],observed=[],partial=[],from=chartStart(d)")
-    edit("first.push(i)\n      }\n      data[data.length-1][0]+=out", """first.push(i);last.push(i);observed.push(false);partial.push(false)
-      }
-      const bin=data.length-1
-      last[bin]=i
-      if(!chartSeen(d.series[i],i,from)){partial[bin]=true;return}
-      observed[bin]=true
-      data[data.length-1][0]+=out""")
-    edit("const max=Math.max(1,...data.flat())", """const left=observed.indexOf(true),right=observed.lastIndexOf(true)
-    if(left<0){add(panel,'p','muted',tr('За этот период нет наблюдений.','No observations in this period.'));return}
-    for(const entries of [data,first,last,observed,partial]){
-      entries.splice(right+1);entries.splice(0,left)
-    }
-    const largest=Math.max(0,...data.flat()),max=largest||1
-    const xAt=i=>data.length===1?180:i*360/Math.max(1,data.length-1)
-    const chunks=[]
-    observed.forEach((ok,i)=>{if(ok){if(!i||!observed[i-1])chunks.push([]);chunks[chunks.length-1].push(i)}})""")
-    begin=source.index("      const coords=data.map(")
-    end=source.index("\n    }).join('')",begin)
-    edit(source[begin:end], """      const color=k?'#bdbdbd':'#fff'
-      return chunks.map(indices=>{
-        const coords=indices.map(i=>xAt(i).toFixed(2)+','+(180-data[i][k]*172/max).toFixed(2)).join(' ')
-        if(indices.length===1){const [x,y]=coords.split(',');return '<circle cx="'+x+'" cy="'+y+'" r="'+(k?4:2)+'" fill="'+color+'"/>'}
-        return '<polyline points="'+coords+'" stroke="'+color+'" stroke-width="'+(k?1.7:2.1)+'"'+(k?' stroke-dasharray="4 3"':'')+' fill="none"/>'
-      }).join('')""")
-    edit("slider.value=peak(data.map(a=>a[0]))", "slider.value=peak(data.map((a,i)=>observed[i]?a[0]:-1))")
-    edit("marker.setAttribute('transform','translate('+n*360/Math.max(1,data.length-1)+' 0)')",
-         "marker.style.display=observed[n]?'':'none'\n      marker.setAttribute('transform','translate('+xAt(n)+' 0)')")
-    edit("if(!mode)day.textContent+=' - '+dateLabel(new Date(d.year,0,first[n+1]||d.series.length))",
-         """if(!mode&&last[n]>first[n])day.textContent+=' - '+dateLabel(new Date(d.year,0,last[n]+1))
-      if(!observed[n]){
-        value.textContent=tr('Нет наблюдений','No observations')
-        slider.setAttribute('aria-valuetext',day.textContent+': '+value.textContent);return
-      }
-      if(partial[n])day.textContent+=tr(' (часть периода)',' (partial)')""")
-    edit("i*45+'H360", "(8+i*43)+'H360")
-    edit("    legend(panel)\n  })\n  if(d.previous!=null)", """    legend(panel)
-    const key=panel.lastElementChild
-    key.querySelectorAll('i').forEach((el,k)=>{el.style.cssText='display:inline-block;width:17px;height:0;border-radius:0;background:none;vertical-align:middle;border-top:2px '+(k?'dashed #bdbdbd':'solid #fff')})
-    const axis=add(panel,'p','muted plot-scale',largest?tr('Шкала: от 0 до ','Scale: 0 to ')+fmt(largest):
-      tr('За этот период сообщения не записаны.','No messages recorded in this period.'))
-    axis.style.marginTop='8px'
-  })
-  if(d.previous!=null)""")
-    edit("const height=7+55*n/max", "const height=62*n/max")
-    edit("const time=add(center,'strong'),count=add(center,'small')", """const time=add(center,'strong'),count=add(center,'small')
-    center.style.inset='0 26%'
-    center.style.gridTemplateColumns='minmax(0,1fr)'
-    count.style.overflowWrap='anywhere'""")
-    edit("function select(i){\n      range.value=i", "function select(i,empty=false){\n      range.value=i")
-    edit("time.textContent=hour(i)\n      count.textContent=tr('Отправлено ','Sent ')+fmt(entries[i])",
-         """time.textContent=empty?String.fromCharCode(8212):hour(i)
-      count.textContent=empty?tr('Нет данных','No hourly data'):tr('Отправлено ','Sent ')+fmt(entries[i])
-      range.setAttribute('aria-valuetext',empty?tr('Нет отправок с известным временем','No timed sends'):hour(i)+': '+count.textContent)""")
-    edit("'rgba(217,222,230,'", "'rgba(222,222,222,'")
-    edit("select(peak(entries))", "select(peak(entries),!entries.some(Boolean))")
-    edit("tr('Дней с сообщениями','Active days')", "tr('Дней с отправками','Days you sent messages')")
-    edit("const first=new Date(d.year,0,1)", "const first=Date.UTC(d.year,0,1),from=chartStart(d)")
-    edit("Math.round((start-first)/86400000)", "(Date.UTC(d.year,m,1)-first)/86400000")
-    edit("label.textContent=dateLabel(start,{month:'long'})+' · '+fmt(d.months[m])",
-         """const known=counts.map((row,i)=>chartSeen(row,offset+i,from))
-    const none=tr('Нет наблюдений','No observations')
-    const has=known.some(Boolean)
-    label.textContent=dateLabel(start,{month:'long'})+' · '+(has?fmt(d.months[m]):none)
-    day.textContent=dateLabel(start,{month:'long'})
-    sent.textContent=has?'':none""")
-    edit("const index=peak(counts.map(a=>a[0]))",
-         """let index=-1
-    counts.forEach((row,i)=>{if(known[i]&&(index<0||row[0]>counts[index][0]||
-      (row[0]===counts[index][0]&&row[1]>counts[index][1])))index=i})""")
-    edit("b.disabled=!counts[i]", """b.disabled=!known[i]
-      b.setAttribute('aria-label',dateLabel(new Date(d.year,m,i+1))+': '+(known[i]?tr('Отправлено ','Sent ')+fmt(n):
-        (counts[i]?none:tr('Вне периода','Outside report period'))))""")
-    return source
-
-
-def _optimize_atlas(html):
-    if "function mountYearAtlas(" not in html:
-        return html
-    begin = "  const sky=add(label,'div','ridge')"
-    end = "  add(title,'h2','',heading)"
-    if html.count(begin) == html.count(end) == 1:
-        start = html.index(begin)
-        stop = html.index(end, start)
-        html = html[:start] + html[stop:]
-    return (html.replace(
-        "const fmt = n => Number(n || 0).toLocaleString(locale,{maximumFractionDigits:1})",
-        "const numberFormat=new Intl.NumberFormat(locale,{maximumFractionDigits:1}); "
-        "const fmt=n=>numberFormat.format(Number(n||0))", 1)
-        .replace("const dateLabel = (d,options={day:'numeric', month:'long'}) => d.toLocaleDateString(locale,options)",
-                 "const defaultDate={day:'numeric',month:'long'}; const dateFormats=new Map(); "
-                 "const dateLabel=(d,options=defaultDate)=>{const k=JSON.stringify(options); "
-                 "if(!dateFormats.has(k))dateFormats.set(k,new Intl.DateTimeFormat(locale,options)); "
-                 "return dateFormats.get(k).format(d)}", 1))
-
-
-def _apply_web_layout(html):
-    mount = "  postcard(d,v)\n  navigation()\n}"
-    if html.count(mount) != 1 or html.count("function render(d){") != 1:
-        return html
-    return (html.replace("</style>", WEB_LAYOUT_CSS + "</style>", 1)
-            .replace("function render(d){", WEB_LAYOUT_JS + "\nfunction render(d){", 1)
-            .replace(mount, "  postcard(d,v)\n  mountYearAtlas(d,v)\n}", 1))
-
-WEB_LAYOUT_CSS = r"""
-html[data-atlas-view]{scroll-behavior:auto;--atlas-line:#3c3c3c;--atlas-muted:#b8b8b8;--atlas-pad:clamp(16px,5.5vw,36px);--atlas-top:calc(var(--top) + 70px)}
-.atlas-shell{width:100%;isolation:isolate}
-html[data-atlas-view]:not([data-atlas-view=cover]) #cover{position:fixed;inset:0;transform:translateX(-104%);visibility:hidden;pointer-events:none;width:100vw}
-.atlas-rail{display:none}
-html[data-atlas-view] #contents::after{display:none}
-html[data-atlas-view] #contents:not([data-index=""])::after{display:block}
-html[data-atlas-view] .toolbar{display:flex;justify-content:flex-start;gap:8px}
-html[data-atlas-view] #contents{order:0}
-html[data-atlas-view] #snow,html[data-atlas-view] #share{order:1;margin-inline-start:auto}
-.atlas-return{order:-1}
-html[data-atlas-view] .atlas-return{flex-direction:row-reverse;gap:2px;background:#ededed;color:#151515;border-color:#ededed;padding:0 12px 0 7px}
-.atlas-return svg{width:18px;height:18px}
-html:not([data-atlas-view=cover])[data-atlas-view] header{background:#0d0d0df7;padding-bottom:8px;border-bottom:1px solid #252525}
-html:not([data-atlas-view=cover])[data-atlas-view] .toolbar button{border-radius:8px}
-html[data-atlas-view] .toolbar button svg{flex-shrink:0}
-#atlas,.atlas-shell .chapter{width:100%;max-width:1180px;margin:0 auto;padding:var(--atlas-top) max(var(--atlas-pad),var(--ef-safe-r,0px)) calc(30px + var(--bottom)) max(var(--atlas-pad),var(--ef-safe-l,0px))}
-#atlas{display:grid;align-content:start;gap:26px}
-.atlas-paper{background:#e9e9e9;color:#111;min-width:0;padding:16px clamp(16px,4.7vw,34px) 20px;position:relative;overflow-wrap:anywhere}
-.atlas-edition{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #a6a6a6;padding-bottom:8px;color:#434343;font:650 12px/1.35 Manrope,sans-serif}
-.atlas-headline{font:500 clamp(41px,10.7vw,69px)/.98 Story,Georgia,serif;letter-spacing:-.043em;margin:19px 0 7px}
-.atlas-period{font:500 13px/1.5 Manrope,sans-serif;color:#555}
-.atlas-score{display:grid;grid-template-columns:minmax(0,1.56fr) minmax(0,1fr);align-items:end;gap:12px;padding:24px 0 15px}
-.atlas-caption,.atlas-metrics dt{font:600 12px/1.4 Manrope,sans-serif;color:#484848}
-.atlas-number{display:block;font:650 clamp(30px,8.2vw,58px)/1.14 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.05em;overflow-wrap:anywhere}
-.atlas-score-text{min-width:0;container-type:inline-size}
-.atlas-wide-total{grid-template-columns:1fr}
-.atlas-wide-total .atlas-mini-chart{display:none}
-@supports(width:1cqw){.atlas-number{white-space:nowrap;font-size:clamp(16px,min(30cqw,calc(154cqw / var(--digits,6))),58px)}}
-.atlas-number.atlas-number-long{font-size:clamp(22px,6.3vw,39px)}
-.atlas-mini-chart{min-width:0;margin:0}.atlas-chart-label{font-size:10px;font-weight:600;line-height:1.35;color:#4e4e4e;display:block;margin-top:3px;overflow-wrap:normal}
-.atlas-spark{display:grid;align-items:end;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;height:42px;border-bottom:1px solid #929292;padding-bottom:2px}
-.atlas-spark i{height:var(--height);background:#888}
-.atlas-spark i[data-active=true]{min-height:2px}
-.atlas-spark .peak{background:#1b1b1b}
-.atlas-no-months{border-bottom-style:dashed}
-.atlas-metrics{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #aaa;margin:0;padding-top:13px;gap:12px}
-.atlas-metrics div{min-width:0}
-.atlas-metrics dd{color:#151515;font:650 clamp(19px,5.5vw,30px)/1.2 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.035em;text-align:left;overflow-wrap:anywhere;margin-top:3px}
-.atlas-directory{min-width:0}
-.atlas-directory-head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid #5b5b5b;padding:0 0 8px;gap:12px}
-.atlas-directory-head h3{margin:0;font:500 clamp(28px,7vw,37px)/1 Story,Georgia,serif}
-.atlas-directory-head span,.atlas-order{font:600 12px/1.2 Manrope,sans-serif;color:#aaa;font-variant-numeric:tabular-nums}
-.atlas-list{padding:0;margin:0;list-style:none}
-.atlas-list-row{display:grid;width:100%;grid-template-columns:2ch minmax(0,1fr) 22px;gap:13px;align-items:center;text-align:left;padding:13px 0;border-bottom:1px solid #383838}
-.atlas-row-copy{display:grid;gap:2px}
-.atlas-row-copy strong{font:650 clamp(15px,4.1vw,18px)/1.32 Manrope,sans-serif;color:#f4f4f4}
-.atlas-row-copy small{color:#b4b4b4;font-weight:450;font-size:12px;line-height:1.35}
-.atlas-list-row svg,.atlas-next svg,.atlas-card-action svg{width:18px;height:18px}
-.atlas-side-actions{padding-top:15px}
-.atlas-card-action{display:inline-flex;align-items:center;gap:9px;min-height:44px;background:#222;border:1px solid #4d4d4d;border-radius:8px;padding:8px 12px}
-.atlas-card-action svg{order:-1}
-.atlas-shell .chapter{display:block;min-height:65svh;background:#0d0d0d}
-.atlas-shell .chapter .intro,.atlas-shell .chapter .inner,.atlas-chapter-foot{max-width:740px;width:100%;margin-inline:auto}
-.atlas-shell .chapter .intro{position:static;animation:none;translate:none}
-.atlas-shell .chapter .inner{animation:none;translate:none}
-.atlas-shell .chapter .folio{min-height:0;border-bottom:0;font-weight:600;letter-spacing:.02em;text-transform:none;color:#b8b8b8;font-size:12px;margin:0 0 8px;line-height:1.5}
-.atlas-shell .chapter .ridge{display:none}
-.atlas-shell .chapter h2{margin-bottom:10px;font-size:clamp(39px,10.7vw,65px);line-height:1.02}
-.atlas-shell .chapter .lead{max-width:48ch;color:#bdbdbd;font-size:14px;line-height:1.55;margin-bottom:12px}
-.atlas-shell .pair{margin:17px 0 18px;background:transparent;border-radius:0;border:0;border-block:1px solid #4a4a4a}
-.atlas-shell .pair>div{padding:11px 6px 12px 0}.atlas-shell .pair>div+div{border:0;padding-left:9px}
-.atlas-shell .pair strong{font-weight:620;font-size:clamp(22px,6.8vw,40px);font-variant-numeric:tabular-nums}
-.atlas-shell .pair small{margin-top:3px}
-.atlas-shell .chapter .line,.atlas-shell .chapter .legend{gap:12px}
-.atlas-shell .chapter dt{min-width:0}.atlas-shell .chapter dd{min-width:0;overflow-wrap:anywhere}
-.atlas-shell .chapter .line{align-items:baseline}
-.atlas-chapter-foot{margin-top:28px;border-top:1px solid #5b5b5b}
-.atlas-next{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:16px;width:100%;padding:14px 0}
-.atlas-next span{display:grid;gap:3px}.atlas-next small{color:#aaa;font-size:12px}.atlas-next strong{font:550 22px/1.1 Story,serif}
-html[data-atlas-view] nav .atlas-menu-row:before{content:attr(data-number)}
-html[data-atlas-view] nav .atlas-menu-row[aria-current=page]{background:#eaeaea;color:#111}
-html[data-atlas-view] nav .atlas-menu-row[aria-current=page]:before{color:#444}
-html[data-atlas-view] main :is(h1,h2):focus{outline:none}
-@media(min-width:740px) and (max-width:959px){
- #atlas{max-width:820px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px}
- .atlas-paper{align-self:start}
-}
-@media(min-width:960px){
- html[data-atlas-view]:not([data-atlas-view=cover]) .atlas-shell{width:min(1180px,100%);margin:auto;display:grid;grid-template-columns:clamp(182px,18vw,232px) minmax(0,1fr);column-gap:clamp(22px,3vw,46px);padding-inline:max(26px,var(--ef-safe-l,0px)) max(26px,var(--ef-safe-r,0px))}
- .atlas-shell main{min-width:0}
- html[data-atlas-view]:not([data-atlas-view=cover]) .atlas-rail{display:flex;flex-direction:column;align-self:start;position:sticky;top:calc(var(--top) + 73px);margin-top:calc(var(--top) + 73px);max-height:calc(100svh - var(--top) - 85px);overflow-y:auto;scrollbar-width:thin;padding-right:15px;border-right:1px solid #393939}
- .atlas-rail button{display:flex;align-items:center;gap:12px;text-align:left;width:100%;min-height:44px;padding:9px;border-radius:6px;color:#d4d4d4;font-size:14px}
- .atlas-rail button[aria-current=page]{background:#e9e9e9;color:#111}.atlas-rail button[aria-current=page] .atlas-order{color:#555}
- .atlas-rail-mark{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#ededed;font-weight:650;font-size:17px;padding-bottom:12px;border-bottom:1px solid #444;margin-bottom:10px}
- .atlas-rail-mark span,.atlas-rail-label{color:#aaa;font-weight:550;font-size:12px}
- .atlas-rail-label{margin:18px 9px 5px}
- .atlas-rail .atlas-rail-home{margin-top:12px;border-top:1px solid #353535;border-radius:0;color:#bfbfbf}
- #atlas,.atlas-shell .chapter{padding-inline:0;padding-top:calc(var(--top) + 74px)}
- .atlas-shell .chapter .intro,.atlas-shell .chapter .inner,.atlas-chapter-foot{margin-inline:0}
- html[data-atlas-view] .toolbar{width:min(1128px,100%);max-width:1128px}
- .atlas-shell .chapter .inner{max-width:720px}
-}
-@media(min-width:960px){
- html[data-atlas-view=atlas]:not([data-atlas-view=cover]) .atlas-shell{display:block;width:min(1180px,100%)}
- html[data-atlas-view=atlas] .atlas-rail{display:none}
- #atlas{grid-template-columns:minmax(0,.98fr) minmax(0,1.02fr);gap:clamp(28px,5vw,60px)}
- .atlas-paper{position:sticky;align-self:start;top:calc(var(--top) + 74px)}
- html:not([data-atlas-view=cover])[data-atlas-view] #share{width:auto;padding:0 12px;gap:8px}
- html:not([data-atlas-view=cover])[data-atlas-view] #share:after{content:attr(aria-label);font-size:13px;font-weight:600}
-}
-@media(min-width:1180px){
- #atlas{grid-template-columns:minmax(340px,.98fr) minmax(330px,1.02fr);gap:clamp(30px,5vw,60px)}
- .atlas-paper{position:sticky;align-self:start;top:calc(var(--top) + 74px)}
-}
-@media(orientation:portrait) and (max-width:740px){
- #cover .title{top:max(17%,calc(var(--top) + 52px))}
-}
-@media(orientation:portrait) and (max-height:700px){
- #cover{min-height:0;height:100vh;height:100svh}
- #cover .title{top:max(13svh,calc(var(--top) + 52px))}
- #cover h1{font-size:clamp(67px,14svh,95px)}
- #cover #status{bottom:max(10px,var(--bottom));gap:5px}
-}
-@media(max-height:520px) and (orientation:landscape){
- .atlas-headline{font-size:clamp(35px,5vw,48px);margin-top:11px}
- .atlas-score{padding-block:12px 10px}.atlas-number{font-size:clamp(26px,4.6vw,43px)}
- .atlas-paper{padding-block:12px 11px}.atlas-metrics{padding-top:8px}.atlas-metrics dd{font-size:19px}
- #cover{height:max(310px,100svh);min-height:0}#cover .title{top:16%}
- #cover h1{font-size:clamp(64px,25svh,106px)}
- #cover .title p{margin-top:3px;font-size:15px}
- #cover #status{bottom:max(7px,var(--ef-safe-b,0px));gap:2px}
- #cover #status small{font-size:11px}
- #atlas,.atlas-shell .chapter{padding-top:calc(var(--top) + 65px)}
-}
-@media(prefers-reduced-motion:no-preference){
- .atlas-arrive:not(#cover){animation:atlas-turn .19s ease-out}
- @keyframes atlas-turn{from{opacity:.9;transform:translateY(4px)}to{opacity:1;transform:none}}
-}
-@media(hover:hover){
- .atlas-list-row:hover,.atlas-next:hover{background:#1b1b1b}
- .atlas-rail button:not([aria-current]):hover,.atlas-menu-row:not([aria-current]):hover{background:#242424}
-}
-@media(max-width:520px) and (orientation:portrait){
- #postcard[open]{padding-inline:14px}
-}
-@media(min-width:600px) and (max-height:520px) and (orientation:landscape){
- #postcard[open]{
-  width:min(660px,92vw);display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr);
-  grid-template-areas:"picture title" "picture download" "picture help";gap:6px 20px;
-  padding:12px 17px;text-align:left;align-content:center;
- }
- #postcard[open] form{grid-area:title;align-self:end;margin:0}
- #postcard[open] img{grid-area:picture;justify-self:center;align-self:center;max-width:100%;width:auto;
-  max-height:calc(100vh - var(--top) - var(--bottom) - 44px);max-height:calc(100dvh - var(--top) - var(--bottom) - 44px);margin:0}
- #postcard[open] a{grid-area:download;align-self:center;text-align:center;min-height:44px}
- #postcard[open] small{grid-area:help;align-self:start;margin:0;line-height:1.45}
-}
-html:not([data-atlas-view=cover])[data-atlas-view] header{background:#0d0d0d}
-html[data-atlas-view] .atlas-return{background:transparent;color:#e5e5e5;border-color:#494949}
-.atlas-shell .chapter .folio{align-items:center;gap:14px}
-.atlas-shell .chapter .folio:after{content:'';margin-left:auto;width:calc(var(--atlas-count,7)*12px - 3px);height:5px;
- background:linear-gradient(#e7e7e7 0 0) calc(var(--atlas-step,0)*12px) center/9px 5px no-repeat,
- repeating-linear-gradient(to right,#686868 0 9px,transparent 9px 12px) left center/100% 2px no-repeat}
-.atlas-chapter-foot{border-top:0}
-.atlas-next{padding:10px 0 11px;border-block:1px solid #525252;min-height:64px}
-.atlas-next strong{font:600 clamp(17px,4.7vw,21px)/1.2 Manrope,sans-serif;letter-spacing:-.02em}
-.atlas-next svg{box-sizing:content-box;background:#e7e7e7;color:#121212;border-radius:50%;width:17px;height:17px;padding:8px;flex-shrink:0}
-.atlas-rail button[aria-current=page]{background:#252525;border-radius:0;color:#f7f7f7;box-shadow:inset 2px 0 #e7e7e7}
-.atlas-rail button[aria-current=page] .atlas-order{color:#d7d7d7}
-@media(max-width:480px){html[data-atlas-view] #contents:not([data-index=""])::after{display:none}}
-@media(min-width:960px){.atlas-shell .chapter .intro,.atlas-chapter-foot{max-width:720px}}
-@media(prefers-reduced-motion:no-preference) and (hover:hover){.atlas-next svg,.atlas-list-row svg{transition:transform .15s ease-out}.atlas-next:hover svg,.atlas-list-row:hover svg{transform:translateX(2px)}}
-html[data-atlas-view] .toolbar{container:atlas-tools / inline-size}
-.atlas-return span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media(max-width:739px){html[data-atlas-view] #share,html[data-atlas-view] #snow{flex:0 0 44px}}
-@container atlas-tools (max-width:16em){
- html[data-atlas-view] .atlas-return{width:44px;min-width:44px;flex:0 0 44px;padding:0;justify-content:center}
- .atlas-return span{display:none}
-}
-.atlas-paper{container:atlas-paper / inline-size}
-.atlas-shell .chapter{container:atlas-chapter / inline-size}
-.atlas-shell .chapter h2,.atlas-shell .chapter dt,.atlas-shell .pair small{overflow-wrap:anywhere}
-.atlas-shell .chapter h2{hyphens:auto}
-.atlas-shell .chapter .line dd{flex-shrink:0;max-width:55%}
-@container atlas-paper (max-width:14em){
- .atlas-score{grid-template-columns:minmax(0,1fr);gap:10px}
- .atlas-score .atlas-number{white-space:normal}
- .atlas-spark{max-width:12em}
- .atlas-metrics dt{overflow-wrap:anywhere}
-}
-@container atlas-chapter (max-width:13em){
- .atlas-shell .pair{grid-template-columns:minmax(0,1fr)}
- .atlas-shell .pair>div+div{border-top:1px solid #444;padding-left:0}
- .atlas-shell .tabs,.atlas-shell .week{flex-wrap:wrap}
- .atlas-shell .tabs button,.atlas-shell .week button{flex:1 1 max-content;min-width:min-content;padding-inline:.18em}
-}
-html[data-atlas-view=cover] .atlas-shell{container:atlas-cover-shell / inline-size}
-@media(orientation:portrait) and (min-height:701px){
- @container atlas-cover-shell (max-width:15em){
-  #cover h1{scale:.72}
- }
-}
-@media(orientation:landscape) and (max-height:520px){
- @container atlas-cover-shell (max-width:34em){
-  #cover{grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;align-items:center;gap:12px;
-   padding:calc(var(--top) + 52px) max(var(--pad),var(--ef-safe-r,0px)) max(8px,var(--bottom)) max(var(--pad),var(--ef-safe-l,0px));
-   min-height:100svh;height:auto}
-  #cover .title,#cover #status{position:relative;inset:auto;width:100%;min-width:0}
-  #cover .title p{overflow-wrap:anywhere}
- }
-}
-"""
-
-WEB_LAYOUT_JS = r"""
-function mountYearAtlas(d,v){
-  const root=document.documentElement, cover=q('#cover'), main=q('main'), toolbar=q('.toolbar');
-  const sections=Array.from(main.querySelectorAll('section.chapter'));
-  const modal=q('dialog:not(#postcard)'), contents=q('#contents'), share=q('#share'), snow=q('#snow');
-  const indexName=tr('Обзор','Overview'), chapterName=tr('Главы','Chapters'), backName=tr('К обзору','Back to overview');
-  const chapterIds=sections.map(el=>el.id), names=Object.fromEntries(sections.map((el,i)=>[el.id,titles[i+1]]));
-  names.cover=tr('Обложка','Cover'); names.atlas=indexName;
-  const monthValues=Array.from({length:12},(_,i)=>Math.max(0,Number(d.months?.[i])||0));
-  const monthEnd=Math.max(0,Math.min(11,dateOf(d.end).getMonth()));
-  const monthStart=Math.max(0,Math.min(monthEnd,dateOf(d.start).getMonth()));
-  const last=dateOf(d.end), first=dateOf(d.start), since=dateOf(d.since);
-  const imported=new Set();
-  if(first<since){
-    const epoch=Date.parse(d.start+'T00:00:00Z'), span=1+(Date.parse(d.end+'T00:00:00Z')-epoch)/86400000;
-    for(let i=0,n=Math.min(d.series?.length||0,366,span);i<n;i++){
-      const row=d.series[i];if(row&&(row[0]>0||row[1]>0))imported.add(new Date(epoch+i*86400000).getUTCMonth());
-    }
-  }
-  const tracked=monthValues.map((n,i)=>i>=monthStart&&i<=monthEnd&&
-    (n>0||imported.has(i)||new Date(d.year,i+1,0,23,59,59)>=since));
-  const maxMonth=Math.max(0,...monthValues.filter((_,i)=>tracked[i]));
-  const monthLabel=i=>dateLabel(new Date(d.year,i,15),{month:'long'});
-  const prettyDate=t=>dateLabel(t,{month:'short',day:'numeric'});
-  const dates=prettyDate(first)+' '+String.fromCharCode(0x2013)+' '+prettyDate(last);
-  const meta={
-    messages:tr('Отправленные и полученные','Sent and received'),
-    calendar:tr('Активные дни и серии','Active days and streaks'),
-    rhythm:tr('По часам и дням недели','By hour and weekday'),
-    dialogues:tr('Личные чаты, группы и каналы','Direct chats, groups and channels'),
-    media:tr('Фото, голосовые и файлы','Photos, voice notes and files'),
-    automation:tr('Команды, модули и инлайн','Commands, modules and inline'),
-    final:tr('Главные числа и снимок аккаунта','Key figures and account snapshot')
-  };
-  const views=new Map([[cover.id,cover],...sections.map(el=>[el.id,el])]);
-  const shell=document.createElement('div'); shell.className='atlas-shell'; main.before(shell); shell.append(main);
-  const rail=document.createElement('aside');rail.className='atlas-rail';rail.setAttribute('aria-label',tr('Навигация по отчёту','Report navigation'));shell.prepend(rail);
-  const atlas=document.createElement('section');atlas.id='atlas';atlas.hidden=true;cover.after(atlas);views.set('atlas',atlas);
-  const back=button(toolbar,'',()=>go('atlas'),'atlas-return');add(back,'span','',tr('К обзору','Overview'));back.id='atlas-return';back.setAttribute('aria-label',backName);
-  icon(back,'M14.5 5.5 8 12l6.5 6.5');toolbar.prepend(back);
-  const tocButtons=[], routeButtons=[], atlasButtons=new Map();
-  const slice=(id)=>chapterIds.indexOf(id)+1;
-  const routeButton=(host,label,id,cls='')=>{
-    const b=button(host,label,()=>go(id),cls);b.dataset.atlasRoute=id;
-    routeButtons.push(b);return b;
-  };
-  const mark=add(rail,'div','atlas-rail-mark','Execute Forge');
-  add(mark,'span','',String(d.year));
-  routeButton(rail,names.atlas,'atlas','atlas-rail-index');
-  add(rail,'p','atlas-rail-label',chapterName);
-  for(const id of chapterIds){
-    const row=routeButton(rail,'',id,'atlas-rail-row');
-    add(row,'span','atlas-order',pad(slice(id)));add(row,'span','',names[id]);
-  }
-  routeButton(rail,names.cover,'cover','atlas-rail-home');
-  const paper=add(atlas,'div','atlas-paper');
-  const edition=add(paper,'div','atlas-edition'); add(edition,'span','','Execute Forge');add(edition,'span','',String(d.year));
-  const headline=add(paper,'h2','atlas-headline',tr('Год в цифрах','The year in numbers'));
-  const period=add(paper,'p','atlas-period',dates);
-  if(since>first&&since<=last){
-    period.append(document.createTextNode(' · '+tr('сбор с ','tracking since ')+prettyDate(since)));
-  }
-  const score=add(paper,'div','atlas-score');
-  const scoreText=add(score,'div','atlas-score-text');
-  add(scoreText,'span','atlas-caption',tr('Отправлено сообщений','Messages sent'));
-  const total=add(scoreText,'strong','atlas-number',fmt(v.messages));
-  scoreText.style.setProperty('--digits',String(Math.max(4,total.textContent.length)));
-  if(total.textContent.length>9){total.classList.add('atlas-number-long');score.classList.add('atlas-wide-total')}
-  const figure=add(score,'figure','atlas-mini-chart');
-  const chart=add(figure,'div','atlas-spark');chart.setAttribute('aria-hidden','true');
-  if(maxMonth>0){
-    for(let i=0;i<12;i++){
-      const bar=add(chart,'i'), inPeriod=tracked[i];bar.dataset.active=String(inPeriod&&monthValues[i]>0);
-      bar.dataset.observed=String(inPeriod);
-      bar.style.setProperty('--height',(inPeriod?Math.max(0,Math.min(100,monthValues[i]/maxMonth*100)):0)+'%');
-      if(inPeriod&&monthValues[i]===maxMonth)bar.classList.add('peak');
-    }
-  }else{
-    chart.classList.add('atlas-no-months');
-  }
-  const cap=add(figure,'figcaption','atlas-chart-label',maxMonth>0?tr('По месяцам','By month'):tr('Нет отправок с известной датой','No dated sends'));
-  const peaks=[];
-  if(maxMonth>0){
-    for(let i=monthStart;i<=monthEnd;i++)if(tracked[i]&&monthValues[i]===maxMonth)peaks.push(i);
-    const month=monthLabel(peaks[0]);
-    cap.textContent=peaks.length===1?tr('Пик: ','Peak: ')+month:tr('Пик в '+peaks.length+' месяцах',peaks.length+' months tied');
-  }
-  const zero=[], unknown=[];
-  monthValues.forEach((n,i)=>{if(!tracked[i])unknown.push(monthLabel(i));else if(n===0)zero.push(monthLabel(i))});
-  let desc=tr('Отправлено по месяцам. ','Messages sent by month. ')+cap.textContent;
-  if(maxMonth>0)desc+=' · '+fmt(maxMonth);
-  if(peaks.length>1)desc+='. '+tr('Месяцы пика: ','Peak months: ')+peaks.map(monthLabel).join(', ');
-  if(zero.length)desc+='. '+tr('Без зарегистрированных отправок: ','Observed zero sends: ')+zero.join(', ');
-  if(unknown.length)desc+='. '+tr('Нет наблюдений: ','Not observed: ')+unknown.join(', ');
-  figure.setAttribute('role','img');figure.setAttribute('aria-label',desc);figure.title=desc;
-  const metrics=add(paper,'dl','atlas-metrics');
-  for(const [label,value] of [[tr('Дней с отправками','Days with sent messages'),d.active],[tr('Активных диалогов','Active chats'),v.active]]){
-    const cell=add(metrics,'div');add(cell,'dt','',label);add(cell,'dd','',fmt(value));
-  }
-  const index=add(atlas,'div','atlas-directory');
-  const titleRow=add(index,'div','atlas-directory-head');add(titleRow,'h3','',chapterName);add(titleRow,'span','',String(sections.length));
-  const list=add(index,'ol','atlas-list');
-  for(const id of chapterIds){
-    const row=routeButton(add(list,'li'),'',id,'atlas-list-row');atlasButtons.set(id,row);
-    const order=add(row,'span','atlas-order',pad(slice(id)));order.setAttribute('aria-hidden','true');
-    const words=add(row,'span','atlas-row-copy');add(words,'strong','',names[id]);add(words,'small','',meta[id]||'');
-    icon(row,'M5 12h13m-5-5 5 5-5 5');
-  }
-  const sideline=add(index,'div','atlas-side-actions');
-  const postcardAction=button(sideline,tr('Открытка года','Year postcard'),()=>share.click(),'atlas-card-action');
-  icon(postcardAction,'M4 5h16v14H4zM4 15l4-4 4 3 3-4 5 5');
-  shell.style.setProperty('--atlas-count',String(sections.length));
-  for(const [i,el] of sections.entries()){
-    el.style.setProperty('--atlas-step',String(i));
-    const folio=el.querySelector('.folio span'); if(folio)folio.textContent=tr('Глава ','Chapter ')+pad(i+1)+' / '+pad(sections.length);
-    const h=el.querySelector('h2'); h.tabIndex=-1;
-    const foot=add(el,'div','atlas-chapter-foot');
-    const nextId=chapterIds[i+1]||'atlas';
-    const b=routeButton(foot,'',nextId,'atlas-next');
-    const wording=add(b,'span');add(wording,'small','',nextId==='atlas'?tr('Завершение отчёта','End of report'):tr('Следующая глава','Next chapter'));
-    add(wording,'strong','',nextId==='atlas'?backName:names[nextId]);icon(b,'M4 12h15m-6-6 6 6-6 6');
-    const home=el.querySelector('.home');if(home)home.onclick=()=>go('cover');
-  }
-  const nav=modal.querySelector('nav');nav.replaceChildren();nav.setAttribute('aria-label',chapterName);
-  const tocTitle=modal.querySelector('strong');tocTitle.textContent=tr('Содержание','Contents'); modal.setAttribute('aria-label',tocTitle.textContent);
-  modal.querySelector('button').ariaLabel=tr('Закрыть','Close');
-  modal.onclick=e=>{if(e.target===modal)modal.close()};
-  for(const id of ['cover','atlas',...chapterIds]){
-    const b=button(nav,names[id],()=>{modal.close();go(id)},'atlas-menu-row');b.dataset.atlasRoute=id;
-    b.dataset.number=id==='cover'?'◌':id==='atlas'?'≡':pad(slice(id));
-    icon(b,'M6 12h12m-5-5 5 5-5 5');tocButtons.push(b);
-  }
-  let current=null,scrollIndex=0;
-  function go(id,initial=false){
-    if(!views.has(id))return;
-    if(id===current){ if(!initial&&id==='atlas')window.scrollTo({top:0,behavior:'instant'});return; }
-    const before=current;
-    if(before==='atlas')scrollIndex=window.scrollY;
-    if(before && views.get(before)?.contains(document.activeElement))document.activeElement.blur();
-    current=id;root.dataset.atlasView=id;
-    const onCover=id==='cover', onIndex=id==='atlas';
-    cover.inert=!onCover;if(onCover)cover.removeAttribute('aria-hidden');else cover.setAttribute('aria-hidden','true');
-    for(const [key,el] of views)if(key!=='cover')el.hidden=key!==id;
-    const active=views.get(id);
-    rail.hidden=onCover||onIndex;back.hidden=onCover||onIndex;share.hidden=onCover;snow.hidden=!onCover||snow.disabled;
-    q('header').hidden=false;
-    const label=contents.querySelector('span');label.textContent=chapterName;
-    contents.dataset.index=onCover||onIndex?'':pad(slice(id))+'/'+pad(chapterIds.length);
-    contents.ariaLabel=tr('Содержание. ','Contents. ')+names[id];contents.setAttribute('aria-haspopup','dialog');
-    for(const b of [...tocButtons,...routeButtons]){
-      if(b.dataset.atlasRoute===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
-    }
-    const heading=onCover?cover.querySelector('h1'):active.querySelector('h2');
-    heading.tabIndex=-1;
-    const restore=onIndex&&before&&before!=='cover'&&atlasButtons.has(before);
-    if(!initial){
-      const target=restore?atlasButtons.get(before):heading;
-      target.focus({preventScroll:true});
-      if(restore){
-        window.scrollTo({top:scrollIndex,behavior:'instant'});
-        const rect=target.getBoundingClientRect();
-        if(rect.top<65||rect.bottom>innerHeight)target.scrollIntoView({block:'center',behavior:'instant'});
-      }else window.scrollTo({top:0,behavior:'instant'});
-      active.classList.remove('atlas-arrive');
-      if(!onCover){void active.offsetWidth;active.classList.add('atlas-arrive')}
-    }
-    document.dispatchEvent(new CustomEvent('atlas:view',{detail:{id,heading}}));
-  }
-  contents.onclick=()=>{if(!modal.open)modal.showModal()};
-  const entry=q('#status .pill');entry.onclick=()=>go('atlas');
-  entry.replaceChildren(document.createTextNode(tr('Открыть обзор','Open overview')));icon(entry,'M4 12h15m-6-6 6 6-6 6');
-  q('#status small').textContent=tr('Итоги и главы за ','Highlights and chapters for ')+d.year;
-  document.addEventListener('atlas:navigate',e=>{const id=e.detail?.id;if(id==='atlas'||id==='cover')go(id)});
-  go('cover',true);
-}
-"""
-
-"""Bundle locally after layout styles and scripts; no other runtime files/dependencies."""
-RECAP_RESUME_CSS = 'html[data-recap-parked] body,html[data-recap-parked] body *{visibility:hidden!important}html[data-recap-parked] .recap-private-notice,html[data-recap-parked] .recap-private-notice *{visibility:visible!important}html[data-recap-parked] .recap-private-notice{position:fixed;inset:auto 12px 40%;text-align:center;z-index:20}'
-
-RECAP_RESUME_JS = r"""
-function recapAccountHint(){try{const id=window.Telegram?.WebApp?.initDataUnsafe?.user?.id;return Number.isSafeInteger(id)?id:null}catch(_){return null}}
-function protectResumedReport(d,original) {
-  const root=document.documentElement;
-  const from=Date.UTC(d.year,11,1)-d.offset*3600000, cutoff=Date.UTC(d.year+1,0,11)-d.offset*3600000;
-  const started=Date.now(), clockTrusted=started>=from && started<cutoff;
-  let parked=false,reloading=false,priorFocus=null;
-  function mask(){if(reloading)return;if(!parked)priorFocus=document.activeElement;parked=true;root.setAttribute('data-recap-parked','')}
-  function resume(force=false){
-    if(reloading || (!parked && !force) || document.hidden || app?.isActive===false)return;
-    const hint=recapAccountHint(),now=Date.now();
-    const expired=clockTrusted && now>=cutoff;
-    if(hint===original && !expired){
-      parked=false;root.removeAttribute('data-recap-parked');
-      if(document.activeElement===document.body && priorFocus?.isConnected && priorFocus!==document.body)priorFocus.focus({preventScroll:true});
-      priorFocus=null;return;
-    }
-    reloading=true;parked=false;
-    for(const dlg of document.querySelectorAll('dialog[open]'))dlg.close();
-    for(const el of document.querySelectorAll('#postcard img,#postcard a')){el.removeAttribute('src');el.removeAttribute('href')}
-    for(const node of document.querySelectorAll('#atlas,.chapter,.atlas-rail'))node.replaceChildren();
-    const notice=document.createElement('div');notice.className='recap-private-notice';const status=document.createElement('p');status.setAttribute('role','status');
-    status.textContent=tr('Сеанс изменился. Если сводка не откроется, откройте её заново в Telegram.','Your session changed. If the recap does not open, reopen it in Telegram.');
-    const retry=document.createElement('button');retry.type='button';retry.textContent=tr('Обновить','Reload');
-    const reload=()=>{try{location.reload()}catch(_){}};retry.onclick=reload;notice.append(status,retry);document.body.append(notice);
-    root.setAttribute('data-recap-parked','');retry.focus({preventScroll:true});
-    if(hint!==null)reload();
-  }
-  document.addEventListener('visibilitychange',()=>document.hidden?mask():resume());
-  window.addEventListener('pagehide',e=>{if(e.persisted)mask()});
-  window.addEventListener('pageshow',e=>{if(e.persisted)resume(true)});
-  window.addEventListener('focus',()=>resume());
-  try{app?.onEvent?.('deactivated',mask);app?.onEvent?.('activated',()=>resume());}catch(_){}
-  if(document.hidden || app?.isActive===false)mask();
-}
-"""
-
-TG_UX_CSS = r"""
-:root{
- --ef-safe-l:max(env(safe-area-inset-left,0px),var(--tg-safe-area-inset-left,0px),var(--tg-content-safe-area-inset-left,0px));
- --ef-safe-r:max(env(safe-area-inset-right,0px),var(--tg-safe-area-inset-right,0px),var(--tg-content-safe-area-inset-right,0px));
- --top:max(10px,env(safe-area-inset-top,0px),calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)));
- --bottom:max(16px,env(safe-area-inset-bottom,0px),calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom,0px)));
-}
-html[data-atlas-view]{scroll-padding-block-start:var(--atlas-top)}
-header{padding-left:max(var(--pad),var(--ef-safe-l));padding-right:max(var(--pad),var(--ef-safe-r))}
-dialog[open]{
- inset:var(--top) var(--ef-safe-r) var(--bottom) var(--ef-safe-l);
- max-width:calc(100% - var(--ef-safe-l) - var(--ef-safe-r) - 16px);
- max-height:calc(100vh - var(--top) - var(--bottom) - 8px);
- max-height:calc(100dvh - var(--top) - var(--bottom) - 8px);
- margin:auto;overscroll-behavior:contain;
-}
-dialog form strong{min-width:0;overflow-wrap:anywhere}
-dialog form button{flex:0 0 44px}
-.plot:focus-within{outline:2px solid currentColor;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){html:focus-within{scroll-behavior:auto}}
-"""
-
-TG_UX_JS = r"""(() => {
-  const doc=document, root=doc.documentElement;
-  const contents=doc.getElementById('contents'), share=doc.getElementById('share');
-  const menu=doc.querySelector('dialog:not(#postcard)'), card=doc.getElementById('postcard');
-  if(!menu || !card || !contents || !share)return;
-  if(!menu.id)menu.id='atlas-contents-dialog';
-  const pairs=[[menu,contents],[card,share]];
-  const view=()=>root.dataset.atlasView || 'cover';
-  const order=pairs.map(([dlg])=>dlg).filter(dlg=>dlg.open);
-  const activeDialog=()=>[...order].reverse().find(dlg=>dlg.open) ||
-    doc.activeElement?.closest?.('dialog[open]') || pairs.find(([dlg])=>dlg.open)?.[0];
-  const host=window.Telegram?.WebApp;
-  let nativeBack=null,owned=false,suspended=false;
-  try{
-    if(host && host.platform!=='unknown' && host.isVersionAtLeast?.('6.1')){
-      const b=host.BackButton;
-      if(b && ['onClick','offClick','show','hide'].every(k=>typeof b[k]==='function'))nativeBack=b;
-    }
-  }catch(_){}
-  const goBack=()=>{
-    const dlg=activeDialog();
-    if(dlg){dlg.close();return;}
-    const current=view();
-    if(current==='cover')return;
-    doc.dispatchEvent(new CustomEvent('atlas:navigate',{detail:{id:current==='atlas'?'cover':'atlas'}}));
-  };
-  function release(){
-    if(!owned || !nativeBack)return;
-    owned=false;
-    try{nativeBack.offClick(goBack);}catch(_){}
-    try{nativeBack.hide();}catch(_){}
-  }
-  function sync(){
-    for(const [dlg,trigger] of pairs)trigger.setAttribute('aria-expanded',String(dlg.open));
-    if(!nativeBack || suspended)return;
-    const wants=!!activeDialog() || view()!=='cover';
-    if(!wants){release();return;}
-    try{
-      if(!owned && !nativeBack.isVisible){
-        owned=true;nativeBack.onClick(goBack);nativeBack.show();
-      }
-    }catch(_){release();}
-  }
-  const returns=new Map();
-  doc.addEventListener('click',event=>{
-    const button=event.target?.closest?.('button');
-    if(button!==contents && button!==share)return;
-    const active=doc.activeElement;
-    const origin=!event.isTrusted && active?.matches('button,a[href]') && !active.closest('dialog')
-      ?active:button;
-    returns.set(button===contents?menu:card,{origin,id:view()});
-  },true);
-  for(const [dlg,trigger] of pairs){
-    dlg.addEventListener('close',()=>{
-      const entry=returns.get(dlg);returns.delete(dlg);
-      if(entry?.id===view() && doc.activeElement===doc.body && entry.origin.isConnected &&
-         !entry.origin.disabled && entry.origin.getClientRects().length){
-        entry.origin.focus({preventScroll:true});
-      }
-    });
-    trigger.setAttribute('aria-haspopup','dialog');
-    trigger.setAttribute('aria-controls',dlg.id);
-    const heading=dlg.querySelector('form strong');
-    if(heading){
-      if(!heading.id)heading.id=dlg.id+'-title';
-      dlg.setAttribute('aria-labelledby',heading.id);
-    }
-    const tip=dlg===card && dlg.querySelector('small');
-    if(tip){if(!tip.id)tip.id=dlg.id+'-help';dlg.setAttribute('aria-describedby',tip.id);}
-    const nav=dlg.querySelector('nav');
-    if(nav && heading)nav.setAttribute('aria-labelledby',heading.id);
-  }
-  const obs=new MutationObserver(records=>{
-    for(const {target:dlg} of records){
-      const i=order.indexOf(dlg);if(i!==-1)order.splice(i,1);
-      if(dlg.open)order.push(dlg);
-    }
-    sync();
-  });
-  for(const [dlg] of pairs)obs.observe(dlg,{attributes:true,attributeFilter:['open']});
-  doc.addEventListener('atlas:view',sync);
-  window.addEventListener('pagehide',()=>{suspended=true;release()});
-  window.addEventListener('pageshow',()=>{suspended=false;sync()});
-  sync();
-})()"""
-
-
-REVIEW_GUARD_JS = r"""
-function reviewSnapshot(d){
-  const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
-  const count=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
-  const whole=x=>Number.isSafeInteger(x)&&x>=0;
-  const vec=(xs,n)=>Array.isArray(xs)&&xs.length===n&&xs.every(whole);
-  const bounded=(xs,n,p)=>Array.isArray(xs)&&xs.length<=n&&xs.every(p);
-  const dateOK=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&
-    Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s;
-  const numericMap=m=>obj(m)&&Object.keys(m).length<=170&&Object.values(m).every(count);
-  if(!obj(d)||!Number.isInteger(d.year)||d.year<1970||d.year>9999||!dateOK(d.start)||!dateOK(d.end)||
-    d.start.slice(0,4)!==String(d.year)||d.end.slice(0,4)!==String(d.year)||d.end<d.start||
-    !numericMap(d.totals)||!bounded(d.series,366,x=>vec(x,2))||d.series.length===0||
-    !vec(d.months,12)||!vec(d.hours,24)||!Array.isArray(d.heat)||d.heat.length!==7||!d.heat.every(r=>vec(r,24)))return null;
-  const dayCount=1+(Date.parse(d.end+'T00:00:00Z')-Date.UTC(d.year,0,1))/86400000;
-  if(d.start!==String(d.year)+'-01-01'||d.series.length!==dayCount)return null;
-  if(!dateOK(d.since)||(d.best!=null&&(!dateOK(d.best)||d.best<d.start||d.best>d.end))||
-     !Number.isInteger(d.offset)||d.offset< -14||d.offset>14||typeof d.updated!=='string'||d.updated.length>64||
-     !['active','streak','longest','peak'].every(key=>whole(d[key]))||(d.previous!=null&&!whole(d.previous)))return null;
-  if(!['messages','incoming','active','commands','words'].every(k=>d.totals[k]==null||whole(d.totals[k])))return null;
-  if(d.accountDate!=null&&(typeof d.accountDate!=='string'||d.accountDate.length>64))return null;
-  const ranks=entry=>Array.isArray(entry)&&entry.length===2&&typeof entry[0]==='string'&&entry[0].length<=128&&whole(entry[1]);
-  const top=d.top??{}, chats=d.chats??{}, account=d.account??{}, undated=d.undated??{};
-  if(!obj(top)||!obj(chats)||!numericMap(account)||!numericMap(undated)||
-     !bounded(d.packs??[],10,x=>vec(x,2))||!bounded(d.stickers??[],10,whole)||
-     !bounded(d.disabled??[],24,k=>typeof k==='string'&&k.length<=40)||
-     !['cmd','mod'].every(k=>bounded(top[k]??[],10,ranks))||
-     !['private','groups','channels'].every(k=>bounded(chats[k]??[],10,whole)))return null;
-  return {...d,account,undated,packs:d.packs??[],stickers:d.stickers??[],disabled:d.disabled??[],
-    top:{cmd:top.cmd??[],mod:top.mod??[]},chats:{private:chats.private??[],groups:chats.groups??[],channels:chats.channels??[]}};
-}
-"""
-
-MINI_APP_CSS = """
-:root{--night:#0b0b0b;--frost:#fafafa;--mist:#bababa;--edge:#353535;--pad:clamp(16px,5.6vw,32px);--bottom:max(16px,env(safe-area-inset-bottom),var(--tg-content-safe-area-inset-bottom,0px))}
-html{background:var(--night);accent-color:#e6e6e6}
-::selection{background:#e8e8e8;color:#101010}
-#landscape,.ridge svg,.plot svg,.clock svg,.orbit svg{filter:grayscale(1)}
-header{padding-inline:var(--pad);background:linear-gradient(#0b0b0bf2 0%,#0b0b0b9c 68%,transparent)}
-.toolbar button{padding:0 12px;border:1px solid #474747;border-radius:22px;background:#141414f5;font-weight:650;line-height:1}
-#contents{gap:9px;min-width:0;max-width:calc(100% - 58px)}
-#contents span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-#contents::after{content:attr(data-index);font:600 10px/1.1 Manrope,sans-serif;color:#c1c1c1;font-variant-numeric:tabular-nums;letter-spacing:.08em;border-left:1px solid #484848;padding-left:9px}
-#share,#snow{margin:0;width:44px;padding:0}
-#snow[aria-pressed=false]{opacity:1;color:#aaa}
-.signature{font:650 12px/1.25 Manrope,sans-serif;letter-spacing:.18em;text-transform:uppercase}
-.signature i{width:26px}
-#status{bottom:calc(var(--bottom) + 2.5svh)}
-#status .pill{min-width:min(100%,206px);background:#fafafa;color:#101010;border:1px solid #fafafa}
-#status small{text-shadow:0 1px 5px #000;color:#ddd}
-#status .status-note{margin:0 auto;max-width:32ch;background:#101010e8;color:#ececec;border:1px solid #535353;border-radius:14px;padding:12px 16px;font-size:14px}
-.chapter{padding:calc(var(--top) + 76px) var(--pad) 44px;background:var(--night)}
-.chapter:nth-of-type(even),#calendar,#final{background:#111}
-.folio{margin-bottom:20px;align-items:center;color:#c5c5c5;min-height:41px;letter-spacing:.15em}
-.folio span{padding:0}
-.ridge{width:32%;max-width:145px}
-h2{font-size:clamp(39px,10.8vw,64px);line-height:1.04;margin-bottom:12px}
-.lead{font-size:15px;line-height:1.55;color:#c9c9c9;margin-bottom:10px}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;background:#191919;border:1px solid #383838;border-radius:14px;overflow:hidden;margin:17px 0}
-.pair>div{padding:14px 13px}.pair>div+div{border-left:1px solid #383838}
-.pair strong{font-variant-numeric:tabular-nums;font-weight:700;font-size:clamp(22px,6.6vw,35px);line-height:1.18}
-.pair small{margin-top:5px;color:#c5c5c5;font-size:12px}
-.tabs,.week{padding:3px;gap:2px;background:#181818;border:1px solid #3c3c3c;border-radius:12px}
-.tabs button,.week button{border-radius:8px;line-height:1.2}
-.tabs button[aria-pressed=true],.week button[aria-pressed=true]{color:#111;background:#f2f2f2}
-.month button{outline-offset:0;border-radius:8px}
-.month button[aria-pressed=true]{outline:2px solid #fff;box-shadow:inset 0 0 0 2px #151515}
-.monthbar button{border:1px solid #444;background:#191919;border-radius:12px}
-.bar{background:#303030}.bar i,.swatch{background:#eee}.bar i+i,.swatch.alt{background:#878787}
-.swatch.alt{border-radius:2px}.meter label span{color:#ccc}
-#automation .meter label{filter:grayscale(1)}
-summary{padding:15px 26px 15px 0;position:relative}summary:after{position:absolute;right:3px;top:15px}
-dialog{background:#151515;color:#fafafa;border:1px solid #454545;border-radius:20px;padding:12px 18px 18px;max-height:calc(100svh - var(--top) - var(--bottom));overflow:auto}
-dialog strong{font:650 20px/1.3 Manrope,sans-serif;letter-spacing:-.03em}
-dialog form{margin-bottom:10px}dialog form button{margin-right:0}
-nav{display:grid;gap:2px;counter-reset:chap}
-nav button{counter-increment:chap;display:grid;grid-template-columns:2ch 1fr 18px;gap:12px;text-align:left;border:0;border-radius:8px;padding:10px 12px;font-size:15px;min-height:44px}
-nav button:before{content:counter(chap,decimal-leading-zero);color:#ababab;font-size:11px;letter-spacing:.08em;font-weight:650;font-variant-numeric:tabular-nums}
-nav button[aria-current=true]{background:#eaeaea;color:#111}
-nav button[aria-current=true]:before{color:#555}
-#postcard form{margin-bottom:0}#postcard img{max-height:51svh;border:1px solid #424242;border-radius:8px}
-#postcard .pill,.home{min-height:44px}
-@media(min-width:940px){.chapter{padding-block:125px}}
-@media(max-width:360px){.pair>div{padding:12px 10px}.week{gap:0}.week button{font-size:11px}}
-"""
-
-POSTCARD_JS = r"""function postcard(d, v) {
-  const modal = q('#postcard'), image = modal.querySelector('img'), link = modal.querySelector('a');
-  const share = q('#share'), title = modal.querySelector('strong');
-  const name = tr('Открытка года', 'Year postcard');
-  if (title) title.textContent = name;
-  modal.setAttribute?.('aria-label', name);
-  modal.querySelector('button').ariaLabel = tr('Закрыть', 'Close');
-  link.download = 'Execute-Forge-' + d.year + '.png';
-  link.textContent = tr('Сохранить PNG', 'Save PNG');
-  const noteNode=modal.querySelector('small');
-  const saveTip = tr(
-    'Если загрузка не началась, нажмите и удерживайте изображение.',
-    'If the download doesn’t start, touch and hold the image.'
-  );
-  noteNode.textContent=saveTip;
-  share.ariaLabel = tr('Создать открытку', 'Create postcard');
-  let ready = false, failed = false, drawing = null;
-  image.removeAttribute?.('src');image.alt='';
-  link.removeAttribute?.('href');link.removeAttribute?.('role');link.onclick=link.onkeydown=null;
-  if(modal.open)modal.close?.();
-
-  function count(n) { return Number.isSafeInteger(n) && n >= 0 ? n : null; }
-  function number(n) { const x = count(n); return x === null ? tr('н/д','N/A') : fmt(x); }
-  function day(s) {
-    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
-    const value = new Date(s + 'T12:00:00Z');
-    return Number.isFinite(value.valueOf()) && value.toISOString().slice(0, 10) === s ? value : null;
-  }
-  async function draw() {
-    await document.fonts?.ready;
-    if (share.onclick !== open) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080; canvas.height = 1350;
-    const g = canvas.getContext('2d');
-    if (!g) throw new Error('Canvas unavailable');
-    g.textAlign='left';g.direction='ltr';g.textBaseline='alphabetic';
-    const ground='#121212', paper='#f5f5f5', white='#ffffff', muted='#bababa', rule='#595959';
-    function rect(x,y,w,h,fill) {
-      if (w <= 0 || h <= 0) return;
-      g.fillStyle=fill; g.fillRect(x,y,w,h);
-    }
-    function outline(x,y,w,h,stroke,fill) {
-      const t=Math.min(stroke,w/2,h/2);
-      rect(x,y,w,t,fill);rect(x,y+h-t,w,t,fill);
-      rect(x,y+t,t,h-2*t,fill);rect(x+w-t,y+t,t,h-2*t,fill);
-    }
-    function text(value,x,y,size,weight,color,max,align='left',family='Manrope,sans-serif') {
-      const str=String(value);
-      function setFont(){g.font=weight+' '+size+'px '+family;}
-      setFont();
-      while (size>26 && g.measureText(str).width>max) {size-=2;setFont();}
-      const width=Math.min(g.measureText(str).width,max);
-      g.fillStyle=color;g.fillText(str,align==='right'?x-width:x,y,max);
-    }
-    rect(0,0,1080,1350,ground);
-    rect(60,60,15,37,white);
-    text('EXECUTE FORGE',92,94,40,750,white,590);
-    text('USERBOT',1018,94,32,650,muted,220,'right');
-    rect(60,127,958,2,rule);
-    text(d.year,58,279,159,500,white,460,'left','Story,Georgia,serif');
-    text(tr('Год в Telegram','A year on Telegram'),1018,261,40,550,muted,488,'right');
-    rect(60,328,958,271,paper);
-    text(tr('Сообщений отправлено','Messages sent'),86,395,39,550,'#333333',900);
-    text(number(v.messages),80,551,136,750,ground,902);
-
-    const outbound=Array.from({length:12},(_,i)=>count(d.months?.[i]));
-    const begin=day(d.start),end=day(d.end),since=day(d.since);
-    const incoming=Array(12).fill(0),recomputed=Array(12).fill(0);
-    let both=!!(begin && end && begin<=end && begin.getUTCFullYear()===Number(d.year) &&
-      end.getUTCFullYear()===Number(d.year) && Array.isArray(d.series) &&
-      d.series.length===1+(end-begin)/86400000 && d.series.length<=366);
-    if(both) {
-      for(let i=0;i<d.series.length;i++){
-        const row=d.series[i], a=count(row?.[0]), b=count(row?.[1]);
-        if(a===null||b===null){both=false;break;}
-        const month=new Date(+begin+86400000*i).getUTCMonth();
-        incoming[month]+=b;recomputed[month]+=a;
-        if(!Number.isSafeInteger(incoming[month])||!Number.isSafeInteger(recomputed[month])){both=false;break;}
-      }
-      if(both && outbound.some((n,i)=>n===null||n!==recomputed[i]))both=false;
-    }
-    const visible=outbound.map((n,i)=>{
-      if(n===null || (end && (end.getUTCFullYear()<Number(d.year)||i>end.getUTCMonth())))return false;
-      if(n>0 || (both&&incoming[i]>0))return true;
-      if(since && (since.getUTCFullYear()>Number(d.year) ||
-           (since.getUTCFullYear()===Number(d.year) && i<since.getUTCMonth())))return false;
-      return true;
-    });
-    let maximum=0;
-    for(let i=0;i<12;i++)if(visible[i])maximum=Math.max(maximum,outbound[i],both?incoming[i]:0);
-    const sent=tr('Отправлено','Sent'), received=tr('Получено','Received');
-    const points=visible.filter(Boolean).length;
-    const topic=both?tr('Переписка по месяцам','Messages by month'):tr('Отправлено по месяцам','Sent per month');
-    text(topic,60,687,43,750,paper,606);
-    if(maximum>0) text(tr('Макс. ','Max. ')+number(maximum),1018,685,36,600,muted,302,'right');
-    rect(62,733,34,18,paper);text(sent,108,753,41,600,muted,355);
-    if(both){
-      outline(486,733,34,18,3,paper);
-      text(received,533,753,41,600,muted,450);
-    }
-    const baseline=970;
-    if(maximum){
-      for(let i=0;i<12;i++){
-        if(!visible[i])continue;
-        const x=65+80*i, n=outbound[i];
-        if(n>0){
-          const h=Math.max(1,Math.round(165*n/maximum));
-          rect(x,baseline-h,both?31:52,h,paper);
-        }
-        if(both && incoming[i]>0){
-          const h=Math.max(1,Math.round(165*incoming[i]/maximum));
-          outline(x+35,baseline-h,31,h,4,paper);
-        }
-      }
-    }else{
-      text(points?tr('Нет записанных сообщений','No messages recorded'):tr('Помесячных данных нет','No monthly observations'),
-           62,873,37,550,muted,940);
-    }
-    for(let i=0;i<12;i++){
-      if(!visible[i] || ((maximum>0 || points<12) && outbound[i]===0 && (!both||incoming[i]===0))){
-        text(visible[i]?'0':'×',73+80*i,baseline-12,26,550,muted,48);
-      }
-    }
-    rect(60,baseline+2,958,2,rule);
-    const names=tr('янв фев мар апр май июн июл авг сен окт ноя дек',
-                   'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec').split(' ');
-    [0,3,6,9,11].forEach(i=>text(names[i],62+80*i,1023,36,550,muted,79));
-    const dated = tr('Только данные с датами','Dated observations only');
-    const coverage=points<12?tr('× вне наблюдения','× not observed'):'';
-    const unplaced=count(d.undated?.messages);
-    const note=unplaced>0?tr('Без даты: ','Undated: ')+number(unplaced):dated;
-    text([note,coverage].filter(Boolean).join('   ·   '),62,1079,33,550,muted,952);
-    rect(60,1117,958,2,rule);
-    text(number(d.active),60,1232,85,750,paper,455);
-    text(number(v.active),571,1232,85,750,paper,442);
-    text(tr('Дней с отправками','Days you sent messages'),62,1294,37,550,muted,455);
-    text(tr('Диалогов','Chats'),573,1294,37,550,muted,440);
-    image.alt=[d.year,sent,number(v.messages),tr('Дней с отправками','Days you sent messages'),number(d.active),
-      tr('Диалогов','Chats'),number(v.active),topic,tr('Максимум: ','Maximum: ')+(points?number(maximum):tr('н/д','N/A')),coverage].filter(Boolean).join(' · ');
-    const png=canvas.toDataURL('image/png');
-    if(typeof png!=='string' || !png.startsWith('data:image/png;base64,'))throw new Error('PNG unavailable');
-    link.href=image.src=png;
-    if(image.style)image.style.display='';
-    link.download='Execute-Forge-'+d.year+'.png';
-    link.textContent=tr('Сохранить PNG','Save PNG');
-    link.removeAttribute?.('role');link.onclick=link.onkeydown=null;
-    noteNode.textContent=saveTip;ready=true;failed=false;
-  }
-  async function open(){
-    if(!ready){
-      if(!drawing)drawing=draw().catch(()=>{
-        if(share.onclick!==open)return;
-        failed=true;
-        image.removeAttribute?.('src'); if(image.style)image.style.display='none';
-        noteNode.textContent=tr('Не удалось создать PNG на этом устройстве. Попробуйте ещё раз.',
-          'Could not create the PNG on this device. Try again.');
-        link.removeAttribute?.('download');link.setAttribute?.('role','button');link.href='#postcard';
-        link.textContent=tr('Повторить','Try again');
-        link.onclick=e=>{e?.preventDefault?.();return open();};
-        link.onkeydown=e=>{if(e.key===' '&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();if(!e.repeat)link.click()}};
-      }).finally(()=>{drawing=null;});
-      await drawing;
-    }
-    if(share.onclick===open && (ready||failed) && !modal.open)modal.showModal();
-  }
-  share.onclick=open;
-}
-"""
 SETUP_COVER = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Statistics/WebApp.jpg"
 SETUP_GUIDE = "https://github.com/i-execute/Modules/blob/main/Storage/Statistics/SETUP.md"
-FULLSCREEN_JS = """(() => {
-  if (!app || app.isFullscreen) return;
-  const expand = () => { try { app.expand?.(); } catch (_) {} };
-  const failed = () => { app.offEvent?.("fullscreenFailed", failed); expand(); };
-  try {
-    if (!app.isVersionAtLeast?.("8.0") || typeof app.requestFullscreen !== "function") return expand();
-    app.onEvent?.("fullscreenFailed", failed);
-    app.requestFullscreen();
-  } catch (_) { failed(); }
-})()"""
-ROOT_ROUTER = """<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
-<title>Execute Forge</title><h1>Userbot</h1><a id="open" href="/Feroku/Statistics/index.html">Statistics</a>
-<script>
-const page = document.getElementById("open");
-const search = new URLSearchParams(location.search);
-const hash = new URLSearchParams(location.hash.slice(1));
-const data = new URLSearchParams(hash.get("tgWebAppData") || "");
-const route = data.get("start_param") || search.get("tgWebAppStartParam") || hash.get("tgWebAppStartParam");
-page.href = "/Feroku/Statistics/index.html" + location.search + location.hash;
-if (route === "statistics") location.replace(page.href);
-</script>"""
-ROOT_HASH = hashlib.sha256(ROOT_ROUTER.encode()).hexdigest()
+ROOT_HASH = "1440ba214a03edeccf5ddb76663585dd4f6ef54de187841b9bfa09858155a7d2"
 ROOT_HASHES = {ROOT_HASH, "c5c5e35c65404a5605e3c538ef2c212407dbfd46aac7c64c9f05621b382aed90", "f4b04d4daff986c7c9ac42771866ec94bfd123d80b0dcdafbdb0c819b729e38c"}
 HEALTH = "Feroku/Statistics/v7"
-WEB_URL = "https://raw.githubusercontent.com/i-execute/Modules/ba39ba618b006ac77f0fc7138cbcbfaecdaa975a/Storage/Statistics/WEB/"
+WEB_URL = "https://raw.githubusercontent.com/i-execute/Modules/1576da54a38a0961c051f7d633a71b06ffdbcd37/Storage/Statistics/WEB/"
 WEB_FILES = (
     "index.html", "style.css", "winter.js", "story.js",
     "serif-latin.woff2", "serif-cyrillic.woff2", "sans-latin.woff2", "sans-cyrillic.woff2",
-    "Cormorant-LICENSE.txt", "Manrope-LICENSE.txt",
+    "Cormorant-LICENSE.txt", "Manrope-LICENSE.txt", "telegram.js", "router.html",
+    "health.txt", "endpoint.js.tpl", "endpoint-disabled.js",
 )
-WEB_HASH = "dae81607dcce6ea9aef58c91dc02082cd696579889c2625b54c123753dedc98c"
+WEB_HASH = "11b168f75bfacd681bab62d65cf9676cc48732eb4b9e409f1633279bc0d9b904"

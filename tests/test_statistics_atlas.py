@@ -6,7 +6,7 @@ import subprocess
 import time
 
 import pytest
-from test_statistics import NOW, PATH, run, stats
+from test_statistics import NOW, PATH, ROOT_ROUTER, FULLSCREEN_JS, REVIEW_GUARD_JS, run, stats
 
 
 def test_guard_accepts_real_sparse_backend_payload_but_rejects_malformed_before_render():
@@ -32,7 +32,7 @@ x=copy();x.year=2024;x.start='2024-01-01';x.end='2024-12-31';x.best=null;x.serie
 if(!reviewSnapshot(x))throw Error('valid leap year rejected');x.series.pop();if(reviewSnapshot(x)!==null)throw Error('leap day omitted');
 x.year=2026;x.start='2026-01-01';x.end='2026-12-31';if(!reviewSnapshot(x))throw Error('valid nonleap year rejected');
 '''
-        subprocess.run([node,'-e',stats.REVIEW_GUARD_JS+js,json.dumps(data)],check=True)
+        subprocess.run([node,'-e',REVIEW_GUARD_JS+js,json.dumps(data)],check=True)
     run(scenario)
 
 
@@ -46,7 +46,7 @@ def test_production_bundle_validates_before_appending_private_data():
     assert 'function reviewSnapshot(d)' in html
     assert 'function done(error,data)' in html
     assert "if(error||!data)return failure(Boolean(error))" in html
-    assert stats.FULLSCREEN_JS in html
+    assert FULLSCREEN_JS in html
     assert html.count("Serverless.call('Feroku_Statistics'") == 1
     assert html.count('https://telegram.org/js/telegram-web-app.js') == 1
     assert 'https://fonts.googleapis.com' not in html and 'sendBeacon' not in html
@@ -78,7 +78,7 @@ def test_real_cloud_panel_upgrades_352_static_once_and_keeps_source_private(tmp_
         m.config['MINI_APP_LINK'] = 'https://t.me/ExampleBot/existing_root'
         m._telegram_url_status = AsyncMock(return_value='verified')
         m._healthy = AsyncMock(return_value=True)
-        m._web = AsyncMock(return_value=current)
+        m._web = AsyncMock(return_value=stats.Statistics._assemble(files))
         m._edit = AsyncMock()
         m._data['recap_sync'] = [*m._sync_key(NOW)[:-1], 'studio-mono-forge-v3']
         old_hash = sha256(b'prior 3.5.2 release').hexdigest()
@@ -97,7 +97,7 @@ def test_real_cloud_panel_upgrades_352_static_once_and_keeps_source_private(tmp_
                 }))
             elif args == ('push', 'tgcloud/endpoints/Feroku_Statistics.js', 'dist'):
                 assert (root / 'dist/Feroku/Statistics/index.html').read_text() == current
-                assert (root / 'dist/index.html').read_text() == stats.ROOT_ROUTER
+                assert (root / 'dist/index.html').read_text() == ROOT_ROUTER
                 assert (root / 'dist/Feroku/Statistics/health/index.html').read_text() == stats.HEALTH
                 assert redirect in json.loads((root / 'tgcloud.jsonc').read_text())['static']['redirects']
                 endpoint = (root / 'tgcloud/endpoints/Feroku_Statistics.js').read_text()
@@ -158,11 +158,11 @@ def test_local_install_and_checked_fallback_cache(layout, tmp_path, monkeypatch)
     monkeypatch.setattr(stats.aiohttp, 'TCPConnector', Mock())
     monkeypatch.setattr(stats.aiohttp, 'ClientSession', Fixture)
     async def scenario(m):
-        assert await m._web()==expected
+        assert (await m._web())["index.html"]==expected
         assert sorted(urls)==([] if layout=='archive' else sorted(originals))
         monkeypatch.setattr(stats.aiohttp, 'ClientSession', Mock(side_effect=AssertionError("unexpected network on cache hit")))
         if (folder/'story.js').exists():(folder/'story.js').unlink()
-        assert await m._web()==expected
+        assert (await m._web())["index.html"]==expected
     run(scenario)
 
 
@@ -192,7 +192,7 @@ def test_integrity_failure_never_caches_or_pushes_even_from_fallback(tmp_path, m
         assert not getattr(m,'_web_cache',None)
         m._cli.assert_not_awaited()
         corrupt=False
-        assert await m._web()==stats.Statistics._bundle(originals)
+        assert (await m._web())["index.html"]==stats.Statistics._bundle(originals)
     run(scenario)
 
 
