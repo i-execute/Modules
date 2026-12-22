@@ -173,7 +173,7 @@ def test_charts_edit_existing_form_without_sending_messages():
             image = m._edit.await_args.kwargs["image"]
             with Image.open(image) as result:
                 assert result.format == "PNG" and result.size == (1200, 820)
-                assert result.mode == "L"
+                assert result.mode == "RGB"
                 result.verify()
         m._client.send_file.assert_not_called()
 
@@ -310,7 +310,7 @@ def test_automatic_repair_does_not_push_a_healthy_project():
             endpoint = root / "tgcloud/endpoints/Feroku_Statistics.js"
             (folder / "Feroku_Statistics.js").write_bytes(endpoint.read_bytes())
             m._data["endpoint_hash"] = sha256(endpoint.read_bytes()).hexdigest()
-            manifest = {}
+            manifest = {"index.html": {"hash": stats.ROOT_HASH}}
             for name, body in [("index.html", await m._web()), ("health/index.html", stats.HEALTH)]:
                 manifest["Feroku/Statistics/" + name] = {"hash": sha256(body.encode()).hexdigest()}
             (root / ".tgcloud/static.json").write_text(json.dumps({"manifest": manifest}))
@@ -332,7 +332,7 @@ def test_deleted_endpoint_is_restored_without_replacing_static_files():
         async def cli(root, *args):
             if args == ("fetch",):
                 (root / ".tgcloud").mkdir()
-                manifest = {"other/index.html": {}}
+                manifest = {"other/index.html": {}, "index.html": {"hash": stats.ROOT_HASH}}
                 for name, body in [("index.html", await m._web()), ("health/index.html", stats.HEALTH)]:
                     manifest["Feroku/Statistics/" + name] = {"hash": sha256(body.encode()).hexdigest()}
                 (root / ".tgcloud/static.json").write_text(json.dumps({"manifest": manifest}))
@@ -399,7 +399,7 @@ def test_statistics_url_is_scoped_to_its_own_page(suffix, expected):
     "inactive,target,result",
     [
         (True, None, "needs_open"),
-        (False, "https://app123.tgcloud.ai/Feroku/Statistics/#private", "verified"),
+        (False, "https://app123.tgcloud.ai/#private", "verified"),
         (False, "https://app123.tgcloud.ai/Feroku/Other/", "different"),
         (False, "https://other.example/Feroku/Statistics/", "different"),
         (False, None, "unconfirmed"),
@@ -419,9 +419,7 @@ def test_telegram_check_never_edits_settings_or_deploys(inactive, target, result
         m._publish = AsyncMock()
         m._edit = AsyncMock()
         call = stats._Panel(1, 77)
-        await m._cloud(call, "day", refresh=True)
-        assert m.strings[result] in m._edit.await_args.args[1]
-        assert "private" not in repr(m._edit.await_args)
+        assert await m._check_url(refresh=True) == result
         assert "private" not in repr(m._url_status)
         m._publish.assert_not_called()
         m._client.send_message.assert_not_called()
@@ -445,117 +443,6 @@ def test_wrong_inline_bot_is_not_contacted():
         assert await m._check_url() == "no_link"
         m._client.get_input_entity.assert_not_called()
 
-    run(scenario)
-
-
-@pytest.mark.parametrize("mode", ["exists", "unexpected", "success", "wrong_url_step"])
-def test_statistics_registration_follows_prompts(mode, monkeypatch):
-    async def scenario(m):
-        monkeypatch.chdir(PATH.parent)
-        m._base_url = lambda: "https://app123.tgcloud.ai/Feroku/Statistics/"
-        m.inline = SimpleNamespace(bot_username="ExampleBot")
-        bot = SimpleNamespace(id=13, username="BotFather", verified=True, bot=True)
-        client = Mock()
-        client.get_entity = AsyncMock(return_value=bot)
-        conv = AsyncMock()
-        client.conversation.return_value.__aenter__ = AsyncMock(return_value=conv)
-        client.conversation.return_value.__aexit__ = AsyncMock(return_value=False)
-        m._client = client
-
-        def reply(text, buttons=None):
-            return SimpleNamespace(raw_text=text, sender_id=13, buttons=buttons)
-
-        responses = [
-            reply("You don't have any web apps. /newapp"),
-            reply(
-                "Alright, a new web app. Which bot will be offering the web app?",
-                [[SimpleNamespace(text="@ExampleBot")]],
-            ),
-            reply("Creating a new web app for @ExampleBot. Please enter a title for the web app."),
-            reply("Please enter a short description of the web app."),
-            reply("Please upload a photo, 640x360 pixels."),
-            reply("Now upload a demo GIF or send /empty to skip this step."),
-            reply(
-                "No problem, you can always add a GIF later using the /editapp command. Now please send me the Web App URL that will be opened when users follow a web app direct link."
-            ),
-            reply("Please choose a short name."),
-            reply("https://t.me/ExampleBot/statistics"),
-        ]
-        if mode == "exists":
-            responses = [reply("Choose an existing application", [[SimpleNamespace(text="Statistics")]])]
-        elif mode == "unexpected":
-            responses = responses[:2] + [reply("Try again later"), reply("Cancelled")]
-        elif mode == "wrong_url_step":
-            responses = responses[:7] + [reply("URL rejected"), reply("Cancelled")]
-        conv.get_response.side_effect = responses
-        status = await m._new_statistics_app()
-        sent = [c.args[0] for c in conv.send_message.await_args_list]
-        if mode == "exists":
-            assert status == "exists" and sent == ["/myapps"]
-        elif mode == "success":
-            assert (
-                status == "registered" and m.config["MINI_APP_LINK"] == "https://t.me/ExampleBot/statistics"
-            )
-            conv.send_file.assert_awaited_once()
-            assert await m._new_statistics_app() == "exists"
-            assert len(sent) == conv.send_message.await_count
-        else:
-            assert status == "stopped" and sent[-1] == "/cancel"
-            assert "statistics" not in sent
-            assert not m.config["MINI_APP_LINK"]
-
-    run(scenario)
-
-
-@pytest.mark.parametrize("outcome", ["verified", "needs_open", "missing_app", "unconfirmed"])
-def test_discovery_without_local_link_never_assumes_timeout_means_missing(outcome):
-    async def scenario(m):
-        m.inline = SimpleNamespace(bot_username="ExampleBot", bot_id=12)
-        m._base_url = lambda: "https://app123.tgcloud.ai/Feroku/Statistics/"
-        app = tl.BotApp(1, 2, "statistics", "Statistics", "", tl.PhotoEmpty(1), 0)
-        first = tl.messages.BotApp(app, inactive=outcome == "needs_open")
-        if outcome == "missing_app":
-            first = stats.BadRequestError(None, "BOT_APP_SHORTNAME_INVALID")
-        if outcome == "unconfirmed":
-            first = TimeoutError()
-        m._client = AsyncMock(side_effect=[first, tl.WebViewResultUrl(m._base_url())])
-        m._client.get_input_entity.return_value = tl.InputPeerUser(12, 5)
-        m._healthy = AsyncMock(return_value=True)
-        m._new_statistics_app = AsyncMock()
-        m._edit = AsyncMock()
-        call = stats._Panel(1, 77)
-        await m._cloud(call, "day")
-        buttons = m._edit.await_args.kwargs["reply_markup"]
-        assert any(b.get("callback") == m._register_statistics for row in buttons for b in row) == (
-            outcome == "missing_app"
-        )
-        assert m._client.await_args_list[0].args[0].app.short_name == "statistics"
-        assert m.strings[outcome] in m._edit.await_args.args[1]
-        assert not m.config["MINI_APP_LINK"]
-        m._new_statistics_app.assert_not_called()
-
-    run(scenario)
-
-
-def test_botfather_reads_edited_app_card():
-    async def scenario(m):
-        conv = AsyncMock()
-        sent = SimpleNamespace(id=1)
-        button = SimpleNamespace(text="statistics @ExampleBot", click=AsyncMock())
-        listing = SimpleNamespace(
-            id=2, sender_id=3, raw_text="Choose a web app:", buttons=[[button]]
-        )
-        card = SimpleNamespace(
-            id=2, sender_id=3, raw_text="Direct Link: https://t.me/ExampleBot/statistics"
-        )
-        conv.send_message.return_value = sent
-        conv.get_response.return_value = listing
-        conv.get_edit.return_value = card
-        assert await m._botfather_card(conv, SimpleNamespace(id=3), "https://t.me/ExampleBot/statistics") is card
-        conv.get_edit.assert_awaited_once_with(sent)
-        button.click.assert_awaited_once()
-        card.id = 4
-        assert await m._botfather_card(conv, SimpleNamespace(id=3), "https://t.me/ExampleBot/statistics") is None
     run(scenario)
 
 
@@ -617,7 +504,6 @@ def raw_bot(m):
     bot.remove_event_handler = Mock()
     bot.session = SimpleNamespace(dc_id=2)
     m.inline = SimpleNamespace(_bot_client=bot, bot_username="test_bot", bot_id=42, form=AsyncMock())
-    m._premium = True
     return bot
 
 
@@ -640,7 +526,8 @@ def test_rich_inline_without_chart():
                 assert edit.reply_markup is None and panel.actions
             await m._edit(panel, lang["loading"], [])
             assert not panel.actions
-            assert bot.await_args.args[0].rich_message.blocks[0].text.texts[0].document_id == 5891211339170326418
+            heading = bot.await_args.args[0].rich_message.blocks[0].text
+            assert isinstance(heading, tl.TextBold) and heading.text.text == lang["loading"][3:-4]
         panel.inline_id.dc_id = 4
         bot._call.side_effect = ValueError()
         with pytest.raises(ValueError):
@@ -652,21 +539,21 @@ def test_rich_inline_without_chart():
 
 
 @pytest.mark.parametrize("premium", [True, False])
-def test_account_selects_statistics_ui(premium):
+def test_panel_is_text_only_without_account_status_lookup(premium):
     async def scenario(m):
         await m.on_unload()
         client = m._client
         client.get_me = AsyncMock(return_value=tl.User(1, premium=premium))
         await m.client_ready(client, m._db)
-        assert m._premium is premium
+        client.get_me.assert_not_awaited()
         for lang in (m.strings, m.strings_ru):
             m.strings = lang
             for section in ("overview", "dialogs", "media", "more", "settings"):
                 rich, actions = m._rich_view(m._render(section, m._report("day")), m._markup(section, "day"))
                 assert actions and bytes(rich)
-                assert ("TextCustomEmoji" in str(rich.to_dict())) is premium
+                assert "TextCustomEmoji" not in str(rich.to_dict())
             loading, _ = m._rich_view(lang["loading"], [])
-            assert ("TextCustomEmoji" in str(loading.to_dict())) is premium
+            assert "TextCustomEmoji" not in str(loading.to_dict())
 
     run(scenario)
 
@@ -675,7 +562,6 @@ def test_statistics_rich_wire_format_and_actions():
     from telethon.extensions import BinaryReader
 
     async def scenario(m):
-        m._premium = True
         for size in range(4):
             rows = [[m._button("back", m._page, "overview", "day") for _ in range(size)]] if size else []
             rich, actions = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
@@ -689,9 +575,8 @@ def test_statistics_rich_wire_format_and_actions():
                 assert sum(c.colspan or 1 for c in cells) == 4
             for cell in cells:
                 assert cell.text.type.data in actions
-                icon = cell.text.text.texts[0]
-                assert isinstance(icon, tl.TextCustomEmoji)
-                assert (icon.document_id, icon.alt) == stats.ICONS["back"]
+                assert isinstance(cell.text.text, tl.TextPlain)
+                assert cell.text.text.text == m.strings["back"]
         rich, actions = m._rich_view("<b>App</b>", [[{"text": "Open", "url": "https://t.me/test/myapp"}]])
         assert rich.blocks[-1].rows[0].cells[0].text.type.url == "https://t.me/test/myapp"
         assert not actions
@@ -705,13 +590,11 @@ def test_statistics_rich_wire_format_and_actions():
     (10, None, True, 50),
     (20, 10, True, 20),
 ])
-@pytest.mark.parametrize("premium", [True, False])
-def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor, premium):
+def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor):
     from telethon.extensions import BinaryReader
 
     async def scenario(m):
         bot = raw_bot(m)
-        m._premium = premium
         m._count_dialogs = AsyncMock()
         bot.get_input_entity.return_value = tl.InputPeerUser(1, 123)
         bot.upload_file.return_value = tl.InputFile(1, 1, "Statistics.png", "")
@@ -738,7 +621,7 @@ def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor, prem
                 result = bot.await_args.args[0]
                 assert isinstance(result, rpc.SetInlineBotResultsRequest)
                 assert result.private and result.cache_time == 0
-                assert ("TextCustomEmoji" in str(result.results[0].to_dict())) is premium
+                assert "TextCustomEmoji" not in str(result.results[0].to_dict())
                 return SimpleNamespace(query_id=2, results=result.results)
             assert isinstance(req, rpc.SendInlineBotResultRequest)
             assert req.reply_to.reply_to_msg_id == anchor
@@ -771,8 +654,8 @@ def test_rich_anchor_and_first_edit(monkeypatch, reply, top, forum, anchor, prem
             assert rich.photos[0].id == rich.blocks[3].photo_id == 14
             assert len(rich.blocks[2].rows[0].cells) == 4 and not rich.blocks[2].bordered
             label = rich.blocks[2].rows[0].cells[selected].text.text
-            assert isinstance(label.texts[1] if premium else label, tl.TextBold)
-            assert ("TextCustomEmoji" in str(rich.to_dict())) is premium
+            assert isinstance(label, tl.TextBold)
+            assert "TextCustomEmoji" not in str(rich.to_dict())
         m._count_dialogs.assert_not_called()
         with Image.open(bot.upload_file.await_args.args[0]) as image:
             image.verify()
@@ -1000,7 +883,7 @@ def test_loading_is_a_single_heading_and_media_has_column_headers():
     async def scenario(m):
         for lang in (m.strings, m.strings_ru):
             m.strings = lang
-            for key in ("loading", "labels", "checking_bot", "opening", "deploy"):
+            for key in ("loading", "labels", "opening", "deploy"):
                 assert lang[key].startswith("<b>") and lang[key].endswith("</b>")
                 rich, _ = m._rich_view(lang[key], [])
                 assert len(rich.blocks) == 1 and isinstance(rich.blocks[0], tl.PageBlockHeading3)
@@ -1104,47 +987,16 @@ for(const [date,allowed] of [
     run(scenario)
 
 
-def test_season_notice_is_persistent_and_only_for_registered_app():
-    from feroku.inline.core import InlineManager
-
-    async def scenario(m):
-        m.inline = InlineManager(m._client, m._db, m.allmodules)
-        m.inline.bot_username = "my_bot"
-        m.inline._bot = AsyncMock()
-        m._check_url = AsyncMock(return_value="different")
-        m._ensure_app = AsyncMock(return_value=True)
-        await m._season_sync(NOW)
-        m.inline.bot.send_message.assert_not_called()
-        m._check_url.return_value = "verified"
-        m._ensure_app.return_value = False
-        await m._season_sync(NOW)
-        m.inline.bot.send_message.assert_not_called()
-        m._ensure_app.return_value = True
-        await m._season_sync(NOW)
-        m._data = m._restore(m.get("activity_v2"))
-        await m._season_sync(NOW)
-        assert m._data["recap_notices"] == {"2026": True}
-        m._publish = AsyncMock()
-        m._healthy = AsyncMock(return_value=True)
-        await m._startup_cloud()
-        m._publish.assert_awaited_once()
-        m._healthy.assert_awaited_once()
-        m.inline.bot.send_message.assert_awaited_once()
-        sent = m.inline.bot.send_message.await_args
-        assert sent.args[0] == 1 and "2026" in sent.args[1]
-        assert "https://t.me/my_bot/statistics" == sent.kwargs["reply_markup"][0][0].type.url
-
-    run(scenario)
-
-
 def test_direct_season_button_requires_current_verified_target():
     async def scenario(m):
-        m.inline = SimpleNamespace(bot_username="test_bot")
+        m.inline = SimpleNamespace(bot_username="test_bot", bot_id=12)
         m._base_url = lambda: "https://app123.tgcloud.ai/Feroku/Statistics/"
-        link = "https://t.me/test_bot/statistics"
-        m._url_status = ((link, m._base_url()), 0, "verified")
+        link = "https://t.me/test_bot/app123"
+        m.config["MINI_APP_LINK"] = link
+        m._hosting_status = "ready"
+        m._save_binding(link, m._root_url(), "verified")
         m._data["recap_sync"] = m._sync_key(NOW)
-        assert m._markup("more", "week")[-1][0]["url"] == link
+        assert m._markup("more", "week")[-1][0]["url"] == link + "?startapp=statistics&mode=fullscreen"
         assert m._markup("settings", "week")[-2][0]["callback"] == m._cloud
         m.inline.bot_username = "different_bot"
         assert m._markup("more", "week")[-1][0]["callback"] == m._cloud
@@ -1198,7 +1050,6 @@ def test_story_assets_are_complete_and_integrity_checked():
 def test_account_banner_uses_rich_photo_without_premium():
     async def scenario(m):
         bot = raw_bot(m)
-        m._premium = False
         m._listen()
         panel = stats._Panel(1, 77)
         panel.inline_id = tl.InputBotInlineMessageID64(2, 77, 51, 123)
@@ -1218,24 +1069,455 @@ def test_account_banner_uses_rich_photo_without_premium():
     run(scenario)
 
 
-def test_persisted_binding_is_scoped_to_bot_and_cloud():
+def _http_session(monkeypatch, response):
+    session = Mock()
+    ctx = Mock(__aenter__=AsyncMock(return_value=response), __aexit__=AsyncMock(return_value=False))
+    session.get.return_value = ctx
+    outer = Mock(__aenter__=AsyncMock(return_value=session), __aexit__=AsyncMock(return_value=False))
+    monkeypatch.setattr(stats.aiohttp, "ClientSession", Mock(return_value=outer))
+    return session
+
+
+@pytest.mark.parametrize("body,valid", [(stats.HEALTH.encode(), True), (b"other", False)])
+def test_health_checks_the_actual_static_file_without_following_redirects(monkeypatch, body, valid):
     async def scenario(m):
-        m.inline = SimpleNamespace(bot_username="my_bot")
-        m.config["TGCLOUD_TOKEN"] = "app123:test"
+        response = Mock(status=200)
+        response.content.readexactly = AsyncMock(side_effect=[asyncio.IncompleteReadError(body, 100),
+            asyncio.IncompleteReadError(stats.ROOT_ROUTER.encode(), 1024)])
+        session = _http_session(monkeypatch, response)
+        m._base_url = lambda: "https://app123.tgcloud.ai/Feroku/Statistics/"
+        assert await m._healthy() is valid
+        assert session.get.call_args_list[0].args[0] == m._base_url() + "health/"
+        assert all(c.kwargs == {"allow_redirects": False} for c in session.get.call_args_list)
+        if valid:
+            assert session.get.call_args_list[1].args[0] == m._root_url()
+    run(scenario)
+
+
+def test_foreign_root_prevents_automatic_static_and_endpoint_writes():
+    async def scenario(m):
+        async def fetch(root, *args):
+            assert args == ("fetch",)
+            (root / ".tgcloud").mkdir()
+            (root / ".tgcloud/static.json").write_text(json.dumps({"manifest": {"index.html": {"hash": "foreign"}}}))
+        m._cli = AsyncMock(side_effect=fetch)
+        with pytest.raises(FileExistsError):
+            await m._publish("year")
+        assert m._cli.await_count == 1 and m._hosting_status == "conflict"
+    run(scenario)
+
+
+def test_router_preserves_launch_context_without_open_redirects():
+    import shutil
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node not installed")
+    js = stats.ROOT_ROUTER.split("<script>")[1].split("</script>")[0]
+    script = """
+    const vm = require('node:vm'), run = (route) => {
+        const a = {}, search='?lang=ru', hash='#tgWebAppData=' + encodeURIComponent('start_param=' + route);
+        let target = null;
+        const c = {URLSearchParams, document:{getElementById:()=>a},
+                   location:{search,hash,replace:(s)=>{target=s}}};
+        vm.runInNewContext(SOURCE, c);
+        if(a.href !== '/Feroku/Statistics/index.html' + search + hash) throw Error('context lost');
+        return target;
+    };
+    if (!run('statistics') || run('https://outside.invalid/') !== null || run('') !== null) process.exit(1);
+    """.replace('SOURCE', json.dumps(js))
+    subprocess.run([node, "-e", script], check=True)
+
+
+def test_unreachable_host_does_not_publish_or_send_messages():
+    async def scenario(m):
+        m.inline=SimpleNamespace(bot_id=12,bot_username="ExampleBot",bot=AsyncMock())
+        m.config["TGCLOUD_TOKEN"]="app123:test"
+        m.config["MINI_APP_LINK"]="https://t.me/ExampleBot/test"
+        m._telegram_url_status=AsyncMock(return_value="verified")
+        m._healthy=AsyncMock(side_effect=TimeoutError())
+        m._publish=AsyncMock(); m._edit=AsyncMock()
+        await m._cloud(stats._Panel(1,77),"year")
+        assert m.strings["hosting_down"] in m._edit.await_args.args[1]
+        assert all("url" not in b for row in m._edit.await_args.kwargs["reply_markup"] for b in row)
+        m._publish.assert_not_called(); m.inline.bot.send_message.assert_not_called()
+    run(scenario)
+
+
+def test_onboarding_once_across_ready_and_restart_without_publish_or_botfather():
+    from feroku.inline.core import InlineManager
+    async def scenario(m):
+        await m.on_unload()
+        m.inline = InlineManager(m._client, m._db, m.allmodules)
+        m.inline.bot_id = 12; m.inline.bot_username = "ExampleBot"; m.inline._bot = AsyncMock()
+        m._publish = AsyncMock(side_effect=AssertionError("startup deploy"))
         m._telegram_url_status = AsyncMock(return_value="verified")
+        m._client.conversation = Mock(side_effect=AssertionError("BotFather"))
+        async def restart():
+            await m.client_ready(m._client,m._db)
+            await m.inline_ready()
+            await m._startup
+        await restart()
+        sent=m.inline.bot.send_rich_message.await_args
+        assert sent.args[0] == m._owner
+        assert "reply_markup" not in sent.kwargs
+        row = sent.kwargs["rich_message"].blocks[-1]
+        assert isinstance(row,tl.PageBlockButtonRow) and row.align_center
+        assert [button.type.url for button in row.buttons] == [stats.SETUP_COVER, stats.SETUP_GUIDE]
+        assert isinstance(sent.kwargs["rich_message"],tl.InputRichMessage)
+        assert [type(x) for x in sent.kwargs["rich_message"].blocks]==[tl.PageBlockParagraph,tl.PageBlockHeading3,tl.PageBlockParagraph,tl.PageBlockParagraph,tl.PageBlockButtonRow]
+        assert bytes(sent.kwargs["rich_message"])
+        m.inline.bot.send_message.assert_not_called()
+        assert (PATH.parent / "Storage/Statistics/SETUP.md").exists()
+        await m.on_unload()
+        await restart()
+        assert m.inline.bot.send_rich_message.await_count==1
+        m.config["TGCLOUD_TOKEN"]="app123:test"
+        m.config["MINI_APP_LINK"]="https://t.me/ExampleBot/explicit"
+        await m.on_unload(); await restart()
+        assert m.inline.bot.send_rich_message.await_count==1 and not m.get("setup_notice_v1",False)
+        m.config["MINI_APP_LINK"]=""
+        await m.on_unload(); await restart()
+        assert m.inline.bot.send_rich_message.await_count==2
+        m._publish.assert_not_called(); m._client.conversation.assert_not_called()
+    run(scenario)
+
+
+def test_transient_error_not_mistaken_for_missing_on_startup():
+    from feroku.inline.core import InlineManager
+    async def scenario(m):
+        m.inline=InlineManager(m._client,m._db,m.allmodules)
+        m.inline.bot_id=12; m.inline.bot_username="ExampleBot"; m.inline._bot=AsyncMock()
+        m.config["TGCLOUD_TOKEN"]="app123:test"; m.config["MINI_APP_LINK"]="https://t.me/ExampleBot/test"
+        m._telegram_url_status=AsyncMock(side_effect=TimeoutError())
+        m._publish=AsyncMock()
+        await m._onboard()
+        m.inline.bot.send_message.assert_not_called(); m._publish.assert_not_called()
+    run(scenario)
+
+
+@pytest.mark.parametrize("configured", [True,False])
+def test_explicit_year_panel_verifies_manual_link_and_only_then_deploys(configured):
+    async def scenario(m):
+        m.inline=SimpleNamespace(bot_id=12,bot_username="ExampleBot",bot=AsyncMock())
+        m.config["TGCLOUD_TOKEN"]="app123:test"
+        m.config["MINI_APP_LINK"]="https://t.me/ExampleBot/custom" if configured else ""
+        m._telegram_url_status=AsyncMock(return_value="verified")
+        m._healthy=AsyncMock(side_effect=[False, True])
+        m._publish=AsyncMock(return_value=True)
+        m._edit=AsyncMock()
+        m._client.conversation=Mock(side_effect=AssertionError("BotFather"))
+        await m._cloud(stats._Panel(1,77),"year")
+        urls=[b["url"] for row in m._edit.await_args.kwargs["reply_markup"] for b in row if "url" in b]
+        assert urls==(["https://t.me/ExampleBot/custom?startapp=statistics&mode=fullscreen"] if configured else [stats.SETUP_GUIDE])
+        assert m._publish.await_count==int(configured)
+        assert not m.inline.bot.send_message.await_count
+        m._client.conversation.assert_not_called()
+    run(scenario)
+
+
+def test_bundled_fullscreen_modern_legacy_denied_and_outside_telegram():
+    node=shutil.which("node")
+    if not node: pytest.skip("Node not installed")
+    files={k:(PATH.parent/"Storage/Statistics/WEB"/k).read_bytes() for k in stats.WEB_FILES}
+    assert stats.FULLSCREEN_JS in stats.Statistics._bundle(files)
+    js="""const vm=require('node:vm'); const source=SOURCE;
+    function run(mode){let full=0,expanded=0,fail=null;
+      let app={isFullscreen:mode==='already',isVersionAtLeast:()=>mode!=='legacy',
+        onEvent:(n,f)=>{if(n==='fullscreenFailed')fail=f},offEvent:()=>{},
+        requestFullscreen:()=>{full++;if(mode==='throw') throw Error()},
+        expand:()=>expanded++};
+      vm.runInNewContext(source,{app:mode==='outside'?null:app});
+      if(mode==='denied') fail();
+      return [full,expanded].join(',');
+    }
+    const cases={modern:'1,0',legacy:'0,1',denied:'1,1',throw:'1,1',outside:'0,0',already:'0,0'};
+    for(const [k,v] of Object.entries(cases))if(run(k)!==v)throw Error(k);
+    """.replace('SOURCE',json.dumps(stats.FULLSCREEN_JS))
+    subprocess.run([node,"-e",js],check=True)
+
+
+@pytest.mark.parametrize("configured_token", [True, False])
+def test_real_rich_onboarding_request_has_public_urls_and_owner_peer(configured_token):
+    from feroku.inline.core import InlineManager
+    from feroku.inline.tl import TelethonBot
+    from telethon.extensions import BinaryReader
+    async def scenario(m):
+        m.inline=InlineManager(m._client,m._db,m.allmodules)
+        client=AsyncMock()
+        client.get_input_entity.return_value=tl.InputPeerUser(m._owner,123)
+        client.build_reply_markup=Mock(return_value=None)
+        client._get_response_message=Mock(return_value=SimpleNamespace(id=777))
+        m.inline._bot=TelethonBot(client)
+        if configured_token:
+            m.config["TGCLOUD_TOKEN"] = "app1234:SYNTHETIC_Only"
+        await m._onboard()
+        await m._onboard()
+        client.assert_awaited_once()
+        raw=client.await_args.args[0]
+        with BinaryReader(bytes(raw)) as reader: req=reader.tgread_object()
+        assert req.peer.user_id==m._owner and isinstance(req.rich_message,tl.InputRichMessage)
+        root = "https://app1234.tgcloud.ai/"
+        assert req.reply_markup is None and req.no_webpage
+        client.build_reply_markup.assert_called_once_with(None)
+        [row] = [b for b in req.rich_message.blocks if isinstance(b, tl.PageBlockButtonRow)]
+        assert row.align_center and row is req.rich_message.blocks[-1]
+        assert all(isinstance(b,tl.PageButton) and isinstance(b.type,tl.InlineButtonTypeUrl) and b.style is None for b in row.buttons)
+        assert [b.text.text for b in row.buttons] == ((["Web App URL"] if configured_token else []) + [m.strings["setup_cover"], m.strings["guide"]])
+        urls = [b.type.url for b in row.buttons]
+        assert urls == (([root] if configured_token else []) + [stats.SETUP_COVER, stats.SETUP_GUIDE])
+        details = req.rich_message.blocks[-2].text.text
+        assert details == (f"Web App URL: {root}" if configured_token else m.strings["setup_no_root"])
+        assert req.rich_message.noautolink and b"SYNTHETIC_Only" not in bytes(raw)
+        assert "Execute Forge" in req.rich_message.blocks[0].text.text
+        assert ":test" not in repr(req.to_dict())
+    run(scenario)
+
+
+@pytest.mark.parametrize("old_transport", [True,False])
+def test_setup_legacy_fallback_text_links_no_keyboard(old_transport,monkeypatch):
+    async def scenario(m):
+        m.config["TGCLOUD_TOKEN"] = "app1234:SYNTHETIC_Only"
+        bot=SimpleNamespace(send_message=AsyncMock(),send_rich_message=None if old_transport else AsyncMock())
+        if not old_transport:
+            monkeypatch.setattr(tl,"PageBlockButtonRow",None)
+        m.inline=SimpleNamespace(bot=bot)
+        await m._onboard(); await m._onboard()
+        bot.send_message.assert_awaited_once()
+        (peer,text),kw=bot.send_message.await_args
+        assert peer == m._owner
+        assert all(text.count(url)==1 for url in [m._root_url(),stats.SETUP_COVER,stats.SETUP_GUIDE])
+        assert kw=={"disable_web_page_preview":True} and "SYNTHETIC_Only" not in text
+        if not old_transport:
+            bot.send_rich_message.assert_not_awaited()
+    run(scenario)
+
+
+def test_setup_rich_timeout_no_plain_retry():
+    async def scenario(m):
+        bot=SimpleNamespace(send_message=AsyncMock(),send_rich_message=AsyncMock(side_effect=TimeoutError()))
+        m.inline=SimpleNamespace(bot=bot)
+        await m._onboard(); await m._onboard()
+        bot.send_rich_message.assert_awaited_once();bot.send_message.assert_not_awaited()
+    run(scenario)
+
+
+def test_deterministic_cyrillic_banner_extremes_and_missing_font(monkeypatch):
+    async def scenario(m):
+        m.strings=m.strings_ru
+        report=m._report("week")
+        report["totals"]["messages"]=999_999_999
+        report["totals"]["incoming"]=1_000_000_001
+        report["series"]=[0]*7
+        first=m._draw("overview",report).getvalue()
+        assert first==m._draw("overview",report).getvalue()
+        with Image.open(stats.io.BytesIO(first)) as im:
+            assert im.mode=="RGB" and im.size==(1200,820)
+        original=stats.ImageFont.truetype
+        def no_system_file(font,*a,**kw):
+            if isinstance(font,str):raise OSError("no fonts installed")
+            return original(font,*a,**kw)
+        m._banner_font.cache_clear()
+        monkeypatch.setattr(stats.ImageFont,"truetype",no_system_file)
+        try:
+            assert m._draw("heat",report).read(8)==b"\x89PNG\r\n\x1a\n"
+        finally:
+            m._banner_font.cache_clear()
+    run(scenario)
+
+
+def test_legacy_router_is_ours_but_unknown_is_not():
+    import hashlib
+    old=stats.ROOT_ROUTER.replace('<title>Execute Forge</title><h1>Userbot</h1>', '<title>Feroku</title><h1>Feroku</h1>')
+    assert hashlib.sha256(old.encode()).hexdigest() in stats.ROOT_HASHES
+    assert hashlib.sha256((old+' ').encode()).hexdigest() not in stats.ROOT_HASHES
+
+
+def test_rebranded_bundle_keeps_endpoints_and_local_postcard():
+    files={k:(PATH.parent/"Storage/Statistics/WEB"/k).read_bytes() for k in stats.WEB_FILES}
+    html=stats.Statistics._bundle(files)
+    assert 'Feroku · Telegram' not in html and '>Feroku<' not in html
+    assert 'Год с Feroku' not in html and 'Your year with Feroku' not in html
+    assert "app.Serverless.call('Feroku_Statistics'" in html and stats.POSTCARD_JS in html
+    assert stats.FULLSCREEN_JS in html
+    node=shutil.which("node")
+    if not node: pytest.skip("Node not installed")
+    js="""
+    const vm=require('node:vm'); const src=SOURCE;
+    async function run(months) {
+      let rects=[], labels=[], encodes=0, callbacks=0;
+      const image={src:'',getAttribute:(k)=>image[k]},link={},small={},button={},share={};
+      const modal={querySelector:n=>({img:image,a:link,small,button})[n],showModal(){this.open=true}};
+      const ctx={measureText:t=>({width:String(t).length*25}),fillText:(t)=>labels.push(String(t)),fillRect:(...a)=>rects.push(a)};
+      const canvas={getContext:()=>ctx,toDataURL:()=>{encodes++;return 'data:image/png;base64,fixture'}};
+      const c={q:n=>n==='#postcard'?modal:share,document:{fonts:{ready:Promise.resolve()},createElement:n=>canvas},
+        tr:(_,en)=>en,fmt:n=>String(n),d:{year:2026,active:3,months},v:{messages:3456,active:5}};
+      vm.runInNewContext(src+';postcard(d,v)',c);await share.onclick();await share.onclick();
+      if(canvas.width!==1080||canvas.height!==1350||encodes!==1||!modal.open||!image.alt||!labels.includes('3456')||
+          link.download!=='Execute-Forge-2026.png'||!rects.every(r=>r.every(Number.isFinite)))throw Error('postcard');
+      const bars=rects.filter(r=>r[2]===52).length;
+      if(bars!==months.filter(x=>x>0).length)throw Error('fabricated graph');
+    } Promise.all([run([0,5,0,10]),run([])]).catch(e=>{console.error(e);process.exit(1)});
+    """.replace('SOURCE',json.dumps(stats.POSTCARD_JS))
+    subprocess.run([node,"-e",js],check=True)
+
+
+def test_first_open_after_mono_upgrade_refreshes_once_even_for_fresh_same_day_snapshot():
+    async def scenario(m):
+        m.inline = SimpleNamespace(bot_id=12, bot_username='ExampleBot', bot=AsyncMock())
+        m.config['TGCLOUD_TOKEN'] = 'app123:synthetic'
+        m.config['MINI_APP_LINK'] = 'https://t.me/ExampleBot/custom'
+        m._telegram_url_status = AsyncMock(return_value='verified')
+        m._healthy = AsyncMock(return_value=True)
+        m._edit = AsyncMock()
+        m._data['recap_sync'] = [*m._sync_key(NOW)[:-1], 'studio-v1']
+        async def publish(period, check_only=False):
+            assert period == 'year' and not check_only
+            m._data['recap_sync'] = m._sync_key(NOW)
+            return True
+        m._publish = AsyncMock(side_effect=publish)
+        await m._cloud(stats._Panel(1, 77), 'year')
+        await m._cloud(stats._Panel(1, 77), 'year')
+        m._publish.assert_awaited_once_with('year', check_only=False)
+        assert m._edit.await_count == 2
+        assert m._edit.await_args.kwargs['reply_markup'][0][0]['url'].endswith('?startapp=statistics&mode=fullscreen')
+    run(scenario)
+
+
+def test_local_setup_kit_cover_and_direct_links():
+    folder = PATH.parent / 'Storage' / 'Statistics'
+    assert stats.SETUP_GUIDE.endswith('/Storage/Statistics/SETUP.md')
+    for name in ('SETUP_EN.md', 'SETUP_RU.md'):
+        guide = (folder / name).read_text('utf-8')
+        assert stats.SETUP_COVER in guide and '/empty' in guide and '/newapp' in guide
+        assert 'TGCLOUD_TOKEN' in guide and 'MINI_APP_LINK' in guide and 'https://app<APP_ID>.tgcloud.ai/' in guide
+    with Image.open(folder / 'WebApp.jpg') as cover:
+        assert cover.format == 'JPEG' and cover.size == (640, 360)
+
+
+def test_localized_large_and_empty_banner_pixels_are_truly_neutral():
+    import io
+    from PIL import ImageChops
+    async def scenario(m):
+        for loc in (stats.Statistics.strings, stats.Statistics.strings_ru):
+            m.strings = loc
+            for kind in ('overview', 'chart', 'heat', 'media'):
+                r = m._report('year')
+                if kind != 'chart': r['totals']['messages'] = 999999999
+                with Image.open(io.BytesIO(m._draw(kind, r).read())) as im:
+                    assert im.size == (1200, 820) and im.mode == 'RGB'
+                    a,b,c = im.split()
+                    assert ImageChops.difference(a,b).getbbox() is None and ImageChops.difference(a,c).getbbox() is None
+                    assert len(a.getcolors(256)) > 8
+    run(scenario)
+
+
+def test_previous_router_exact_bytes_accepted_but_appended_content_not_accepted(monkeypatch):
+    async def scenario(m):
+        import hashlib
+        previous = stats.ROOT_ROUTER.replace('Forge</title>', 'Forge' + 't</title>').encode()
+        assert hashlib.sha256(previous).hexdigest() in stats.ROOT_HASHES
+        for raw, expected in [(previous, True), (previous+b'junk'*2, False)]:
+            response=Mock(status=200)
+            response.content.readexactly=AsyncMock(side_effect=[asyncio.IncompleteReadError(stats.HEALTH.encode(), 512), asyncio.IncompleteReadError(raw,4097)])
+            _http_session(monkeypatch,response)
+            assert await m._healthy() is expected
+            assert response.content.readexactly.await_args.args[0]>len(previous)
+    run(scenario)
+
+
+def test_release_brand_matches_in_native_banner_and_web_bundle():
+    files={k:(PATH.parent/'Storage/Statistics/WEB'/k).read_bytes() for k in stats.WEB_FILES}
+    html=stats.Statistics._bundle(files)
+    assert 'Execute Forge · Userbot' in html and 'EXECUTE FORGE' in html
+    assert 'Execute-Forge-' in html and 'Execute Forge' in stats.ROOT_ROUTER
+    assert ('Execute Forge'+'t').casefold() not in html.casefold()
+    for name in ('SETUP_EN.md', 'SETUP_RU.md'):
+        assert 'Execute Forge' in (PATH.parent/'Storage/Statistics'/name).read_text('utf-8')
+
+
+def test_guide_url_opens_two_link_picker_and_both_guides_resolve_locally():
+    import re
+    from urllib.parse import urljoin
+    from pathlib import PurePosixPath
+    folder = PATH.parent / 'Storage' / 'Statistics'
+    entry = folder / 'SETUP.md'
+    lines = [line.strip() for line in entry.read_text(encoding='utf-8').splitlines() if line.strip()]
+    assert lines == ['[English instruction](./SETUP_EN.md)', '[Русская инструкция](./SETUP_RU.md)']
+    for name in ('SETUP_EN.md', 'SETUP_RU.md'):
+        assert urljoin(stats.SETUP_GUIDE, './'+name).endswith('/Storage/Statistics/'+name)
+        text = (folder/name).read_text(encoding='utf-8')
+        assert '/myapps' in text and 'BotFather' in text and '640' in text and '360' in text
+        assert 'https://app8288899778.tgcloud.ai/' in text and 'https://t.me/Imnot_Firefly_v3_bot/Modules' in text
+        links=re.findall(r'\[[^\]]+\]\(([^)]+)\)', text)
+        assert './WebApp.jpg' in links
+        for link in links:
+            if link.startswith('./'):
+                assert not PurePosixPath(link).is_absolute() and '..' not in PurePosixPath(link).parts
+                assert (folder / link).is_file()
+            else:
+                assert link.startswith('https://')
+
+def test_resume_guard_preserves_owner_view_and_drops_stale_response_without_extra_calls():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is required for the local Mini App contract")
+    html = stats.Statistics._bundle({k: (PATH.parent / "Storage/Statistics/WEB" / k).read_bytes() for k in stats.WEB_FILES})
+    start = html.index("function load(){")
+    load = html[start:html.index("document.documentElement.lang=locale", start)]
+    assert stats.RECAP_RESUME_JS in html
+    harness = r"""
+const assert=require('node:assert/strict'), vm=require('node:vm');
+const source=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+function smoke(mode){
+ let rpc=0,renders=0,restores=0,finish,notice='';
+ const callbacks=()=>({ls:{},addEventListener(n,f){(this.ls[n]??=[]).push(f)},fire(n){(this.ls[n]||[]).forEach(f=>f({}))}});
+ const window=callbacks(),doc=callbacks(), set=new Set();doc.body={};
+ doc.documentElement={setAttribute:n=>set.add(n),removeAttribute:n=>set.delete(n)};
+ const focus={isConnected:true,focus(){doc.activeElement=focus;restores++}};doc.activeElement=focus;
+ const box={textContent:'',replaceChildren(){}}, payload={year:2026,offset:3};
+ const app=mode==='missing'?null:{initDataUnsafe:{user:{id:17}},Serverless:{call(name,input,done){
+   assert.equal(name,'Feroku_Statistics');assert.deepEqual(Object.keys(input),[]);rpc++;finish=done;
+   if(mode==='owner')done(null,payload);
+ }}};window.Telegram=app?{WebApp:app}:undefined;
+ class FixedDate extends Date{static now(){return Date.UTC(2026,11,20)}}
+ vm.runInNewContext(source+'\nload();',{window,document:doc,app,Date:FixedDate,
+     q:()=>box,tr:(_ru,en)=>en,add:(_box,_tag,_cls,text)=>{notice=text},
+     render:()=>{renders++},reviewSnapshot:value=>value,setTimeout:()=>1,clearTimeout(){}});
+ if(mode==='missing'){assert.equal(rpc,0);assert.equal(renders,0);assert.match(notice,/owner/i);return}
+ if(mode==='pending'){app.initDataUnsafe.user.id=29;finish(null,payload);assert.equal(renders,0);assert.match(notice,/owner/i);return}
+ assert.equal(renders,1);doc.hidden=true;doc.fire('visibilitychange');assert.ok(set.has('data-recap-parked'));
+ doc.activeElement=doc.body;doc.hidden=false;doc.fire('visibilitychange');window.fire('focus');
+ assert.equal(set.size,0);assert.equal(doc.activeElement,focus);assert.equal(restores,1);assert.equal(rpc,1);
+}
+smoke('missing');smoke('owner');smoke('pending');
+"""
+    subprocess.run([node, "-e", harness], input=json.dumps(stats.RECAP_RESUME_JS + "\n" + load),
+                   text=True, capture_output=True, check=True)
+
+
+@pytest.mark.parametrize("restore", [False, True])
+def test_fresh_recap_checks_endpoint_only_when_auto_restore_enabled(restore):
+    async def scenario(m):
+        m.inline = SimpleNamespace(bot_id=12, bot_username="ExampleBot")
+        m.config["TGCLOUD_TOKEN"] = "app123:test"
+        m.config["MINI_APP_LINK"] = "https://t.me/ExampleBot/stats"
+        m.config["AUTO_RESTORE"] = restore
+        m._telegram_url_status = AsyncMock(return_value="verified")
+        m._healthy = AsyncMock(return_value=True)
+        m._publish = AsyncMock(return_value=False)
+        m._data["recap_sync"] = m._sync_key(NOW)
+        m._hosting_status = "ready"
         assert await m._check_url() == "verified"
-        m._data = m._restore(m.get("activity_v2"))
-        m._url_status = None
-        assert await m._check_url() == "verified"
-        m._telegram_url_status.assert_awaited_once()
-        m.config["TGCLOUD_TOKEN"] = "app456:test"
-        m._telegram_url_status.return_value = "different"
-        assert await m._check_url() == "different"
-        assert not m.get("activity_v2")["mini_app"]["configured"]
-        m._telegram_url_status.return_value = "verified"
-        assert await m._check_url(refresh=True) == "verified"
-        m.inline.bot_username = "second_bot"
-        m._telegram_url_status.return_value = "missing_app"
-        assert await m._check_url() == "missing_app"
+        button = m._markup("more", "year")[-1][0]
+        if restore:
+            assert button["callback"] == m._cloud
+        else:
+            assert button["url"] == m._launch_link()
+        status, link = await m._prepare_recap(NOW)
+        assert status == "verified" and link == m._launch_link()
+        if restore:
+            m._publish.assert_awaited_once_with("year", check_only=True)
+        else:
+            m._publish.assert_not_called()
 
     run(scenario)

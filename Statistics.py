@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 0)
+__version__ = (3, 6, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -21,6 +21,7 @@ from collections import Counter, OrderedDict
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from html import escape, unescape
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -52,40 +53,6 @@ CHAT_TYPES = ("private", "groups", "channels")
 HISTORY = 730
 EPOCH = date(1970, 1, 1)
 BLOCK_LIMIT = 16 * 1024 * 1024
-ICONS = {
-    "overview": (5936143551854285132, '\U0001f4ca'),
-    "loading": (5891211339170326418, '\u231b\ufe0f'),
-    "settings": (5904258298764334001, '\u2699\ufe0f'),
-    "dialogs": (6032609071373226027, '\U0001f465'),
-    "media": (6030506650522096180, '\U0001f4f7'),
-    "activity": (5938539885907415367, '\U0001f4c8'),
-    "account": (6032994772321309200, '\U0001f464'),
-    "messages": (6030784887093464891, '\U0001f4ac'),
-    "commands": (6039404727542747508, '\u2328'),
-    "more": (5776424837786374634, '\U0001f39b'),
-    "app": (6028115612163641653, '\u2601'),
-    "close": (6030757850274336631, '\u274c'),
-    "back": (5960671702059848143, '\u2b05\ufe0f'),
-    "refresh": (6030657343744644592, '\U0001f501'),
-    "modules": (6037475557082403885, '\U0001f4c1'),
-    "inline": (6030400221232501136, '\U0001f916'),
-    "runtime": (6037268453759389862, '\u23f2\ufe0f'),
-    "records": (6037428784888549034, '\U0001f947'),
-    "history": (5850317551090800862, "\u23f0"),
-    "day": (5850317551090800862, '\u23f0'),
-    "week": (5775896410780079073, '\U0001f553'),
-    "month": (6037268453759389862, '\u23f2\ufe0f'),
-    "year": (5891211339170326418, '\u231b\ufe0f'),
-    "text": (5920046907782074235, '\U0001f4dd'),
-    "reactions": (6037533152593842454, '\u2764\ufe0f'),
-    "chart": (5938539885907415367, '\U0001f4c8'),
-    "heat": (6032949275732742941, '\U0001f3af'),
-    "wrapped": (5773677501825945508, '\U0001f381'),
-    "verify": (6032850693348399258, '\U0001f50e'),
-    "publish": (6039573425268201570, '\U0001f4e4'),
-    "verify_botfather": (6030400221232501136, '\U0001f916'),
-    "register": (6032924188828767321, '\u2795'),
-}
 
 
 class _Panel:
@@ -169,8 +136,8 @@ class Statistics(loader.Module):
         "buttons": "Button taps",
         "inputs": "Input submissions",
         "queries": "Inline queries",
-        "runtime": "Feroku",
-        "starts": "Feroku starts",
+        "runtime": "Userbot",
+        "starts": "Userbot starts",
         "uptime": "Online, min",
         "activity": "Activity",
         "records": "Records",
@@ -201,29 +168,28 @@ class Statistics(loader.Module):
         "text": "Text",
         "reactions": "Reactions",
         "season": "Available from December 1 through January 10",
-        "invitation": "<b>Your {year} in Telegram</b>\n<blockquote>Your year in review is ready. Open it by January 10.</blockquote>",
         "app": "Year in review",
+        "guide": "Open setup guide",
+        "setup_heading": "Connect your Mini App",
+        "onboarding": "In @BotFather, set Web App URL to your project root. Copy the Mini App’s Direct Link into MINI_APP_LINK in Statistics settings.",
+        "setup_cover": "Cover · 640×360",
+        "setup_no_root": "Set TGCLOUD_TOKEN in Statistics settings first. The guide shows how to find your project root.",
         "verify": "Check URL",
-        "verify_botfather": "Check in BotFather",
-        "missing_app": "Telegram could not find the Statistics link. BotFather will check for existing apps before registration.",
-        "register": "Register Statistics",
-        "checking_bot": "<b>Checking BotFather…</b>",
-        "exists": "An app may already exist. Set its direct link in MINI_APP_LINK.",
-        "stopped": "Unexpected BotFather reply. Registration stopped. Check /myapps before retrying.",
+        "missing_app": "The shared Mini App is not registered yet. Run .stat to try again.",
         "verified": "Telegram URL matches. No changes needed.",
         "different": "Telegram points to a different URL. Nothing was changed.",
         "needs_open": "Open this app in Telegram once to confirm, then check again.",
         "no_link": "Set MINI_APP_LINK to the direct link for this inline bot.",
         "unconfirmed": "Telegram could not confirm the URL. Try again later.",
         "hosting_up": "Serverless page is available.",
-        "publish_failed": "Could not publish the snapshot.",
-        "hosting_down": "Serverless health check failed.",
+        "publish_failed": "The snapshot could not be published. Run .stat to retry.",
+        "hosting_down": "The report page is not ready yet. Run .stat to retry.",
         "preview": "Cover image",
         "publish": "Publish snapshot",
         "opening": "<b>Checking Mini App…</b>",
         "deploy": "<b>Publishing Mini App…</b>",
         "configured": "Set TGCLOUD_TOKEN in the module configuration. Use a separate CLI access token.",
-        "notice": "Publish your annual totals without names to your Telegram Serverless app. Only your account can request the report. Register this URL in BotFather.",
+        "notice": "Publish your annual totals without names to your Telegram Serverless app. Only your account can request the report.",
         "conflict": "Unrelated static files found. Deployment stopped to preserve them.",
         "app_setup": "Mini App setup",
         "open": "Open Mini App",
@@ -306,8 +272,8 @@ class Statistics(loader.Module):
         "buttons": "Нажатия",
         "inputs": "Вводы",
         "queries": "Инлайн-запросы",
-        "runtime": "Feroku",
-        "starts": "Запуски Feroku",
+        "runtime": "Userbot",
+        "starts": "Запуски юзербота",
         "uptime": "В сети, мин",
         "activity": "Активность",
         "records": "Рекорды",
@@ -338,29 +304,28 @@ class Statistics(loader.Module):
         "text": "Текст",
         "reactions": "Реакции",
         "season": "Доступно с 1 декабря по 10 января включительно",
-        "invitation": "<b>Твой {year} год в Telegram</b>\n<blockquote>Итоги года уже доступны. Загляни в мини-приложение до конца 10 января.</blockquote>",
         "app": "Итоги года",
+        "guide": "Открыть инструкцию",
+        "setup_heading": "Подключите Mini App",
+        "onboarding": "В @BotFather укажите корень проекта в поле Web App URL. Скопируйте Direct Link мини-приложения в MINI_APP_LINK в настройках Statistics.",
+        "setup_cover": "Обложка · 640×360",
+        "setup_no_root": "Сначала укажите TGCLOUD_TOKEN в настройках Statistics. Как найти корневой URL своего проекта, показано в инструкции.",
         "verify": "Проверить URL",
-        "verify_botfather": "Проверить в BotFather",
-        "missing_app": "Telegram не нашёл ссылку Statistics. Перед регистрацией проверю список приложений у BotFather.",
-        "register": "Создать Statistics",
-        "checking_bot": "<b>Проверяю BotFather…</b>",
-        "exists": "Приложение уже может существовать. Укажи его прямую ссылку в MINI_APP_LINK.",
-        "stopped": "Неожиданный ответ BotFather. Регистрация остановлена. Перед повтором проверь /myapps.",
+        "missing_app": "Общее приложение пока не подтверждено. Повтори .stat позже.",
         "verified": "URL в Telegram совпадает. Изменения не нужны.",
         "different": "В Telegram указан другой URL. Настройки не изменены.",
         "needs_open": "Сначала открой приложение в Telegram и подтверди запуск. Затем повтори проверку.",
         "no_link": "Укажи в MINI_APP_LINK прямую ссылку на приложение этого инлайн-бота.",
         "unconfirmed": "Не удалось подтвердить URL через Telegram. Повтори проверку позже.",
         "hosting_up": "Страница Serverless доступна.",
-        "publish_failed": "Не удалось опубликовать сводку.",
-        "hosting_down": "Страница Serverless не прошла проверку.",
+        "publish_failed": "Не удалось опубликовать сводку. Повтори .stat позже.",
+        "hosting_down": "Страница отчёта пока недоступна. Повтори .stat позже.",
         "preview": "Обложка",
         "publish": "Обновить снимок",
         "opening": "<b>Проверяю приложение…</b>",
         "deploy": "<b>Публикую приложение…</b>",
         "configured": "Укажи TGCLOUD_TOKEN в конфиге модуля. Нужен отдельный токен CLI.",
-        "notice": "Опубликуй итоги года без имён в Telegram Serverless. Запросить отчёт сможет только твой аккаунт. Укажи этот URL в BotFather.",
+        "notice": "Опубликуй итоги года без имён в Telegram Serverless. Запросить отчёт сможет только твой аккаунт.",
         "conflict": "Найдены другие статические файлы. Публикация остановлена, чтобы их сохранить.",
         "app_setup": "Настроить Mini App",
         "open": "Открыть приложение",
@@ -451,7 +416,6 @@ class Statistics(loader.Module):
         def option(name, default, label, validator):
             return loader.ConfigValue(name, default, lambda: self.strings[label], validator=validator)
 
-        self._premium = False
         self.config = loader.ModuleConfig(
             option("TIMEZONE_OFFSET", 3, "tz", loader.validators.Integer(minimum=-12, maximum=14)),
             option("BANNER_URL", "", "banner", loader.validators.String()),
@@ -602,13 +566,6 @@ class Statistics(loader.Module):
         self._owner = client.tg_id
         self._rich_bot = None
         self._panels = OrderedDict()
-        self._premium = False
-        if hasattr(client, "get_me"):
-            try:
-                me = await asyncio.wait_for(client.get_me(), 10)
-                self._premium = bool(getattr(me, "premium", False))
-            except Exception as exc:
-                logger.debug("Statistics account status: %s", type(exc).__name__)
         self._data = self._restore(self.get("activity_v2"))
         self._streak_cache = None
         notices = self._data.setdefault("recap_notices", {})
@@ -638,13 +595,61 @@ class Statistics(loader.Module):
         self._flush()
         self._url_status = None
         self._url_lock = asyncio.Lock()
-        binding = self._data.get("mini_app", {})
-        if binding.get("link") != self._app_link() or binding.get("url") != self._base_url():
-            self._data.pop("mini_app", None)
+        self._hosting_status = None
+        if self._data.pop("mini_app", None) is not None:
             self._dirty = True
             self._flush()
-        self._startup = self.create_task(self._startup_cloud()) if self._base_url() else None
+        self._startup = None
         self._worker = self.create_task(self._maintain())
+        await self.inline_ready()
+
+    async def inline_ready(self):
+        if (self._startup is None and getattr(getattr(self, "inline", None), "bot_id", None)
+                and getattr(self.inline, "bot_username", None)):
+            self._startup = self.create_task(self._onboard())
+
+    async def _onboard(self):
+        owner = getattr(self, "_owner", None)
+        if type(owner) is not int or owner <= 0:
+            return
+        try:
+            async with self._cloud_lock:
+                root = self._root_url()
+                status = await self._check_url(refresh=True) if root and self._app_link() else "no_link"
+                if status not in {"no_link", "missing_app", "different", "needs_open"}:
+                    return
+                if self.get("setup_notice_v1", False):
+                    return
+                details = f"Web App URL: {root}" if root else self.strings["setup_no_root"]
+                links = ([("Web App URL", root)] if root else []) + [
+                    (self.strings["setup_cover"], SETUP_COVER),
+                    (self.strings["guide"], SETUP_GUIDE),
+                ]
+                bot = self.inline.bot
+                send_rich = getattr(bot, "send_rich_message", None)
+                card = None
+                if callable(send_rich) and all(callable(getattr(tl, name, None)) for name in
+                                               ("PageBlockButtonRow", "PageButton", "InlineButtonTypeUrl", "InputRichMessage")):
+                    card = tl.InputRichMessage([
+                        tl.PageBlockParagraph(tl.TextPlain("Execute Forge  /  Userbot")),
+                        tl.PageBlockHeading3(tl.TextPlain(self.strings["setup_heading"])),
+                        tl.PageBlockParagraph(tl.TextPlain(self.strings["onboarding"])),
+                        tl.PageBlockParagraph(tl.TextPlain(details)),
+                        tl.PageBlockButtonRow([
+                            tl.PageButton(tl.TextPlain(label), tl.InlineButtonTypeUrl(url))
+                            for label, url in links
+                        ], align_center=True),
+                    ], noautolink=True)
+                if self.set("setup_notice_v1", True) is False:
+                    return
+                if card is not None:
+                    await send_rich(owner, rich_message=card)
+                else:
+                    lines = [self.strings["onboarding"], "", details]
+                    lines.extend(f"{label}: {url}" for label, url in links if url != root)
+                    await bot.send_message(owner, "\n".join(lines), disable_web_page_preview=True)
+        except Exception as exc:
+            logger.warning("Statistics setup notice: %s", type(exc).__name__)
 
     async def on_unload(self):
         self._detach()
@@ -679,15 +684,6 @@ class Statistics(loader.Module):
                 self._expire_panels()
                 self._tick()
                 self._flush()
-                now = self._now()
-                day = now.date()
-                if self._base_url() and (
-                    self._check_day != day or time.monotonic() - self._last_check >= 1800
-                ):
-                    self._check_day = day
-                    self._last_check = time.monotonic()
-                    async with self._cloud_lock:
-                        await self._season_sync(now)
             except Exception as exc:
                 logger.warning("Statistics maintenance: %s", type(exc).__name__)
 
@@ -699,46 +695,40 @@ class Statistics(loader.Module):
             return now.year - 1
         return None
 
-    async def _startup_cloud(self):
+    async def _prepare_recap(self, now):
+        if not self._season(now):
+            return "season", None
+        if not self._base_url():
+            return "configured", None
+        if not self._app_link():
+            return "no_link", None
+        status = await self._check_url()
+        if status != "verified":
+            return status, None
         try:
-            async with self._cloud_lock:
-                now = self._now()
-                await self._season_sync(now, startup=True)
-                self._check_day = now.date()
-                self._last_check = time.monotonic()
-        except Exception as exc:
-            logger.warning("Statistics Serverless startup: %s", type(exc).__name__)
-
-    async def _season_sync(self, now, startup=False):
-        year = self._season(now)
+            live = await self._healthy()
+            if not live and self._hosting_status == "conflict":
+                return "conflict", None
+            if not live and self._hosting_status == "unavailable":
+                return "hosting_down", None
+        except (aiohttp.ClientError, OSError, asyncio.TimeoutError):
+            return "hosting_down", None
         fresh = self._data.get("recap_sync") == self._sync_key(now)
-        notified = self._data["recap_notices"].get(str(year), False)
-        if not startup and (not year or (fresh and notified and not self.config["AUTO_RESTORE"])):
-            return
-        if startup:
-            await self._publish("year", check_only=fresh or not year)
-            if not await self._healthy() or not year:
-                return
-        link = self._app_link()
-        if not link or await self._check_url() not in ("verified", "needs_open"):
-            return
-        if not startup and (not fresh or self.config["AUTO_RESTORE"]):
-            if not await self._ensure_app("year", publish=not fresh):
-                return
-        if notified or self._season(self._now()) != year:
-            return
-        if not startup and fresh and not self.config["AUTO_RESTORE"] and not await self._healthy():
-            return
-        markup = self.inline.generate_markup([[{"text": self.strings["open"], "url": link}]])
-        await self.inline.bot.send_message(
-            self._owner, self.strings["invitation"].format(year=year), reply_markup=markup
-        )
-        self._data["recap_notices"][str(year)] = True
-        self._dirty = True
-        self._flush()
+        try:
+            if not live or not fresh or self.config["AUTO_RESTORE"]:
+                published = await self._publish("year", check_only=fresh)
+                if (published or not live) and not await self._healthy():
+                    return ("conflict" if self._hosting_status == "conflict" else "hosting_down"), None
+        except FileExistsError:
+            return "conflict", None
+        except Exception as exc:
+            logger.warning("Statistics recap preparation: %s", type(exc).__name__)
+            return "publish_failed", None
+        link = self._launch_link() if status == "verified" else None
+        return ("verified", link) if link else (status if status != "verified" else "unconfirmed", None)
 
     def _sync_key(self, now):
-        return [now.date().isoformat(), self._base_url(), self.config["TIMEZONE_OFFSET"], HEALTH]
+        return [now.date().isoformat(), self._base_url(), self.config["TIMEZONE_OFFSET"], HEALTH, "studio-atlas-v4"]
 
     def _bucket(self):
         today = self._now().date()
@@ -1246,7 +1236,7 @@ class Statistics(loader.Module):
     def _button(self, key, fn, *args, active=False):
         return {
             "text": self.strings[key],
-            "_icon": key,
+            "_key": key,
             "callback": fn,
             "args": args,
             "style": "success" if active else "primary",
@@ -1292,12 +1282,12 @@ class Statistics(loader.Module):
             ]
             now = self._now()
             if self._season(now):
-                link = self._app_link()
+                link = self._launch_link()
                 if (
-                    link and self._url_status and self._url_status[0] == (link, self._base_url())
-                    and self._url_status[2] == "verified" and self._data.get("recap_sync") == self._sync_key(now)
+                    link and self._hosting_status == "ready" and not self.config["AUTO_RESTORE"]
+                    and self._data.get("recap_sync") == self._sync_key(now)
                 ):
-                    rows[-1].insert(0, {"text": self.strings["app"], "url": link, "_icon": "app"})
+                    rows[-1].insert(0, {"text": self.strings["app"], "url": link, "_key": "app"})
                 else:
                     rows[-1].insert(0, b("app", self._cloud, "year"))
         else:
@@ -1357,13 +1347,10 @@ class Statistics(loader.Module):
             await self._edit(call, f"<b>{self.strings['close']}</b>", [])
         self._panels.pop(call.key, None)
 
-    def _rich_label(self, key, label, active=False):
-        if not self._premium:
-            text = tl.TextPlain(label)
-            return tl.TextBold(text) if active else text
-        doc, alt = ICONS.get(key, ICONS["overview"])
-        title = tl.TextPlain(" " + label)
-        return tl.TextConcat([tl.TextCustomEmoji(doc, alt), tl.TextBold(title) if active else title])
+    @staticmethod
+    def _rich_label(label, active=False):
+        text = tl.TextPlain(label)
+        return tl.TextBold(text) if active else text
 
     @staticmethod
     def _rich_text(value):
@@ -1420,7 +1407,7 @@ class Statistics(loader.Module):
 
     def _rich_button(self, actions, key_id, button):
         label = button["text"]
-        key = button.get("_icon", "app")
+        key = button.get("_key", "app")
         active = button.get("style") == "success"
         if key in PERIODS and button.get("callback") == self._page:
             label = self.strings["periods"].split()[PERIODS.index(key)]
@@ -1428,26 +1415,20 @@ class Statistics(loader.Module):
             action = tl.InlineButtonTypeUrl(button["url"])
         else:
             if button.get("action") == "close":
-                key, callback = "close", self._close
+                callback = self._close
             else:
                 callback = button["callback"]
             data = f"stat.{key_id}.{secrets.token_hex(10)}".encode()
             actions[data] = (callback, button.get("args", ()))
             action = tl.InlineButtonTypeCallback(data)
-        return tl.TextButton(self._rich_label(key, label, active), action)
+        return tl.TextButton(self._rich_label(label, active), action)
 
     def _rich_view(self, text, rows, key_id=None):
         actions = {}
         key_id = key_id or secrets.token_hex(12)
         heading, _, body = text.partition("\n")
         title = heading.removeprefix("<b>").removesuffix("</b>")
-        section = title.removeprefix("Statistics · ")
-        key = next((k for k in ICONS if section == self.strings[k]), "overview")
-        if section == self.strings["all_messages"]:
-            key = "messages"
-        if not rows:
-            key = "loading"
-        blocks = [tl.PageBlockHeading3(self._rich_label(key, title, True))]
+        blocks = [tl.PageBlockHeading3(self._rich_label(title, True))]
         for part in re.split(r"(<blockquote>.*?</blockquote>)", body, flags=re.S):
             if part.startswith("<blockquote>"):
                 blocks.append(self._rich_group(part[12:-13]))
@@ -1456,7 +1437,7 @@ class Statistics(loader.Module):
                 if line:
                     block = tl.PageBlockHeading5 if line.startswith("<b>") else tl.PageBlockParagraph
                     blocks.append(block(self._rich_text(line)))
-        if rows and tuple(b.get("_icon") for b in rows[0]) == PERIODS:
+        if rows and tuple(b.get("_key") for b in rows[0]) == PERIODS:
             cells = [
                 tl.PageTableCell(text=self._rich_button(actions, key_id, button), align_center=True)
                 for button in rows[0]
@@ -1587,7 +1568,7 @@ class Statistics(loader.Module):
             try:
                 photo = await asyncio.wait_for(self._upload_photo(image), 25)
                 rich, actions = self._rich_view(text, reply_markup, call.key)
-                index = 3 if reply_markup and tuple(b.get("_icon") for b in reply_markup[0]) == PERIODS else 2
+                index = 3 if reply_markup and tuple(b.get("_key") for b in reply_markup[0]) == PERIODS else 2
                 caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
                 rich.blocks.insert(index, tl.PageBlockPhoto(photo.id, caption))
                 rich.photos = [photo]
@@ -1714,125 +1695,306 @@ class Statistics(loader.Module):
             fallback, text = text, self._render(section, report, compact=True)
         await self._edit(form, text, markup, image=image, fallback=fallback)
 
-    def _draw(self, kind, r):
-        t = self.strings
-        image = Image.new("L", (1200, 820), 10)
-        draw = ImageDraw.Draw(image)
-        ink = 235
-        dim = 167
-        white = 255
-        gray = 145
-
-        def text(x, y, value, size, color=ink, bold=False):
+    @staticmethod
+    @lru_cache(maxsize=96)
+    def _banner_font(size, bold):
+        for family in ((("DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf") if bold else
+                        ("DejaVuSans.ttf", "LiberationSans-Regular.ttf"))):
             try:
-                font = ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", size)
+                return ImageFont.truetype(family, size), False
             except OSError:
-                font = ImageFont.load_default(size)
-            draw.text((x, y), str(value), fill=color, font=font)
+                continue
+        return ImageFont.load_default(size=size), True
 
-        draw.rounded_rectangle((56, 46, 70, 67), 6, fill=white)
-        text(86, 42, "FEROKU    /    STATISTICS", 23, white, True)
-        heading = t[kind] + " · " + t["sent_col"] if kind == "media" else t[kind]
-        text(60, 88, heading, 41, ink, True)
-        dates = r["end"] if r["start"] == r["end"] else r["start"] + "   /   " + r["end"]
-        text(760, 102, dates, 25, dim)
-        totals = r["totals"]
+    def _draw(self, kind, r):
+        t, totals = self.strings, r["totals"]
+        ru = t["overview"] == self.strings_ru["overview"]
+
+        def tx(english, russian):
+            return russian if ru else english
+
+        bg, ink, muted, line, white = 18, 245, 196, 81, 255
+        image = Image.new("L", (1200, 820), bg)
+        draw = ImageDraw.Draw(image)
+
+        def label(x, y, value, size, maximum, color=ink, bold=False, right=False):
+            marks = dict.fromkeys(map(ord, "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
+            value = " ".join(str(value).translate(marks).split())
+            font, fallback = self._banner_font(size, bold)
+            if fallback:
+                letters = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+                latin = "a b v g d e yo zh z i y k l m n o p r s t u f kh ts ch sh shch ' y ' e yu ya".split()
+                table = dict(zip(letters, latin))
+                table.update({k.upper(): v.capitalize() for k, v in tuple(table.items())})
+                value = "".join(table.get(c, c) for c in value)
+            if len(value) > 160:
+                value = value[:159] + "…"
+
+            def width(s):
+                left, _, end, _ = draw.textbbox((0, 0), s, font=font)
+                return end - left
+
+            while width(value) > maximum and size > 22:
+                size -= 2
+                font = self._banner_font(size, bold)[0]
+            if width(value) > maximum:
+                lo, hi = 0, len(value)
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if width(value[:mid] + "…") <= maximum:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                value = value[:lo] + "…"
+            draw.text((x - width(value) if right else x, y), value, font=font, fill=color, anchor="lt")
+
+        def integer(v):
+            if isinstance(v, int):
+                return f"{v:,}".replace(",", " ")
+            if isinstance(v, float):
+                value = str(int(v)) if v.is_integer() else str(v)
+                return value.replace(".", ",") if ru else value
+            return str(v)
+
+        def rule(y, x0=58, x1=1142):
+            draw.line((x0, y, x1, y), fill=line, width=2)
+
+        def no_data(y=551):
+            label(60, y, t["nodata"], 38, 1040, muted)
+
+        def bars(x, y, width, n, peak, hollow=False, height=18, fill=ink):
+            if n <= 0 or peak <= 0:
+                return
+            right = x + max(1, round(width * n / peak)) - 1
+            if hollow:
+                draw.rectangle((x, y, right, y + height), outline=fill, width=3)
+            else:
+                draw.rectangle((x, y, right, y + height), fill=fill)
+
+        def block(title, detail=None):
+            label(58, 450, title, 30, 665, ink, True)
+            if detail:
+                label(1142, 455, detail, 27, 375, muted, right=True)
+
+        def short_date(d):
+            return d.strftime("%d.%m") if ru else d.strftime("%m/%d")
+
+        months = tx("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec",
+                    "янв фев мар апр май июн июл авг сен окт ноя дек").split()
         keys = {
-            "media": ("photos", "videos", "voice"),
-            "records": ("streak", "longest", "peak"),
-            "commands": ("commands", "failed", "latency"),
-            "modules": ("commands", "success", "failed"),
+            "media": ("photos", "videos", "voice"), "records": ("longest", "streak", "peak"),
+            "commands": ("commands", "failed", "latency"), "modules": ("commands", "success", "failed"),
             "dialogs": ("active", "new", "response"),
         }.get(kind, ("messages", "incoming", "commands"))
-        for i, k in enumerate(keys):
-            x = 60 + i * 366
-            draw.rounded_rectangle((x, 190, x + 346, 330), 20, fill=32)
-            text(x + 24, 214, t[k], 19, dim)
-            text(x + 24, 254, totals[k], 39, white if i == 0 else ink, True)
-        if kind == "wrapped":
-            top = r["ranks"]["cmd"].most_common(1)
-            peak = max(r["series"])
-            best = (date.fromisoformat(r["start"]) + timedelta(days=r["series"].index(peak))).isoformat()
-            items = [
-                ("best", f"{best} · {peak}" if peak else "-"),
-                ("peak", totals["peak"]),
-                ("active", totals["active"]),
-                ("commands", top[0][0][:15] if top else "-"),
-            ]
-            for index, (key, value) in enumerate(items):
-                x = 60 + (index % 2) * 550
-                y = 382 + index // 2 * 155
-                text(x, y, t[key], 23, dim)
-                text(x, y + 45, value, 34, white if not index else ink, True)
-            text(60, 694, t["change"] + "   " + totals["change"], 25, gray)
+
+        draw.rectangle((58, 40, 74, 70), fill=white)
+        label(92, 40, "EXECUTE FORGE", 33, 565, ink, True)
+        label(1142, 47, "USERBOT   /   STATISTICS", 26, 450, muted, right=True)
+        rule(92)
+        heading = (t["activity"] if kind == "heat" else
+                   tx("Messages", "Сообщения") if kind == "chart" else t[kind])
+        label(58, 119, heading, 50, 648, ink, True)
+        dates = r["end"] if r["start"] == r["end"] else r["start"] + "  /  " + r["end"]
+        label(1142, 138, dates, 30, 415, muted, right=True)
+        unit_label = t[keys[0]] + tx(" (days)", " (дней)") if kind == "records" else t[keys[0]]
+        hero = totals[keys[0]]
+        if isinstance(hero, int) and len(str(abs(hero))) >= 13:
+            draw.rectangle((58, 194, 1142, 337), fill=ink)
+            label(83, 207, unit_label, 27, 1031, 49)
+            label(80, 252, integer(hero), 78, 1036, bg, True)
+            for x, key in zip((60, 619), keys[1:]):
+                label(x, 355, f"{t[key]}: {integer(totals[key])}", 33, 518, muted)
+        else:
+            draw.rectangle((58, 194, 748, 391), fill=ink)
+            label(84, 220, unit_label, 32, 638, 49)
+            label(80, 277, integer(hero), 102, 641, bg, True)
+            rule(293, 792, 1142)
+            for i, key in enumerate(keys[1:]):
+                y = 198 + i * 108
+                label(792, y, t[key], 28, 349, muted)
+                label(789, y + 38, integer(totals[key]), 45, 349, ink, True)
+        rule(419)
+
+        if kind == "overview":
+            outgoing, incoming = totals["messages"], totals["incoming"]
+            volume = outgoing + incoming
+            block(tx("Message traffic", "Поток сообщений"), tx("Total: ", "Всего: ") + integer(volume))
+            if not volume:
+                no_data()
+            else:
+                for i, (name, value) in enumerate(((t["messages"], outgoing), (t["incoming"], incoming))):
+                    y = 527 + 82 * i
+                    label(58, y, name, 32, 265)
+                    bars(342, y + 5, 556, value, volume, hollow=bool(i), height=24)
+                    fraction = integer(round(100 * value / volume, 1)) + "%"
+                    label(1142, y - 2, fraction, 36, 210, ink, True, right=True)
+
         elif kind == "heat":
-            for day, row in enumerate(r["heat"]):
-                y = 405 + day * 43
-                text(60, y, t["days"].split()[day], 21, dim)
-                for h, v in enumerate(row):
-                    x = 134 + h * 42
-                    if not day and h % 3 == 0:
-                        text(x, 367, f"{h:02}", 18, dim)
-                    scale = (v / max(1, max(map(max, r["heat"])))) ** 0.5
-                    draw.rounded_rectangle(
-                        (x, y, x + 35, y + 34),
-                        6,
-                        fill=32 + int(scale * 223),
-                    )
-        elif kind in ("commands", "modules", "dialogs", "media"):
+            peak = max((max(row, default=0) for row in r["heat"]), default=0)
+            block(t["heat"], tx("Peak: ", "Максимум: ") + integer(peak))
+            if not peak:
+                no_data()
+            else:
+                for h in (0, 6, 12, 18, 23):
+                    label(151 + h * 42, 500, f"{h:02d}", 24, 43, muted)
+                for i, (day_label, row) in enumerate(zip(t["days"].split(), r["heat"][:7])):
+                    y = 541 + i * 25
+                    label(64, y - 1, day_label, 22, 79, muted)
+                    for h, n in enumerate(row[:24]):
+                        x = 151 + 42 * h
+                        if n > 0:
+                            level = 106 + round(139 * (n / peak) ** .55)
+                            draw.rectangle((x, y, x + 34, y + 18), fill=level)
+                            if n == peak:
+                                draw.rectangle((x + 14, y + 6, x + 19, y + 11), fill=bg)
+                        else:
+                            draw.line((x + 11, y + 9, x + 23, y + 9), fill=127, width=3)
+
+        elif kind in {"media", "commands", "modules", "dialogs"}:
             if kind == "media":
-                rows = [
-                    (t[k], totals[k])
-                    for k in ("photos", "videos", "stickers", "voice", "round", "music", "documents", "gifs")
-                ]
-                rows = sorted((pair for pair in rows if pair[1]), key=lambda v: -v[1])[:5]
+                items = sorted(((t[k], totals[k]) for k in
+                                ("photos", "videos", "stickers", "voice", "round", "music", "documents", "gifs")
+                                if totals[k] > 0), key=lambda kv: -kv[1])
+                title = tx("Sent media by type", "Отправлено по типам")
             else:
                 key = {"commands": "cmd", "modules": "mod", "dialogs": "chat"}[kind]
-                rows = r["ranks"][key].most_common(5)
-            if kind == "dialogs":
-                text(60, 350, t["all_messages"] + " · " + t["all_chats"], 21, dim)
-            if not rows:
-                text(60, 475, t["nodata"], 32, dim)
-            for i, (label, n) in enumerate(rows):
-                y = 393 + i * 66
-                text(60, y, self._names.get(label, t["unknown"])[:16] if kind == "dialogs" else label[:16], 24)
-                draw.rounded_rectangle(
-                    (370, y + 6, 370 + max(8, int(610 * n / rows[0][1])), y + 28),
-                    8,
-                    fill=white if i == 0 else gray,
-                )
-                text(1004, y, n, 23, dim)
+                items = [(k, n) for k, n in r["ranks"][key].most_common(5) if n > 0]
+                title = {"commands": tx("Most used commands", "Частые команды"),
+                         "modules": tx("Most used modules", "Частые модули"),
+                         "dialogs": tx("Activity by chat", "Активность по диалогам")}[kind]
+            block(title)
+            if not items:
+                no_data()
+            else:
+                for i, (name, n) in enumerate(items[:5]):
+                    y = 512 + 43 * i
+                    display = tx("Chat ", "Диалог ") + f"{i+1:02d}" if kind == "dialogs" else name
+                    label(61, y, display, 29, 325)
+                    bars(408, y + 6, 488, n, items[0][1], height=15, fill=white if i == 0 else 186)
+                    label(1142, y, integer(n), 29, 215, muted, right=True)
+
+        elif kind == "wrapped":
+            series = r["series"]
+            begin = date.fromisoformat(r["start"])
+            by_weekday = [0] * 7
+            for i, count in enumerate(series):
+                by_weekday[(begin.weekday() + i) % 7] += count
+            peak = max(by_weekday)
+            active = sum(n > 0 for n in series)
+            block(tx("Sent by weekday", "Отправлено по дням недели"),
+                  tx("Days with sends: ", "Дней с отправками: ") + integer(active))
+            if not peak:
+                no_data()
+            else:
+                for i, (day_label, count) in enumerate(zip(t["days"].split(), by_weekday)):
+                    x = 70 + 152 * i
+                    label(x, 512, integer(count), 27, 139, muted)
+                    if count:
+                        height = max(1, round(96 * count / peak))
+                        draw.rectangle((x, 651-height+1, x+82, 651), fill=white if count == peak else 169)
+                    label(x, 678, day_label, 29, 135, ink, True)
+                rule(654)
+
+        elif kind == "records":
+            best = totals.get("best")
+            seq = r["series"]
+            highest = max(seq, default=0)
+            block(tx("Daily records", "Дневные рекорды"))
+            label(60, 519, tx("Period peak", "Максимум за период"), 31, 505, muted)
+            label(648, 519, tx("All-time best", "За всё время"), 31, 490, muted)
+            draw.line((611, 524, 611, 681), fill=line, width=2)
+            if highest:
+                when = date.fromisoformat(r["start"]) + timedelta(days=seq.index(highest))
+                label(58, 568, integer(highest), 61, 519, ink, True)
+                label(60, 650, when.isoformat(), 30, 515, muted)
+            else:
+                label(58, 578, tx("No record", "Нет записи"), 36, 510, muted)
+            if isinstance(best, str) and " · " in best:
+                stamp, value = best.split(" · ", 1)
+                label(645, 568, integer(int(value)) if value.isascii() and value.isdigit() else value,
+                      61, 492, ink, True)
+                label(648, 650, stamp, 30, 490, muted)
+            else:
+                label(645, 578, tx("No record", "Нет записи"), 36, 490, muted)
+
         else:
-            hourly = r["start"] == r["end"]
-            series = r["hours"] if hourly else r["series"]
-            step = (len(series) + 59) // 60
-            values = [sum(series[i : i + step]) for i in range(0, len(series), step)]
-            text(60, 375, t["hourly" if hourly else "timeline"], 24, dim)
-            if kind == "records":
-                text(580, 375, t["best"] + "   " + str(totals["best"]), 24, white)
-            width = 1080 / max(8, len(values))
-            for i, v in enumerate(values):
-                x = int(60 + i * width)
-                height = max(4, round(244 * v / max(1, max(values))))
-                draw.rounded_rectangle(
-                    (x, 688 - height, x + int(width * 0.76), 688),
-                    4,
-                    fill=white if v and v == max(values) else gray if v else 55,
-                )
-                if i % max(1, (len(values) + 7) // 8) == 0:
-                    label = (
-                        f"{i:02}h"
-                        if hourly
-                        else (date.fromisoformat(r["start"]) + timedelta(days=i * step)).strftime("%d.%m")
-                    )
-                    text(x, 702, label, 17, dim)
-        draw.line((60, 744, 1140, 744), fill=50, width=2)
-        text(60, 761, f"{t['available']} {self._data['since']}     /     UTC{self._tz_label()}", 20, dim)
-        image_file = io.BytesIO()
-        image_file.name = "Statistics.png"
-        image.save(image_file, "PNG")
-        image_file.seek(0)
-        return image_file
+            daily = r["start"] == r["end"]
+            start = date.fromisoformat(r["start"])
+            labels, values, observed = [], [], []
+            series = r["hours"] if daily else r["series"]
+            from_day = date.fromisoformat(self._data["since"])
+            saved_days = self._data["days"]
+            def known_day(dt, sent):
+                return (dt >= from_day or sent > 0
+                        or saved_days.get(dt.isoformat(), {}).get("incoming", 0) > 0)
+            if not daily and from_day > start:
+                prior = min(len(series), (from_day-start).days)
+                first = next((i for i in range(prior) if known_day(start+timedelta(days=i),series[i])), prior)
+                start += timedelta(days=first)
+                series = series[first:]
+            if daily:
+                title = tx("Sent per hour", "Отправлено по часам")
+                for i, n in enumerate(series[:24]):
+                    labels.append(f"{i:02d}"); values.append(n); observed.append(known_day(start, n))
+            elif len(series) > 45:
+                title = tx("Sent per month", "Отправлено по месяцам")
+                month_key = None
+                crosses_year = start.year != date.fromisoformat(r["end"]).year
+                for i, n in enumerate(series):
+                    current = start + timedelta(days=i)
+                    if month_key != (current.year, current.month):
+                        month_key = (current.year, current.month)
+                        labels.append(months[current.month - 1] + (f" {current.year}" if crosses_year else ""))
+                        values.append(0); observed.append(False)
+                    values[-1] += n
+                    observed[-1] |= known_day(current, n)
+            else:
+                title = tx("Sent per day", "Отправлено по дням")
+                for i, n in enumerate(series):
+                    current = start + timedelta(days=i)
+                    labels.append(short_date(current)); values.append(n); observed.append(known_day(current, n))
+            peak = max(values, default=0)
+            block(title, tx("Peak: ", "Максимум: ") + integer(peak) if any(observed) else None)
+            if not peak:
+                empty = (tx("No observed dates", "Нет наблюдавшихся дат") if not any(observed)
+                         else tx("No sends with a recorded time", "Нет отправок с известным временем") if daily
+                         else tx("No dated sends in this period", "Нет отправок с датой за период"))
+                label(60, 551, empty, 38, 1040, muted)
+            else:
+                baseline = 652
+                x0, width = 64, 1069
+                draw.line((58, baseline + 2, 1142, baseline + 2), fill=line, width=2)
+                cell = width / len(values)
+                if not all(observed):
+                    label(60, 710, tx("× not observed", "× нет наблюдений"), 23, 1000, muted)
+                for i, n in enumerate(values):
+                    left = x0 + round(i * cell)
+                    if not observed[i]:
+                        x = left + min(8, round(cell/3))
+                        draw.line((x-3, baseline-8, x+3, baseline-2), fill=muted, width=2)
+                        draw.line((x+3, baseline-8, x-3, baseline-2), fill=muted, width=2)
+                    if n <= 0:
+                        continue
+                    span = max(2, round(min(cell * .68, 96)))
+                    h = max(1, round(142 * n / peak))
+                    draw.rectangle((left, baseline - h + 1, left + span - 1, baseline),
+                                   fill=white if n == peak else 169)
+                marks = sorted({round(k * (len(values)-1) / 3) for k in range(4)})
+                for i in marks:
+                    x = x0 + round(i * cell)
+                    if len(values) <= 3 or i != marks[-1] or x < 1030:
+                        label(x, 675, labels[i], 26, min(160, 1142-x), muted)
+                    else:
+                        label(1142, 675, labels[i], 26, 156, muted, right=True)
+
+        rule(743)
+        label(58, 769, f"{t['available']} {self._data['since']}", 26, 825, muted)
+        label(1142, 769, f"UTC{self._tz_label()}", 26, 230, muted, right=True)
+        out = io.BytesIO()
+        out.name = "Statistics.png"
+        image.convert("RGB").save(out, "PNG")
+        out.seek(0)
+        return out
 
     def _base_url(self):
         token = self.config["TGCLOUD_TOKEN"] or ""
@@ -1840,19 +2002,35 @@ class Statistics(loader.Module):
             return "https://" + token.split(":")[0] + ".tgcloud.ai/Feroku/Statistics/"
         return ""
 
+    def _root_url(self):
+        base = self._base_url()
+        return base.split("/Feroku/")[0] + "/" if base else ""
+
     async def _healthy(self):
+        self._hosting_status = None
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
-            async with session.get(self._base_url() + "health/", allow_redirects=False) as response:
-                if response.status == 404:
-                    return False
-                response.raise_for_status()
-                if response.status != 200:
-                    raise RuntimeError
-                try:
-                    body = await response.content.readexactly(len(HEALTH) + 1)
-                except asyncio.IncompleteReadError as exc:
-                    body = exc.partial
-                return body.strip() == HEALTH.encode()
+            for url, expected in ((self._base_url() + "health/", HEALTH),
+                                  (self._root_url(), ROOT_ROUTER)):
+                async with session.get(url, allow_redirects=False) as response:
+                    if response.status == 404:
+                        self._hosting_status = "absent"
+                        return False
+                    if response.status != 200:
+                        self._hosting_status = "unavailable"
+                        response.raise_for_status()
+                        return False
+                    wanted = expected.encode()
+                    try:
+                        body = await response.content.readexactly(4097 if expected == ROOT_ROUTER else len(wanted) + 1)
+                    except asyncio.IncompleteReadError as exc:
+                        body = exc.partial
+                    accepted = (hashlib.sha256(body).hexdigest() in ROOT_HASHES if expected == ROOT_ROUTER else body == wanted)
+                    if not accepted:
+                        if expected == ROOT_ROUTER:
+                            self._hosting_status = "conflict"
+                        return False
+        self._hosting_status = "ready"
+        return True
 
     async def _ensure_app(self, period, publish=False):
         if publish:
@@ -1903,7 +2081,6 @@ class Statistics(loader.Module):
         heat = [[0] * 24 for _ in range(7)]
         months = [0] * 12
         series = []
-        previous = []
         dialogs = set()
         ranks = {k: Counter() for k in ("cmd", "mod", "pack", "in_pack", "sticker")}
         peers = {kind: Counter() for kind in CHAT_TYPES}
@@ -1940,8 +2117,6 @@ class Statistics(loader.Module):
                 if isinstance(pair, list):
                     kind, out, *_ = pair
                     peers[CHAT_TYPES[kind]][tag] += out
-            if day.month != 2 or day.day != 29:
-                previous.append(days.get(str(day.replace(year=year - 1)), {}).get("messages", 0))
         legacy = self._data["legacy"].get("year")
         undated = {}
         if legacy and legacy[0] == str(start):
@@ -1953,7 +2128,11 @@ class Statistics(loader.Module):
         account_counts = {k: account[k] for k in fields.split() if isinstance(account.get(k), int)}
         keys = "messages incoming active commands photos videos voice stickers replies forwards".split()
         packs = ranks["pack"] + ranks["in_pack"]
-        prior = sum(previous) if self._data["since"] <= f"{year-1}-01-01" else None
+        prior_start = date(year - 1, 1, 1)
+        prior_end = date(year - 1, end.month, end.day)
+        prior = (sum(days.get(str(prior_start + timedelta(days=n)), {}).get("messages", 0)
+                     for n in range((prior_end - prior_start).days + 1))
+                 if self._data["since"] <= str(prior_start) else None)
         return dict(
             year=year, start=str(start), end=str(end), updated=self._now_str(),
             cards=[[self.strings[k], totals[k]] for k in keys],
@@ -2002,13 +2181,69 @@ class Statistics(loader.Module):
     def _bundle(assets):
         if hashlib.sha256(b"\0".join(assets[k] for k in WEB_FILES)).hexdigest() != WEB_HASH:
             raise ValueError("Invalid Statistics assets")
-        css = assets["style.css"].decode()
+        css = assets["style.css"].decode() + "\n" + MINI_APP_CSS
         for name, blob in assets.items():
             if name.endswith(".woff2"):
                 css = css.replace(name, "data:font/woff2;base64," + base64.b64encode(blob).decode())
-        html = assets["index.html"].decode().replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
+        html = assets["index.html"].decode().replace('content="#090a0b"', 'content="#0b0b0b"').replace(">Feroku<", ">Execute Forge<").replace("Feroku · Telegram", "Execute Forge · Userbot").replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
         for name in ("winter.js", "story.js"):
-            html = html.replace(f'<script src="{name}"></script>', "<script>" + assets[name].decode() + "</script>")
+            source = assets[name].decode()
+            if name == "winter.js":
+                source = source.replace("const x = canvas.getContext('2d')", "let x, g; const still = document.createElement('canvas')").replace(
+                    "const still = document.createElement('canvas'), g = still.getContext('2d')",
+                    "try { x=canvas.getContext('2d'); g=still.getContext('2d') } catch (_) {}\n"
+                    "  if(!x || !g || typeof ResizeObserver !== 'function' || typeof IntersectionObserver !== 'function') "
+                    "{ if(toggle){toggle.disabled=true;toggle.hidden=true}return }")
+                source = source.replace("    const scale = card ? 2.5", "    if(!w||!h){cancelAnimationFrame(frame);return}\n"
+                                        "    const scale = card ? 2.5", 1)
+            if name == "story.js":
+                source = source.replace("app?.expand?.()", ";" + FULLSCREEN_JS + ";")
+                source = (source.replace("Год с Feroku","Год с юзерботом").replace("Your year with Feroku","Your year with Userbot")
+                          .replace("Запуски Feroku","Запуски юзербота").replace("Feroku launches","Userbot launches"))
+                source = (source.replace("app?.setHeaderColor?.('#090a0b')", "app?.setHeaderColor?.('#0b0b0b')")
+                          .replace("String(titles.length-1).padStart", "String(titles.length).padStart")
+                          .replace("status.textContent=tr('Собираем итоги…'", "q('.title p').textContent=tr('Итоги года','Year in review'); status.textContent=tr('Собираем итоги…'")
+                          .replace("q('#contents span').textContent=titles[index]",
+                                   "q('#contents').dataset.index=pad(index+1)+'/'+pad(pages.length);q('#contents span').textContent=titles[index]")
+                          .replace("const links=pages.map", "modal.querySelector('strong').textContent=tr('Содержание','Contents'); modal.setAttribute('aria-label',modal.querySelector('strong').textContent); const links=pages.map")
+                          .replace("if(retry)button(status", "const note=status.textContent; status.replaceChildren(); add(status,'p','status-note',note); if(retry)button(status")
+                          .replace("'#08090a':'#fff'", "'#090909':'#fff'")
+                          .replace("(data.length-1)", "Math.max(1,data.length-1)"))
+                a, b = source.index("function postcard("), source.index("function render(d)")
+                source = source[:a] + POSTCARD_JS + source[b:]
+                source = source.replace("b.style.background='rgba(255,255,255,'+(.03+amount*.94)+')'",
+                    "const tone=Math.round(28+206*Math.min(1,amount)); b.style.background=`rgb(${tone} ${tone} ${tone})`").replace(
+                    "b.style.color=amount>.44?'#090909':'#fff'", "b.style.color=tone>=118?'#000':'#fff'").replace(
+                    "if(d.previous)add", "if(d.previous!=null)add")
+                source = source.replace("if(retry)button(status,tr('Повторить','Try again'),load,'pill')",
+                    "if(retry){const again=button(status,tr('Повторить','Try again'),"
+                    "()=>{if(again.isConnected&&!again.disabled){again.disabled=true;load()}},'pill')}")
+                source = source.replace("tr('Отправлено за тот же период год назад: ','Sent in the same period last year: ')+fmt(d.previous)",
+                    "tr('Годом ранее, ','Prior year, ')+dateLabel(new Date(d.year-1,0,1),{day:'numeric',month:'short'})"
+                    "+String.fromCharCode(8211)+dateLabel(new Date(d.year-1,dateOf(d.end).getMonth(),dateOf(d.end).getDate()),"
+                    "{day:'numeric',month:'short',year:'numeric'})+tr(': отправлено ',': ')+fmt(d.previous)"
+                    "+tr(' (по датированным записям).',' sent (dated records).')")
+                source = (source.replace("tr('Дней на связи','Active days')", "tr('Дней с отправками','Days you sent messages')")
+                          .replace("tr('Время до ответа','Average reply time')", "tr('Среднее время ответа в личных чатах','Average reply time in DMs')")
+                          .replace("Названия остаются на устройстве. Показаны отправленные сообщения.",
+                                   "В отчёте нет названий чатов. Здесь только отправленные сообщения.")
+                          .replace("Names stay private. Counts show sent messages.",
+                                   "Chat names are omitted. These counts include only sent messages.")
+                          .replace("tr('Нет записей','No entries')", "tr('Нет отправок с известной датой','No dated sends')")
+                          .replace("tr('Нет сообщений с отметкой времени.','No timestamped messages.')",
+                                   "tr('Нет отправок с известным временем.','No sends with a recorded time.')")
+                          .replace("day.textContent+' '+value.textContent",
+                                   "day.textContent+': '+tr('отправлено ','sent ')+fmt(data[n][0])+', '+tr('получено ','received ')+fmt(data[n][1])"))
+                source = _improve_plot_semantics(source)
+                source = source.replace("function load(){\n", RECAP_RESUME_JS + "\nfunction load(){\n  const requestHint=recapAccountHint();\n", 1)
+                source = REVIEW_GUARD_JS + "\n" + source.replace(
+                    "    render(data)", "    const checked=reviewSnapshot(data); if(!checked)return failure(true);"
+                    " if(recapAccountHint()!==requestHint)return failure(false);"
+                    " render(checked); protectResumedReport(checked,requestHint)"
+                )
+            html = html.replace(f'<script src="{name}"></script>', "<script>" + source + "</script>")
+        html = _optimize_atlas(_apply_web_layout(html)).replace("</style>", TG_UX_CSS + RECAP_RESUME_CSS + "</style>", 1)
+        html = html.replace("</body>", "<script>" + TG_UX_JS + "</script></body>", 1)
         licenses = "\n".join(escape(blob.decode()) for name, blob in assets.items() if name.endswith(".txt"))
         return html.replace("</body>", f"<template>{licenses}</template></body>")
 
@@ -2017,6 +2252,7 @@ class Statistics(loader.Module):
         (dist / "health").mkdir(parents=True, exist_ok=True)
         (dist / "health" / "index.html").write_text(HEALTH, encoding="utf-8")
         (dist / "index.html").write_text(html, encoding="utf-8")
+        (root / "dist/index.html").write_text(ROOT_ROUTER, encoding="utf-8")
         endpoints = root / "tgcloud" / "endpoints"
         endpoints.mkdir(parents=True, exist_ok=True)
         source = "export default function () { return null; }"
@@ -2096,7 +2332,14 @@ class Statistics(loader.Module):
             if snapshot.exists():
                 remote = json.loads(await asyncio.to_thread(snapshot.read_text, encoding="utf-8"))
                 manifest = remote["manifest"]
+                existing_root = manifest.get("index.html")
+                if (existing_root is not None and existing_root.get("hash") not in ROOT_HASHES
+                    or any(r.get("from") in {"/", "/index.html", "/*", "*"}
+                           for r in (remote.get("config") or {}).get("redirects", []))):
+                    self._hosting_status = "conflict"
+                    raise FileExistsError("serverless root is already in use")
                 files = {
+                    "index.html": ROOT_ROUTER,
                     "Feroku/Statistics/index.html": html,
                     "Feroku/Statistics/health/index.html": HEALTH,
                 }
@@ -2127,15 +2370,34 @@ class Statistics(loader.Module):
         self._flush()
         return True
 
+    def _binding_key(self):
+        bot = getattr(getattr(self, "inline", None), "bot_id", None)
+        root = self._root_url()
+        if not self._owner or not isinstance(bot, int) or bot <= 0 or not root:
+            return None
+        return f"binding-v1:{self._owner}:{bot}:{urlsplit(root).hostname}"
+
+    def _binding(self):
+        key = self._binding_key()
+        return self._db.get("FerokuServerless", key, {}) if key else {}
+
     def _app_link(self):
+        key = self._binding_key()
+        bot = getattr(getattr(self, "inline", None), "bot_username", "") or ""
+        if not key or not re.fullmatch(r"[a-zA-Z0-9_]+", bot.lstrip("@")):
+            return None
         link = self.config["MINI_APP_LINK"] or ""
         match = re.fullmatch(r"https://t[.]me/([a-zA-Z0-9_]+)/([a-zA-Z0-9_]+)/?", link)
-        bot = getattr(getattr(self, "inline", None), "bot_username", None)
-        if not link and bot:
-            return f"https://t.me/{bot.lstrip('@')}/statistics"
-        if not match or not bot or match[1].casefold() != bot.lstrip("@").casefold():
+        if not match or match[1].casefold() != bot.lstrip("@").casefold():
             return None
         return link.rstrip("/")
+
+    def _launch_link(self):
+        link = self._app_link()
+        if (link and self._url_status and self._url_status[0] == (link, self._root_url())
+            and self._url_status[2] == "verified" and self._binding().get("link") == link):
+            return link + "?startapp=statistics&mode=fullscreen"
+        return None
 
     @staticmethod
     def _matches_url(actual, expected):
@@ -2156,7 +2418,7 @@ class Statistics(loader.Module):
         try:
             info = await self._client(functions.messages.GetBotAppRequest(app=app, hash=0))
         except BadRequestError as exc:
-            if not self.config["MINI_APP_LINK"] and exc.message in {
+            if exc.message in {
                 "BOT_APP_INVALID",
                 "BOT_APP_SHORTNAME_INVALID",
             }:
@@ -2179,22 +2441,18 @@ class Statistics(loader.Module):
 
     def _save_binding(self, link, expected, status):
         self._url_status = ((link, expected), time.monotonic(), status)
-        if status == "unconfirmed":
-            return
-        self._data["mini_app"] = dict(link=link, url=expected, configured=status == "verified")
-        self._dirty = True
-        self._flush()
+        if status == "verified" and self._binding_key():
+            value = {"link": link, "root": expected}
+            if self._binding() != value and self._db.set("FerokuServerless", self._binding_key(), value) is False:
+                raise RuntimeError("Could not save shared Mini App binding")
 
     async def _check_url(self, refresh=False):
         async with self._url_lock:
             link = self._app_link()
-            expected = self._base_url()
+            expected = self._root_url()
+            scope = self._binding_key()
             if not link or not expected:
                 return "no_link"
-            binding = self._data.get("mini_app", {})
-            if not refresh and binding == dict(link=link, url=expected, configured=True):
-                self._url_status = ((link, expected), time.monotonic(), "verified")
-                return "verified"
             if not refresh and self._url_status:
                 key, when, status = self._url_status
                 if key == (link, expected) and time.monotonic() - when < 300:
@@ -2203,229 +2461,955 @@ class Statistics(loader.Module):
                 status = await asyncio.wait_for(self._telegram_url_status(link, expected), 15)
             except Exception:
                 status = "unconfirmed"
+            if scope != self._binding_key() or link != self._app_link():
+                return "unconfirmed"
             self._save_binding(link, expected, status)
+            if status == "verified" and self.get("setup_notice_v1", False):
+                self.set("setup_notice_v1", False)
             return status
 
-    async def _botfather_card(self, conv, bot, link):
-        sent = await conv.send_message("/myapps")
-        listing = await conv.get_response(sent)
-        if listing.sender_id != bot.id or listing.raw_text.strip() != "Choose a web app:":
-            return None
-        username, short_name = link.split("/")[-2:]
-        label = f"{short_name} @{username}".casefold()
-        buttons = [
-            button
-            for row in (listing.buttons or [])
-            for button in row
-            if button.text.strip().casefold() == label
-        ]
-        if len(buttons) != 1:
-            return None
-        edit = asyncio.ensure_future(conv.get_edit(sent))
-        try:
-            await buttons[0].click()
-            card = await edit
-        finally:
-            edit.cancel()
-            await asyncio.gather(edit, return_exceptions=True)
-        if card.id != listing.id or card.sender_id != bot.id:
-            return None
-        direct = re.search(r"^Direct Link:\s*(https://\S+)", card.raw_text, re.M)
-        if not direct or direct[1].rstrip("/").casefold() != link.casefold():
-            return None
-        return card
-
-    async def _check_botfather(self, call, period):
-        if call.sender_id != self._owner:
-            return
-        await self._edit(call, self.strings["checking_bot"], reply_markup=[])
-        status = "unconfirmed"
-        try:
-            link = self._app_link()
-            expected = self._base_url()
-            if link and expected:
-                bot = await asyncio.wait_for(self._client.get_entity("BotFather"), 15)
-                if bot.bot and bot.verified and bot.username.casefold() == "botfather":
-                    async with self._client.conversation(bot, timeout=15, exclusive=True) as conv:
-                        card = await asyncio.wait_for(self._botfather_card(conv, bot, link), 30)
-                    addr = re.search(r"^Web App URL:\s*(https://\S+)", card.raw_text, re.M) if card else None
-                    if addr:
-                        status = "verified" if self._matches_url(addr[1], expected) else "different"
-                        self._save_binding(link, expected, status)
-        except Exception as exc:
-            logger.warning("Statistics BotFather check: %s", type(exc).__name__)
-        await self._edit(call, self.strings[status], reply_markup=[[self._button("back", self._cloud, period)]])
-
-    async def _register_statistics(self, call, period):
+    async def _cloud(self, call, period, publish=False, refresh=False):
         if getattr(call, "sender_id", None) != self._owner:
             return
-        await self._edit(call, self.strings["checking_bot"], reply_markup=[])
-        result = "stopped"
-        try:
-            async with self._cloud_lock:
-                if self.config["MINI_APP_LINK"]:
-                    result = "exists"
-                elif self._base_url() and await self._healthy():
-                    status = await self._check_url(refresh=True)
-                    if status == "missing_app":
-                        result = await self._new_statistics_app()
-                    else:
-                        result = status
-                else:
-                    result = "hosting_down"
-        except Exception as exc:
-            logger.warning("Statistics registration stopped: %s", type(exc).__name__)
-        if result == "registered":
-            await self._cloud(call, period, refresh=True)
-        else:
-            await self._edit(call, self.strings[result], reply_markup=[[self._button("back", self._cloud, period)]])
-
-    async def _new_statistics_app(self):
-        username = self.inline.bot_username.lstrip("@")
-        url = self._base_url()
-        if not url or self.config["MINI_APP_LINK"]:
-            return "exists"
-        cover = Path.cwd() / "Storage" / "Statistics" / "WebApp.jpg"
-        if not cover.is_file():
-            return "stopped"
-        bot = await asyncio.wait_for(self._client.get_entity("BotFather"), 15)
-        if not (bot.bot and bot.verified and bot.username.casefold() == "botfather"):
-            return "stopped"
-        async with self._client.conversation(bot, timeout=20, exclusive=True) as conv:
-
-            async def ask(value):
-                sent = (
-                    await conv.send_file(str(value), force_document=False)
-                    if isinstance(value, Path)
-                    else await conv.send_message(value)
-                )
-                reply = await conv.get_response(sent)
-                if reply.sender_id != bot.id or not reply.raw_text:
-                    raise ValueError
-                return reply
-
-            listing = await ask("/myapps")
-            if (
-                listing.buttons
-                or "/newapp" not in listing.raw_text
-                or not re.search(
-                    r"(?:no (?:web |mini )?apps|do not have any|don't have any|no applications)",
-                    listing.raw_text,
-                    re.I,
-                )
-            ):
-                return "exists"
-            finished = False
-            try:
-                reply = await ask("/newapp")
-                if reply.raw_text != "Alright, a new web app. Which bot will be offering the web app?":
-                    return "stopped"
-                choices = [
-                    b.text
-                    for row in (reply.buttons or [])
-                    for b in row
-                    if b.text.lstrip("@").lower() == username.lower()
-                ]
-                if len(choices) != 1:
-                    return "stopped"
-                for value, expected in (
-                    (
-                        choices[0],
-                        f"Creating a new web app for @{username}. Please enter a title for the web app.",
-                    ),
-                    ("Statistics", "Please enter a short description of the web app."),
-                    (
-                        "Personal Feroku activity reports, message counts and charts.",
-                        "Please upload a photo, 640x360 pixels.",
-                    ),
-                    (cover, "Now upload a demo GIF or send /empty to skip this step."),
-                    (
-                        "/empty",
-                        "No problem, you can always add a GIF later using the /editapp command. Now please send me the Web App URL that will be opened when users follow a web app direct link.",
-                    ),
-                ):
-                    reply = await ask(value)
-                    if reply.raw_text.strip().casefold() != expected.casefold():
-                        return "stopped"
-                if url != self._base_url() or self.config["MINI_APP_LINK"]:
-                    return "stopped"
-                prompt = (await ask(url)).raw_text.lower()
-                if "short name" not in prompt or not any(
-                    word in prompt for word in ("choose", "enter", "send", "provide")
-                ):
-                    return "stopped"
-                reply = await ask("statistics")
-                link = f"https://t.me/{username}/statistics"
-                if not re.search(re.escape(link) + r"(?![a-z0-9_/])", reply.raw_text, re.I):
-                    return "stopped"
-                finished = True
-                self.config["MINI_APP_LINK"] = link
-                self._url_status = None
-                return "registered"
-            finally:
-                if not finished:
-                    await ask("/cancel")
-
-    async def _cloud(self, call, period, publish=False, refresh=False):
-        t = self.strings
-        rows = [[self._button("back", self._page, "overview", period)]]
-        if not self._season(self._now()):
-            await self._edit(call, t["season"], reply_markup=rows)
-            return
-        url = self._base_url()
-        if not url:
-            await self._edit(call, t["configured"], reply_markup=rows)
-            return
-        await self._edit(call, t["deploy" if publish else "opening"], reply_markup=[])
-        status = await self._check_url(refresh)
-        ready = False
-        try:
-            async with self._cloud_lock:
-                ready = await self._ensure_app(period, True) if publish else await self._healthy()
-            hosting = "hosting_up" if ready else "hosting_down"
-        except FileExistsError:
-            hosting = "conflict"
-        except Exception as exc:
-            logger.warning("Statistics Mini App: %s", type(exc).__name__)
-            hosting = "publish_failed" if publish else "hosting_down"
-        lines = [
-            f"<b>{t['app']}</b>",
-            f"<blockquote>{t[status]}\n{t[hosting]}</blockquote>",
-            f"<code>{escape(url)}</code>",
-        ]
-        if status != "verified":
-            lines.append(t["notice"])
-            rows.insert(
-                0,
-                [
-                    {"text": "BotFather", "url": "https://t.me/BotFather", "style": "primary"},
-                    {
-                        "text": t["preview"],
-                        "url": "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Statistics/WebApp.jpg",
-                        "style": "primary",
-                    },
-                ],
-            )
-        link = self._app_link()
-        if link:
-            rows.insert(0, [self._button("verify_botfather", self._check_botfather, period)])
-        if ready and status == "missing_app" and not self.config["MINI_APP_LINK"]:
-            rows.insert(0, [self._button("register", self._register_statistics, period)])
-        if ready and link and status in ("verified", "needs_open"):
-            rows.insert(0, [{"text": t["open"], "url": link, "style": "success"}])
-        if ready:
-            lines.append(f"{t['snapshot']} · {self._data.get('snapshot', '-')}")
-        rows.insert(
-            0,
-            [
-                self._button("verify", self._cloud, period, False, True),
-                self._button("publish", self._cloud, period, True),
-            ],
-        )
-        await self._edit(call, "\n".join(lines), reply_markup=rows)
+        async with self._cloud_lock:
+            status, link = await self._prepare_recap(self._now())
+        text = f"<b>{self.strings['app']}</b>"
+        rows = [[{"text": self.strings["open"], "url": link}]] if link else []
+        if status in {"configured", "no_link", "different", "needs_open", "missing_app"}:
+            rows.append([{"text": self.strings["guide"], "url": SETUP_GUIDE}])
+        rows.append([self._button("back", self._page, "more", period)])
+        if not link:
+            text += "\n" + self.strings[status]
+        await self._edit(call, text, reply_markup=rows)
 
 
-HEALTH = "Feroku/Statistics/v6"
+def _improve_plot_semantics(source):
+    def edit(old, new):
+        nonlocal source
+        if source.count(old) != 1:
+            raise ValueError("Unexpected statistics story chart: " + old[:50])
+        source = source.replace(old, new, 1)
+
+    edit("function messages(d,v){", """
+function chartStart(d){
+  return Math.round((Date.parse(d.since+'T00:00:00Z')-Date.parse(d.start+'T00:00:00Z'))/864e5)
+}
+function chartSeen(row,i,from){return Boolean(row&&(i>=from||row[0]>0||row[1]>0))}
+function messages(d,v){""")
+    edit("const data=[],first=[]", "const data=[],first=[],last=[],observed=[],partial=[],from=chartStart(d)")
+    edit("first.push(i)\n      }\n      data[data.length-1][0]+=out", """first.push(i);last.push(i);observed.push(false);partial.push(false)
+      }
+      const bin=data.length-1
+      last[bin]=i
+      if(!chartSeen(d.series[i],i,from)){partial[bin]=true;return}
+      observed[bin]=true
+      data[data.length-1][0]+=out""")
+    edit("const max=Math.max(1,...data.flat())", """const left=observed.indexOf(true),right=observed.lastIndexOf(true)
+    if(left<0){add(panel,'p','muted',tr('За этот период нет наблюдений.','No observations in this period.'));return}
+    for(const entries of [data,first,last,observed,partial]){
+      entries.splice(right+1);entries.splice(0,left)
+    }
+    const largest=Math.max(0,...data.flat()),max=largest||1
+    const xAt=i=>data.length===1?180:i*360/Math.max(1,data.length-1)
+    const chunks=[]
+    observed.forEach((ok,i)=>{if(ok){if(!i||!observed[i-1])chunks.push([]);chunks[chunks.length-1].push(i)}})""")
+    begin=source.index("      const coords=data.map(")
+    end=source.index("\n    }).join('')",begin)
+    edit(source[begin:end], """      const color=k?'#bdbdbd':'#fff'
+      return chunks.map(indices=>{
+        const coords=indices.map(i=>xAt(i).toFixed(2)+','+(180-data[i][k]*172/max).toFixed(2)).join(' ')
+        if(indices.length===1){const [x,y]=coords.split(',');return '<circle cx="'+x+'" cy="'+y+'" r="'+(k?4:2)+'" fill="'+color+'"/>'}
+        return '<polyline points="'+coords+'" stroke="'+color+'" stroke-width="'+(k?1.7:2.1)+'"'+(k?' stroke-dasharray="4 3"':'')+' fill="none"/>'
+      }).join('')""")
+    edit("slider.value=peak(data.map(a=>a[0]))", "slider.value=peak(data.map((a,i)=>observed[i]?a[0]:-1))")
+    edit("marker.setAttribute('transform','translate('+n*360/Math.max(1,data.length-1)+' 0)')",
+         "marker.style.display=observed[n]?'':'none'\n      marker.setAttribute('transform','translate('+xAt(n)+' 0)')")
+    edit("if(!mode)day.textContent+=' - '+dateLabel(new Date(d.year,0,first[n+1]||d.series.length))",
+         """if(!mode&&last[n]>first[n])day.textContent+=' - '+dateLabel(new Date(d.year,0,last[n]+1))
+      if(!observed[n]){
+        value.textContent=tr('Нет наблюдений','No observations')
+        slider.setAttribute('aria-valuetext',day.textContent+': '+value.textContent);return
+      }
+      if(partial[n])day.textContent+=tr(' (часть периода)',' (partial)')""")
+    edit("i*45+'H360", "(8+i*43)+'H360")
+    edit("    legend(panel)\n  })\n  if(d.previous!=null)", """    legend(panel)
+    const key=panel.lastElementChild
+    key.querySelectorAll('i').forEach((el,k)=>{el.style.cssText='display:inline-block;width:17px;height:0;border-radius:0;background:none;vertical-align:middle;border-top:2px '+(k?'dashed #bdbdbd':'solid #fff')})
+    const axis=add(panel,'p','muted plot-scale',largest?tr('Шкала: от 0 до ','Scale: 0 to ')+fmt(largest):
+      tr('За этот период сообщения не записаны.','No messages recorded in this period.'))
+    axis.style.marginTop='8px'
+  })
+  if(d.previous!=null)""")
+    edit("const height=7+55*n/max", "const height=62*n/max")
+    edit("const time=add(center,'strong'),count=add(center,'small')", """const time=add(center,'strong'),count=add(center,'small')
+    center.style.inset='0 26%'
+    center.style.gridTemplateColumns='minmax(0,1fr)'
+    count.style.overflowWrap='anywhere'""")
+    edit("function select(i){\n      range.value=i", "function select(i,empty=false){\n      range.value=i")
+    edit("time.textContent=hour(i)\n      count.textContent=tr('Отправлено ','Sent ')+fmt(entries[i])",
+         """time.textContent=empty?String.fromCharCode(8212):hour(i)
+      count.textContent=empty?tr('Нет данных','No hourly data'):tr('Отправлено ','Sent ')+fmt(entries[i])
+      range.setAttribute('aria-valuetext',empty?tr('Нет отправок с известным временем','No timed sends'):hour(i)+': '+count.textContent)""")
+    edit("'rgba(217,222,230,'", "'rgba(222,222,222,'")
+    edit("select(peak(entries))", "select(peak(entries),!entries.some(Boolean))")
+    edit("tr('Дней с сообщениями','Active days')", "tr('Дней с отправками','Days you sent messages')")
+    edit("const first=new Date(d.year,0,1)", "const first=Date.UTC(d.year,0,1),from=chartStart(d)")
+    edit("Math.round((start-first)/86400000)", "(Date.UTC(d.year,m,1)-first)/86400000")
+    edit("label.textContent=dateLabel(start,{month:'long'})+' · '+fmt(d.months[m])",
+         """const known=counts.map((row,i)=>chartSeen(row,offset+i,from))
+    const none=tr('Нет наблюдений','No observations')
+    const has=known.some(Boolean)
+    label.textContent=dateLabel(start,{month:'long'})+' · '+(has?fmt(d.months[m]):none)
+    day.textContent=dateLabel(start,{month:'long'})
+    sent.textContent=has?'':none""")
+    edit("const index=peak(counts.map(a=>a[0]))",
+         """let index=-1
+    counts.forEach((row,i)=>{if(known[i]&&(index<0||row[0]>counts[index][0]||
+      (row[0]===counts[index][0]&&row[1]>counts[index][1])))index=i})""")
+    edit("b.disabled=!counts[i]", """b.disabled=!known[i]
+      b.setAttribute('aria-label',dateLabel(new Date(d.year,m,i+1))+': '+(known[i]?tr('Отправлено ','Sent ')+fmt(n):
+        (counts[i]?none:tr('Вне периода','Outside report period'))))""")
+    return source
+
+
+def _optimize_atlas(html):
+    if "function mountYearAtlas(" not in html:
+        return html
+    begin = "  const sky=add(label,'div','ridge')"
+    end = "  add(title,'h2','',heading)"
+    if html.count(begin) == html.count(end) == 1:
+        start = html.index(begin)
+        stop = html.index(end, start)
+        html = html[:start] + html[stop:]
+    return (html.replace(
+        "const fmt = n => Number(n || 0).toLocaleString(locale,{maximumFractionDigits:1})",
+        "const numberFormat=new Intl.NumberFormat(locale,{maximumFractionDigits:1}); "
+        "const fmt=n=>numberFormat.format(Number(n||0))", 1)
+        .replace("const dateLabel = (d,options={day:'numeric', month:'long'}) => d.toLocaleDateString(locale,options)",
+                 "const defaultDate={day:'numeric',month:'long'}; const dateFormats=new Map(); "
+                 "const dateLabel=(d,options=defaultDate)=>{const k=JSON.stringify(options); "
+                 "if(!dateFormats.has(k))dateFormats.set(k,new Intl.DateTimeFormat(locale,options)); "
+                 "return dateFormats.get(k).format(d)}", 1))
+
+
+def _apply_web_layout(html):
+    mount = "  postcard(d,v)\n  navigation()\n}"
+    if html.count(mount) != 1 or html.count("function render(d){") != 1:
+        return html
+    return (html.replace("</style>", WEB_LAYOUT_CSS + "</style>", 1)
+            .replace("function render(d){", WEB_LAYOUT_JS + "\nfunction render(d){", 1)
+            .replace(mount, "  postcard(d,v)\n  mountYearAtlas(d,v)\n}", 1))
+
+WEB_LAYOUT_CSS = r"""
+html[data-atlas-view]{scroll-behavior:auto;--atlas-line:#3c3c3c;--atlas-muted:#b8b8b8;--atlas-pad:clamp(16px,5.5vw,36px);--atlas-top:calc(var(--top) + 70px)}
+.atlas-shell{width:100%;isolation:isolate}
+html[data-atlas-view]:not([data-atlas-view=cover]) #cover{position:fixed;inset:0;transform:translateX(-104%);visibility:hidden;pointer-events:none;width:100vw}
+.atlas-rail{display:none}
+html[data-atlas-view] #contents::after{display:none}
+html[data-atlas-view] #contents:not([data-index=""])::after{display:block}
+html[data-atlas-view] .toolbar{display:flex;justify-content:flex-start;gap:8px}
+html[data-atlas-view] #contents{order:0}
+html[data-atlas-view] #snow,html[data-atlas-view] #share{order:1;margin-inline-start:auto}
+.atlas-return{order:-1}
+html[data-atlas-view] .atlas-return{flex-direction:row-reverse;gap:2px;background:#ededed;color:#151515;border-color:#ededed;padding:0 12px 0 7px}
+.atlas-return svg{width:18px;height:18px}
+html:not([data-atlas-view=cover])[data-atlas-view] header{background:#0d0d0df7;padding-bottom:8px;border-bottom:1px solid #252525}
+html:not([data-atlas-view=cover])[data-atlas-view] .toolbar button{border-radius:8px}
+html[data-atlas-view] .toolbar button svg{flex-shrink:0}
+#atlas,.atlas-shell .chapter{width:100%;max-width:1180px;margin:0 auto;padding:var(--atlas-top) max(var(--atlas-pad),var(--ef-safe-r,0px)) calc(30px + var(--bottom)) max(var(--atlas-pad),var(--ef-safe-l,0px))}
+#atlas{display:grid;align-content:start;gap:26px}
+.atlas-paper{background:#e9e9e9;color:#111;min-width:0;padding:16px clamp(16px,4.7vw,34px) 20px;position:relative;overflow-wrap:anywhere}
+.atlas-edition{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #a6a6a6;padding-bottom:8px;color:#434343;font:650 12px/1.35 Manrope,sans-serif}
+.atlas-headline{font:500 clamp(41px,10.7vw,69px)/.98 Story,Georgia,serif;letter-spacing:-.043em;margin:19px 0 7px}
+.atlas-period{font:500 13px/1.5 Manrope,sans-serif;color:#555}
+.atlas-score{display:grid;grid-template-columns:minmax(0,1.56fr) minmax(0,1fr);align-items:end;gap:12px;padding:24px 0 15px}
+.atlas-caption,.atlas-metrics dt{font:600 12px/1.4 Manrope,sans-serif;color:#484848}
+.atlas-number{display:block;font:650 clamp(30px,8.2vw,58px)/1.14 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.05em;overflow-wrap:anywhere}
+.atlas-score-text{min-width:0;container-type:inline-size}
+.atlas-wide-total{grid-template-columns:1fr}
+.atlas-wide-total .atlas-mini-chart{display:none}
+@supports(width:1cqw){.atlas-number{white-space:nowrap;font-size:clamp(16px,min(30cqw,calc(154cqw / var(--digits,6))),58px)}}
+.atlas-number.atlas-number-long{font-size:clamp(22px,6.3vw,39px)}
+.atlas-mini-chart{min-width:0;margin:0}.atlas-chart-label{font-size:10px;font-weight:600;line-height:1.35;color:#4e4e4e;display:block;margin-top:3px;overflow-wrap:normal}
+.atlas-spark{display:grid;align-items:end;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;height:42px;border-bottom:1px solid #929292;padding-bottom:2px}
+.atlas-spark i{height:var(--height);background:#888}
+.atlas-spark i[data-active=true]{min-height:2px}
+.atlas-spark .peak{background:#1b1b1b}
+.atlas-no-months{border-bottom-style:dashed}
+.atlas-metrics{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #aaa;margin:0;padding-top:13px;gap:12px}
+.atlas-metrics div{min-width:0}
+.atlas-metrics dd{color:#151515;font:650 clamp(19px,5.5vw,30px)/1.2 Manrope,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.035em;text-align:left;overflow-wrap:anywhere;margin-top:3px}
+.atlas-directory{min-width:0}
+.atlas-directory-head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid #5b5b5b;padding:0 0 8px;gap:12px}
+.atlas-directory-head h3{margin:0;font:500 clamp(28px,7vw,37px)/1 Story,Georgia,serif}
+.atlas-directory-head span,.atlas-order{font:600 12px/1.2 Manrope,sans-serif;color:#aaa;font-variant-numeric:tabular-nums}
+.atlas-list{padding:0;margin:0;list-style:none}
+.atlas-list-row{display:grid;width:100%;grid-template-columns:2ch minmax(0,1fr) 22px;gap:13px;align-items:center;text-align:left;padding:13px 0;border-bottom:1px solid #383838}
+.atlas-row-copy{display:grid;gap:2px}
+.atlas-row-copy strong{font:650 clamp(15px,4.1vw,18px)/1.32 Manrope,sans-serif;color:#f4f4f4}
+.atlas-row-copy small{color:#b4b4b4;font-weight:450;font-size:12px;line-height:1.35}
+.atlas-list-row svg,.atlas-next svg,.atlas-card-action svg{width:18px;height:18px}
+.atlas-side-actions{padding-top:15px}
+.atlas-card-action{display:inline-flex;align-items:center;gap:9px;min-height:44px;background:#222;border:1px solid #4d4d4d;border-radius:8px;padding:8px 12px}
+.atlas-card-action svg{order:-1}
+.atlas-shell .chapter{display:block;min-height:65svh;background:#0d0d0d}
+.atlas-shell .chapter .intro,.atlas-shell .chapter .inner,.atlas-chapter-foot{max-width:740px;width:100%;margin-inline:auto}
+.atlas-shell .chapter .intro{position:static;animation:none;translate:none}
+.atlas-shell .chapter .inner{animation:none;translate:none}
+.atlas-shell .chapter .folio{min-height:0;border-bottom:0;font-weight:600;letter-spacing:.02em;text-transform:none;color:#b8b8b8;font-size:12px;margin:0 0 8px;line-height:1.5}
+.atlas-shell .chapter .ridge{display:none}
+.atlas-shell .chapter h2{margin-bottom:10px;font-size:clamp(39px,10.7vw,65px);line-height:1.02}
+.atlas-shell .chapter .lead{max-width:48ch;color:#bdbdbd;font-size:14px;line-height:1.55;margin-bottom:12px}
+.atlas-shell .pair{margin:17px 0 18px;background:transparent;border-radius:0;border:0;border-block:1px solid #4a4a4a}
+.atlas-shell .pair>div{padding:11px 6px 12px 0}.atlas-shell .pair>div+div{border:0;padding-left:9px}
+.atlas-shell .pair strong{font-weight:620;font-size:clamp(22px,6.8vw,40px);font-variant-numeric:tabular-nums}
+.atlas-shell .pair small{margin-top:3px}
+.atlas-shell .chapter .line,.atlas-shell .chapter .legend{gap:12px}
+.atlas-shell .chapter dt{min-width:0}.atlas-shell .chapter dd{min-width:0;overflow-wrap:anywhere}
+.atlas-shell .chapter .line{align-items:baseline}
+.atlas-chapter-foot{margin-top:28px;border-top:1px solid #5b5b5b}
+.atlas-next{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:16px;width:100%;padding:14px 0}
+.atlas-next span{display:grid;gap:3px}.atlas-next small{color:#aaa;font-size:12px}.atlas-next strong{font:550 22px/1.1 Story,serif}
+html[data-atlas-view] nav .atlas-menu-row:before{content:attr(data-number)}
+html[data-atlas-view] nav .atlas-menu-row[aria-current=page]{background:#eaeaea;color:#111}
+html[data-atlas-view] nav .atlas-menu-row[aria-current=page]:before{color:#444}
+html[data-atlas-view] main :is(h1,h2):focus{outline:none}
+@media(min-width:740px) and (max-width:959px){
+ #atlas{max-width:820px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px}
+ .atlas-paper{align-self:start}
+}
+@media(min-width:960px){
+ html[data-atlas-view]:not([data-atlas-view=cover]) .atlas-shell{width:min(1180px,100%);margin:auto;display:grid;grid-template-columns:clamp(182px,18vw,232px) minmax(0,1fr);column-gap:clamp(22px,3vw,46px);padding-inline:max(26px,var(--ef-safe-l,0px)) max(26px,var(--ef-safe-r,0px))}
+ .atlas-shell main{min-width:0}
+ html[data-atlas-view]:not([data-atlas-view=cover]) .atlas-rail{display:flex;flex-direction:column;align-self:start;position:sticky;top:calc(var(--top) + 73px);margin-top:calc(var(--top) + 73px);max-height:calc(100svh - var(--top) - 85px);overflow-y:auto;scrollbar-width:thin;padding-right:15px;border-right:1px solid #393939}
+ .atlas-rail button{display:flex;align-items:center;gap:12px;text-align:left;width:100%;min-height:44px;padding:9px;border-radius:6px;color:#d4d4d4;font-size:14px}
+ .atlas-rail button[aria-current=page]{background:#e9e9e9;color:#111}.atlas-rail button[aria-current=page] .atlas-order{color:#555}
+ .atlas-rail-mark{display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:#ededed;font-weight:650;font-size:17px;padding-bottom:12px;border-bottom:1px solid #444;margin-bottom:10px}
+ .atlas-rail-mark span,.atlas-rail-label{color:#aaa;font-weight:550;font-size:12px}
+ .atlas-rail-label{margin:18px 9px 5px}
+ .atlas-rail .atlas-rail-home{margin-top:12px;border-top:1px solid #353535;border-radius:0;color:#bfbfbf}
+ #atlas,.atlas-shell .chapter{padding-inline:0;padding-top:calc(var(--top) + 74px)}
+ .atlas-shell .chapter .intro,.atlas-shell .chapter .inner,.atlas-chapter-foot{margin-inline:0}
+ html[data-atlas-view] .toolbar{width:min(1128px,100%);max-width:1128px}
+ .atlas-shell .chapter .inner{max-width:720px}
+}
+@media(min-width:960px){
+ html[data-atlas-view=atlas]:not([data-atlas-view=cover]) .atlas-shell{display:block;width:min(1180px,100%)}
+ html[data-atlas-view=atlas] .atlas-rail{display:none}
+ #atlas{grid-template-columns:minmax(0,.98fr) minmax(0,1.02fr);gap:clamp(28px,5vw,60px)}
+ .atlas-paper{position:sticky;align-self:start;top:calc(var(--top) + 74px)}
+ html:not([data-atlas-view=cover])[data-atlas-view] #share{width:auto;padding:0 12px;gap:8px}
+ html:not([data-atlas-view=cover])[data-atlas-view] #share:after{content:attr(aria-label);font-size:13px;font-weight:600}
+}
+@media(min-width:1180px){
+ #atlas{grid-template-columns:minmax(340px,.98fr) minmax(330px,1.02fr);gap:clamp(30px,5vw,60px)}
+ .atlas-paper{position:sticky;align-self:start;top:calc(var(--top) + 74px)}
+}
+@media(orientation:portrait) and (max-width:740px){
+ #cover .title{top:max(17%,calc(var(--top) + 52px))}
+}
+@media(orientation:portrait) and (max-height:700px){
+ #cover{min-height:0;height:100vh;height:100svh}
+ #cover .title{top:max(13svh,calc(var(--top) + 52px))}
+ #cover h1{font-size:clamp(67px,14svh,95px)}
+ #cover #status{bottom:max(10px,var(--bottom));gap:5px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ .atlas-headline{font-size:clamp(35px,5vw,48px);margin-top:11px}
+ .atlas-score{padding-block:12px 10px}.atlas-number{font-size:clamp(26px,4.6vw,43px)}
+ .atlas-paper{padding-block:12px 11px}.atlas-metrics{padding-top:8px}.atlas-metrics dd{font-size:19px}
+ #cover{height:max(310px,100svh);min-height:0}#cover .title{top:16%}
+ #cover h1{font-size:clamp(64px,25svh,106px)}
+ #cover .title p{margin-top:3px;font-size:15px}
+ #cover #status{bottom:max(7px,var(--ef-safe-b,0px));gap:2px}
+ #cover #status small{font-size:11px}
+ #atlas,.atlas-shell .chapter{padding-top:calc(var(--top) + 65px)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .atlas-arrive:not(#cover){animation:atlas-turn .19s ease-out}
+ @keyframes atlas-turn{from{opacity:.9;transform:translateY(4px)}to{opacity:1;transform:none}}
+}
+@media(hover:hover){
+ .atlas-list-row:hover,.atlas-next:hover{background:#1b1b1b}
+ .atlas-rail button:not([aria-current]):hover,.atlas-menu-row:not([aria-current]):hover{background:#242424}
+}
+@media(max-width:520px) and (orientation:portrait){
+ #postcard[open]{padding-inline:14px}
+}
+@media(min-width:600px) and (max-height:520px) and (orientation:landscape){
+ #postcard[open]{
+  width:min(660px,92vw);display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr);
+  grid-template-areas:"picture title" "picture download" "picture help";gap:6px 20px;
+  padding:12px 17px;text-align:left;align-content:center;
+ }
+ #postcard[open] form{grid-area:title;align-self:end;margin:0}
+ #postcard[open] img{grid-area:picture;justify-self:center;align-self:center;max-width:100%;width:auto;
+  max-height:calc(100vh - var(--top) - var(--bottom) - 44px);max-height:calc(100dvh - var(--top) - var(--bottom) - 44px);margin:0}
+ #postcard[open] a{grid-area:download;align-self:center;text-align:center;min-height:44px}
+ #postcard[open] small{grid-area:help;align-self:start;margin:0;line-height:1.45}
+}
+html:not([data-atlas-view=cover])[data-atlas-view] header{background:#0d0d0d}
+html[data-atlas-view] .atlas-return{background:transparent;color:#e5e5e5;border-color:#494949}
+.atlas-shell .chapter .folio{align-items:center;gap:14px}
+.atlas-shell .chapter .folio:after{content:'';margin-left:auto;width:calc(var(--atlas-count,7)*12px - 3px);height:5px;
+ background:linear-gradient(#e7e7e7 0 0) calc(var(--atlas-step,0)*12px) center/9px 5px no-repeat,
+ repeating-linear-gradient(to right,#686868 0 9px,transparent 9px 12px) left center/100% 2px no-repeat}
+.atlas-chapter-foot{border-top:0}
+.atlas-next{padding:10px 0 11px;border-block:1px solid #525252;min-height:64px}
+.atlas-next strong{font:600 clamp(17px,4.7vw,21px)/1.2 Manrope,sans-serif;letter-spacing:-.02em}
+.atlas-next svg{box-sizing:content-box;background:#e7e7e7;color:#121212;border-radius:50%;width:17px;height:17px;padding:8px;flex-shrink:0}
+.atlas-rail button[aria-current=page]{background:#252525;border-radius:0;color:#f7f7f7;box-shadow:inset 2px 0 #e7e7e7}
+.atlas-rail button[aria-current=page] .atlas-order{color:#d7d7d7}
+@media(max-width:480px){html[data-atlas-view] #contents:not([data-index=""])::after{display:none}}
+@media(min-width:960px){.atlas-shell .chapter .intro,.atlas-chapter-foot{max-width:720px}}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){.atlas-next svg,.atlas-list-row svg{transition:transform .15s ease-out}.atlas-next:hover svg,.atlas-list-row:hover svg{transform:translateX(2px)}}
+html[data-atlas-view] .toolbar{container:atlas-tools / inline-size}
+.atlas-return span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:739px){html[data-atlas-view] #share,html[data-atlas-view] #snow{flex:0 0 44px}}
+@container atlas-tools (max-width:16em){
+ html[data-atlas-view] .atlas-return{width:44px;min-width:44px;flex:0 0 44px;padding:0;justify-content:center}
+ .atlas-return span{display:none}
+}
+.atlas-paper{container:atlas-paper / inline-size}
+.atlas-shell .chapter{container:atlas-chapter / inline-size}
+.atlas-shell .chapter h2,.atlas-shell .chapter dt,.atlas-shell .pair small{overflow-wrap:anywhere}
+.atlas-shell .chapter h2{hyphens:auto}
+.atlas-shell .chapter .line dd{flex-shrink:0;max-width:55%}
+@container atlas-paper (max-width:14em){
+ .atlas-score{grid-template-columns:minmax(0,1fr);gap:10px}
+ .atlas-score .atlas-number{white-space:normal}
+ .atlas-spark{max-width:12em}
+ .atlas-metrics dt{overflow-wrap:anywhere}
+}
+@container atlas-chapter (max-width:13em){
+ .atlas-shell .pair{grid-template-columns:minmax(0,1fr)}
+ .atlas-shell .pair>div+div{border-top:1px solid #444;padding-left:0}
+ .atlas-shell .tabs,.atlas-shell .week{flex-wrap:wrap}
+ .atlas-shell .tabs button,.atlas-shell .week button{flex:1 1 max-content;min-width:min-content;padding-inline:.18em}
+}
+html[data-atlas-view=cover] .atlas-shell{container:atlas-cover-shell / inline-size}
+@media(orientation:portrait) and (min-height:701px){
+ @container atlas-cover-shell (max-width:15em){
+  #cover h1{scale:.72}
+ }
+}
+@media(orientation:landscape) and (max-height:520px){
+ @container atlas-cover-shell (max-width:34em){
+  #cover{grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;align-items:center;gap:12px;
+   padding:calc(var(--top) + 52px) max(var(--pad),var(--ef-safe-r,0px)) max(8px,var(--bottom)) max(var(--pad),var(--ef-safe-l,0px));
+   min-height:100svh;height:auto}
+  #cover .title,#cover #status{position:relative;inset:auto;width:100%;min-width:0}
+  #cover .title p{overflow-wrap:anywhere}
+ }
+}
+"""
+
+WEB_LAYOUT_JS = r"""
+function mountYearAtlas(d,v){
+  const root=document.documentElement, cover=q('#cover'), main=q('main'), toolbar=q('.toolbar');
+  const sections=Array.from(main.querySelectorAll('section.chapter'));
+  const modal=q('dialog:not(#postcard)'), contents=q('#contents'), share=q('#share'), snow=q('#snow');
+  const indexName=tr('Обзор','Overview'), chapterName=tr('Главы','Chapters'), backName=tr('К обзору','Back to overview');
+  const chapterIds=sections.map(el=>el.id), names=Object.fromEntries(sections.map((el,i)=>[el.id,titles[i+1]]));
+  names.cover=tr('Обложка','Cover'); names.atlas=indexName;
+  const monthValues=Array.from({length:12},(_,i)=>Math.max(0,Number(d.months?.[i])||0));
+  const monthEnd=Math.max(0,Math.min(11,dateOf(d.end).getMonth()));
+  const monthStart=Math.max(0,Math.min(monthEnd,dateOf(d.start).getMonth()));
+  const last=dateOf(d.end), first=dateOf(d.start), since=dateOf(d.since);
+  const imported=new Set();
+  if(first<since){
+    const epoch=Date.parse(d.start+'T00:00:00Z'), span=1+(Date.parse(d.end+'T00:00:00Z')-epoch)/86400000;
+    for(let i=0,n=Math.min(d.series?.length||0,366,span);i<n;i++){
+      const row=d.series[i];if(row&&(row[0]>0||row[1]>0))imported.add(new Date(epoch+i*86400000).getUTCMonth());
+    }
+  }
+  const tracked=monthValues.map((n,i)=>i>=monthStart&&i<=monthEnd&&
+    (n>0||imported.has(i)||new Date(d.year,i+1,0,23,59,59)>=since));
+  const maxMonth=Math.max(0,...monthValues.filter((_,i)=>tracked[i]));
+  const monthLabel=i=>dateLabel(new Date(d.year,i,15),{month:'long'});
+  const prettyDate=t=>dateLabel(t,{month:'short',day:'numeric'});
+  const dates=prettyDate(first)+' '+String.fromCharCode(0x2013)+' '+prettyDate(last);
+  const meta={
+    messages:tr('Отправленные и полученные','Sent and received'),
+    calendar:tr('Активные дни и серии','Active days and streaks'),
+    rhythm:tr('По часам и дням недели','By hour and weekday'),
+    dialogues:tr('Личные чаты, группы и каналы','Direct chats, groups and channels'),
+    media:tr('Фото, голосовые и файлы','Photos, voice notes and files'),
+    automation:tr('Команды, модули и инлайн','Commands, modules and inline'),
+    final:tr('Главные числа и снимок аккаунта','Key figures and account snapshot')
+  };
+  const views=new Map([[cover.id,cover],...sections.map(el=>[el.id,el])]);
+  const shell=document.createElement('div'); shell.className='atlas-shell'; main.before(shell); shell.append(main);
+  const rail=document.createElement('aside');rail.className='atlas-rail';rail.setAttribute('aria-label',tr('Навигация по отчёту','Report navigation'));shell.prepend(rail);
+  const atlas=document.createElement('section');atlas.id='atlas';atlas.hidden=true;cover.after(atlas);views.set('atlas',atlas);
+  const back=button(toolbar,'',()=>go('atlas'),'atlas-return');add(back,'span','',tr('К обзору','Overview'));back.id='atlas-return';back.setAttribute('aria-label',backName);
+  icon(back,'M14.5 5.5 8 12l6.5 6.5');toolbar.prepend(back);
+  const tocButtons=[], routeButtons=[], atlasButtons=new Map();
+  const slice=(id)=>chapterIds.indexOf(id)+1;
+  const routeButton=(host,label,id,cls='')=>{
+    const b=button(host,label,()=>go(id),cls);b.dataset.atlasRoute=id;
+    routeButtons.push(b);return b;
+  };
+  const mark=add(rail,'div','atlas-rail-mark','Execute Forge');
+  add(mark,'span','',String(d.year));
+  routeButton(rail,names.atlas,'atlas','atlas-rail-index');
+  add(rail,'p','atlas-rail-label',chapterName);
+  for(const id of chapterIds){
+    const row=routeButton(rail,'',id,'atlas-rail-row');
+    add(row,'span','atlas-order',pad(slice(id)));add(row,'span','',names[id]);
+  }
+  routeButton(rail,names.cover,'cover','atlas-rail-home');
+  const paper=add(atlas,'div','atlas-paper');
+  const edition=add(paper,'div','atlas-edition'); add(edition,'span','','Execute Forge');add(edition,'span','',String(d.year));
+  const headline=add(paper,'h2','atlas-headline',tr('Год в цифрах','The year in numbers'));
+  const period=add(paper,'p','atlas-period',dates);
+  if(since>first&&since<=last){
+    period.append(document.createTextNode(' · '+tr('сбор с ','tracking since ')+prettyDate(since)));
+  }
+  const score=add(paper,'div','atlas-score');
+  const scoreText=add(score,'div','atlas-score-text');
+  add(scoreText,'span','atlas-caption',tr('Отправлено сообщений','Messages sent'));
+  const total=add(scoreText,'strong','atlas-number',fmt(v.messages));
+  scoreText.style.setProperty('--digits',String(Math.max(4,total.textContent.length)));
+  if(total.textContent.length>9){total.classList.add('atlas-number-long');score.classList.add('atlas-wide-total')}
+  const figure=add(score,'figure','atlas-mini-chart');
+  const chart=add(figure,'div','atlas-spark');chart.setAttribute('aria-hidden','true');
+  if(maxMonth>0){
+    for(let i=0;i<12;i++){
+      const bar=add(chart,'i'), inPeriod=tracked[i];bar.dataset.active=String(inPeriod&&monthValues[i]>0);
+      bar.dataset.observed=String(inPeriod);
+      bar.style.setProperty('--height',(inPeriod?Math.max(0,Math.min(100,monthValues[i]/maxMonth*100)):0)+'%');
+      if(inPeriod&&monthValues[i]===maxMonth)bar.classList.add('peak');
+    }
+  }else{
+    chart.classList.add('atlas-no-months');
+  }
+  const cap=add(figure,'figcaption','atlas-chart-label',maxMonth>0?tr('По месяцам','By month'):tr('Нет отправок с известной датой','No dated sends'));
+  const peaks=[];
+  if(maxMonth>0){
+    for(let i=monthStart;i<=monthEnd;i++)if(tracked[i]&&monthValues[i]===maxMonth)peaks.push(i);
+    const month=monthLabel(peaks[0]);
+    cap.textContent=peaks.length===1?tr('Пик: ','Peak: ')+month:tr('Пик в '+peaks.length+' месяцах',peaks.length+' months tied');
+  }
+  const zero=[], unknown=[];
+  monthValues.forEach((n,i)=>{if(!tracked[i])unknown.push(monthLabel(i));else if(n===0)zero.push(monthLabel(i))});
+  let desc=tr('Отправлено по месяцам. ','Messages sent by month. ')+cap.textContent;
+  if(maxMonth>0)desc+=' · '+fmt(maxMonth);
+  if(peaks.length>1)desc+='. '+tr('Месяцы пика: ','Peak months: ')+peaks.map(monthLabel).join(', ');
+  if(zero.length)desc+='. '+tr('Без зарегистрированных отправок: ','Observed zero sends: ')+zero.join(', ');
+  if(unknown.length)desc+='. '+tr('Нет наблюдений: ','Not observed: ')+unknown.join(', ');
+  figure.setAttribute('role','img');figure.setAttribute('aria-label',desc);figure.title=desc;
+  const metrics=add(paper,'dl','atlas-metrics');
+  for(const [label,value] of [[tr('Дней с отправками','Days with sent messages'),d.active],[tr('Активных диалогов','Active chats'),v.active]]){
+    const cell=add(metrics,'div');add(cell,'dt','',label);add(cell,'dd','',fmt(value));
+  }
+  const index=add(atlas,'div','atlas-directory');
+  const titleRow=add(index,'div','atlas-directory-head');add(titleRow,'h3','',chapterName);add(titleRow,'span','',String(sections.length));
+  const list=add(index,'ol','atlas-list');
+  for(const id of chapterIds){
+    const row=routeButton(add(list,'li'),'',id,'atlas-list-row');atlasButtons.set(id,row);
+    const order=add(row,'span','atlas-order',pad(slice(id)));order.setAttribute('aria-hidden','true');
+    const words=add(row,'span','atlas-row-copy');add(words,'strong','',names[id]);add(words,'small','',meta[id]||'');
+    icon(row,'M5 12h13m-5-5 5 5-5 5');
+  }
+  const sideline=add(index,'div','atlas-side-actions');
+  const postcardAction=button(sideline,tr('Открытка года','Year postcard'),()=>share.click(),'atlas-card-action');
+  icon(postcardAction,'M4 5h16v14H4zM4 15l4-4 4 3 3-4 5 5');
+  shell.style.setProperty('--atlas-count',String(sections.length));
+  for(const [i,el] of sections.entries()){
+    el.style.setProperty('--atlas-step',String(i));
+    const folio=el.querySelector('.folio span'); if(folio)folio.textContent=tr('Глава ','Chapter ')+pad(i+1)+' / '+pad(sections.length);
+    const h=el.querySelector('h2'); h.tabIndex=-1;
+    const foot=add(el,'div','atlas-chapter-foot');
+    const nextId=chapterIds[i+1]||'atlas';
+    const b=routeButton(foot,'',nextId,'atlas-next');
+    const wording=add(b,'span');add(wording,'small','',nextId==='atlas'?tr('Завершение отчёта','End of report'):tr('Следующая глава','Next chapter'));
+    add(wording,'strong','',nextId==='atlas'?backName:names[nextId]);icon(b,'M4 12h15m-6-6 6 6-6 6');
+    const home=el.querySelector('.home');if(home)home.onclick=()=>go('cover');
+  }
+  const nav=modal.querySelector('nav');nav.replaceChildren();nav.setAttribute('aria-label',chapterName);
+  const tocTitle=modal.querySelector('strong');tocTitle.textContent=tr('Содержание','Contents'); modal.setAttribute('aria-label',tocTitle.textContent);
+  modal.querySelector('button').ariaLabel=tr('Закрыть','Close');
+  modal.onclick=e=>{if(e.target===modal)modal.close()};
+  for(const id of ['cover','atlas',...chapterIds]){
+    const b=button(nav,names[id],()=>{modal.close();go(id)},'atlas-menu-row');b.dataset.atlasRoute=id;
+    b.dataset.number=id==='cover'?'◌':id==='atlas'?'≡':pad(slice(id));
+    icon(b,'M6 12h12m-5-5 5 5-5 5');tocButtons.push(b);
+  }
+  let current=null,scrollIndex=0;
+  function go(id,initial=false){
+    if(!views.has(id))return;
+    if(id===current){ if(!initial&&id==='atlas')window.scrollTo({top:0,behavior:'instant'});return; }
+    const before=current;
+    if(before==='atlas')scrollIndex=window.scrollY;
+    if(before && views.get(before)?.contains(document.activeElement))document.activeElement.blur();
+    current=id;root.dataset.atlasView=id;
+    const onCover=id==='cover', onIndex=id==='atlas';
+    cover.inert=!onCover;if(onCover)cover.removeAttribute('aria-hidden');else cover.setAttribute('aria-hidden','true');
+    for(const [key,el] of views)if(key!=='cover')el.hidden=key!==id;
+    const active=views.get(id);
+    rail.hidden=onCover||onIndex;back.hidden=onCover||onIndex;share.hidden=onCover;snow.hidden=!onCover||snow.disabled;
+    q('header').hidden=false;
+    const label=contents.querySelector('span');label.textContent=chapterName;
+    contents.dataset.index=onCover||onIndex?'':pad(slice(id))+'/'+pad(chapterIds.length);
+    contents.ariaLabel=tr('Содержание. ','Contents. ')+names[id];contents.setAttribute('aria-haspopup','dialog');
+    for(const b of [...tocButtons,...routeButtons]){
+      if(b.dataset.atlasRoute===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+    }
+    const heading=onCover?cover.querySelector('h1'):active.querySelector('h2');
+    heading.tabIndex=-1;
+    const restore=onIndex&&before&&before!=='cover'&&atlasButtons.has(before);
+    if(!initial){
+      const target=restore?atlasButtons.get(before):heading;
+      target.focus({preventScroll:true});
+      if(restore){
+        window.scrollTo({top:scrollIndex,behavior:'instant'});
+        const rect=target.getBoundingClientRect();
+        if(rect.top<65||rect.bottom>innerHeight)target.scrollIntoView({block:'center',behavior:'instant'});
+      }else window.scrollTo({top:0,behavior:'instant'});
+      active.classList.remove('atlas-arrive');
+      if(!onCover){void active.offsetWidth;active.classList.add('atlas-arrive')}
+    }
+    document.dispatchEvent(new CustomEvent('atlas:view',{detail:{id,heading}}));
+  }
+  contents.onclick=()=>{if(!modal.open)modal.showModal()};
+  const entry=q('#status .pill');entry.onclick=()=>go('atlas');
+  entry.replaceChildren(document.createTextNode(tr('Открыть обзор','Open overview')));icon(entry,'M4 12h15m-6-6 6 6-6 6');
+  q('#status small').textContent=tr('Итоги и главы за ','Highlights and chapters for ')+d.year;
+  document.addEventListener('atlas:navigate',e=>{const id=e.detail?.id;if(id==='atlas'||id==='cover')go(id)});
+  go('cover',true);
+}
+"""
+
+"""Bundle locally after layout styles and scripts; no other runtime files/dependencies."""
+RECAP_RESUME_CSS = 'html[data-recap-parked] body,html[data-recap-parked] body *{visibility:hidden!important}html[data-recap-parked] .recap-private-notice,html[data-recap-parked] .recap-private-notice *{visibility:visible!important}html[data-recap-parked] .recap-private-notice{position:fixed;inset:auto 12px 40%;text-align:center;z-index:20}'
+
+RECAP_RESUME_JS = r"""
+function recapAccountHint(){try{const id=window.Telegram?.WebApp?.initDataUnsafe?.user?.id;return Number.isSafeInteger(id)?id:null}catch(_){return null}}
+function protectResumedReport(d,original) {
+  const root=document.documentElement;
+  const from=Date.UTC(d.year,11,1)-d.offset*3600000, cutoff=Date.UTC(d.year+1,0,11)-d.offset*3600000;
+  const started=Date.now(), clockTrusted=started>=from && started<cutoff;
+  let parked=false,reloading=false,priorFocus=null;
+  function mask(){if(reloading)return;if(!parked)priorFocus=document.activeElement;parked=true;root.setAttribute('data-recap-parked','')}
+  function resume(force=false){
+    if(reloading || (!parked && !force) || document.hidden || app?.isActive===false)return;
+    const hint=recapAccountHint(),now=Date.now();
+    const expired=clockTrusted && now>=cutoff;
+    if(hint===original && !expired){
+      parked=false;root.removeAttribute('data-recap-parked');
+      if(document.activeElement===document.body && priorFocus?.isConnected && priorFocus!==document.body)priorFocus.focus({preventScroll:true});
+      priorFocus=null;return;
+    }
+    reloading=true;parked=false;
+    for(const dlg of document.querySelectorAll('dialog[open]'))dlg.close();
+    for(const el of document.querySelectorAll('#postcard img,#postcard a')){el.removeAttribute('src');el.removeAttribute('href')}
+    for(const node of document.querySelectorAll('#atlas,.chapter,.atlas-rail'))node.replaceChildren();
+    const notice=document.createElement('div');notice.className='recap-private-notice';const status=document.createElement('p');status.setAttribute('role','status');
+    status.textContent=tr('Сеанс изменился. Если сводка не откроется, откройте её заново в Telegram.','Your session changed. If the recap does not open, reopen it in Telegram.');
+    const retry=document.createElement('button');retry.type='button';retry.textContent=tr('Обновить','Reload');
+    const reload=()=>{try{location.reload()}catch(_){}};retry.onclick=reload;notice.append(status,retry);document.body.append(notice);
+    root.setAttribute('data-recap-parked','');retry.focus({preventScroll:true});
+    if(hint!==null)reload();
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?mask():resume());
+  window.addEventListener('pagehide',e=>{if(e.persisted)mask()});
+  window.addEventListener('pageshow',e=>{if(e.persisted)resume(true)});
+  window.addEventListener('focus',()=>resume());
+  try{app?.onEvent?.('deactivated',mask);app?.onEvent?.('activated',()=>resume());}catch(_){}
+  if(document.hidden || app?.isActive===false)mask();
+}
+"""
+
+TG_UX_CSS = r"""
+:root{
+ --ef-safe-l:max(env(safe-area-inset-left,0px),var(--tg-safe-area-inset-left,0px),var(--tg-content-safe-area-inset-left,0px));
+ --ef-safe-r:max(env(safe-area-inset-right,0px),var(--tg-safe-area-inset-right,0px),var(--tg-content-safe-area-inset-right,0px));
+ --top:max(10px,env(safe-area-inset-top,0px),calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)));
+ --bottom:max(16px,env(safe-area-inset-bottom,0px),calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom,0px)));
+}
+html[data-atlas-view]{scroll-padding-block-start:var(--atlas-top)}
+header{padding-left:max(var(--pad),var(--ef-safe-l));padding-right:max(var(--pad),var(--ef-safe-r))}
+dialog[open]{
+ inset:var(--top) var(--ef-safe-r) var(--bottom) var(--ef-safe-l);
+ max-width:calc(100% - var(--ef-safe-l) - var(--ef-safe-r) - 16px);
+ max-height:calc(100vh - var(--top) - var(--bottom) - 8px);
+ max-height:calc(100dvh - var(--top) - var(--bottom) - 8px);
+ margin:auto;overscroll-behavior:contain;
+}
+dialog form strong{min-width:0;overflow-wrap:anywhere}
+dialog form button{flex:0 0 44px}
+.plot:focus-within{outline:2px solid currentColor;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){html:focus-within{scroll-behavior:auto}}
+"""
+
+TG_UX_JS = r"""(() => {
+  const doc=document, root=doc.documentElement;
+  const contents=doc.getElementById('contents'), share=doc.getElementById('share');
+  const menu=doc.querySelector('dialog:not(#postcard)'), card=doc.getElementById('postcard');
+  if(!menu || !card || !contents || !share)return;
+  if(!menu.id)menu.id='atlas-contents-dialog';
+  const pairs=[[menu,contents],[card,share]];
+  const view=()=>root.dataset.atlasView || 'cover';
+  const order=pairs.map(([dlg])=>dlg).filter(dlg=>dlg.open);
+  const activeDialog=()=>[...order].reverse().find(dlg=>dlg.open) ||
+    doc.activeElement?.closest?.('dialog[open]') || pairs.find(([dlg])=>dlg.open)?.[0];
+  const host=window.Telegram?.WebApp;
+  let nativeBack=null,owned=false,suspended=false;
+  try{
+    if(host && host.platform!=='unknown' && host.isVersionAtLeast?.('6.1')){
+      const b=host.BackButton;
+      if(b && ['onClick','offClick','show','hide'].every(k=>typeof b[k]==='function'))nativeBack=b;
+    }
+  }catch(_){}
+  const goBack=()=>{
+    const dlg=activeDialog();
+    if(dlg){dlg.close();return;}
+    const current=view();
+    if(current==='cover')return;
+    doc.dispatchEvent(new CustomEvent('atlas:navigate',{detail:{id:current==='atlas'?'cover':'atlas'}}));
+  };
+  function release(){
+    if(!owned || !nativeBack)return;
+    owned=false;
+    try{nativeBack.offClick(goBack);}catch(_){}
+    try{nativeBack.hide();}catch(_){}
+  }
+  function sync(){
+    for(const [dlg,trigger] of pairs)trigger.setAttribute('aria-expanded',String(dlg.open));
+    if(!nativeBack || suspended)return;
+    const wants=!!activeDialog() || view()!=='cover';
+    if(!wants){release();return;}
+    try{
+      if(!owned && !nativeBack.isVisible){
+        owned=true;nativeBack.onClick(goBack);nativeBack.show();
+      }
+    }catch(_){release();}
+  }
+  const returns=new Map();
+  doc.addEventListener('click',event=>{
+    const button=event.target?.closest?.('button');
+    if(button!==contents && button!==share)return;
+    const active=doc.activeElement;
+    const origin=!event.isTrusted && active?.matches('button,a[href]') && !active.closest('dialog')
+      ?active:button;
+    returns.set(button===contents?menu:card,{origin,id:view()});
+  },true);
+  for(const [dlg,trigger] of pairs){
+    dlg.addEventListener('close',()=>{
+      const entry=returns.get(dlg);returns.delete(dlg);
+      if(entry?.id===view() && doc.activeElement===doc.body && entry.origin.isConnected &&
+         !entry.origin.disabled && entry.origin.getClientRects().length){
+        entry.origin.focus({preventScroll:true});
+      }
+    });
+    trigger.setAttribute('aria-haspopup','dialog');
+    trigger.setAttribute('aria-controls',dlg.id);
+    const heading=dlg.querySelector('form strong');
+    if(heading){
+      if(!heading.id)heading.id=dlg.id+'-title';
+      dlg.setAttribute('aria-labelledby',heading.id);
+    }
+    const tip=dlg===card && dlg.querySelector('small');
+    if(tip){if(!tip.id)tip.id=dlg.id+'-help';dlg.setAttribute('aria-describedby',tip.id);}
+    const nav=dlg.querySelector('nav');
+    if(nav && heading)nav.setAttribute('aria-labelledby',heading.id);
+  }
+  const obs=new MutationObserver(records=>{
+    for(const {target:dlg} of records){
+      const i=order.indexOf(dlg);if(i!==-1)order.splice(i,1);
+      if(dlg.open)order.push(dlg);
+    }
+    sync();
+  });
+  for(const [dlg] of pairs)obs.observe(dlg,{attributes:true,attributeFilter:['open']});
+  doc.addEventListener('atlas:view',sync);
+  window.addEventListener('pagehide',()=>{suspended=true;release()});
+  window.addEventListener('pageshow',()=>{suspended=false;sync()});
+  sync();
+})()"""
+
+
+REVIEW_GUARD_JS = r"""
+function reviewSnapshot(d){
+  const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  const count=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
+  const whole=x=>Number.isSafeInteger(x)&&x>=0;
+  const vec=(xs,n)=>Array.isArray(xs)&&xs.length===n&&xs.every(whole);
+  const bounded=(xs,n,p)=>Array.isArray(xs)&&xs.length<=n&&xs.every(p);
+  const dateOK=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&
+    Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s;
+  const numericMap=m=>obj(m)&&Object.keys(m).length<=170&&Object.values(m).every(count);
+  if(!obj(d)||!Number.isInteger(d.year)||d.year<1970||d.year>9999||!dateOK(d.start)||!dateOK(d.end)||
+    d.start.slice(0,4)!==String(d.year)||d.end.slice(0,4)!==String(d.year)||d.end<d.start||
+    !numericMap(d.totals)||!bounded(d.series,366,x=>vec(x,2))||d.series.length===0||
+    !vec(d.months,12)||!vec(d.hours,24)||!Array.isArray(d.heat)||d.heat.length!==7||!d.heat.every(r=>vec(r,24)))return null;
+  const dayCount=1+(Date.parse(d.end+'T00:00:00Z')-Date.UTC(d.year,0,1))/86400000;
+  if(d.start!==String(d.year)+'-01-01'||d.series.length!==dayCount)return null;
+  if(!dateOK(d.since)||(d.best!=null&&(!dateOK(d.best)||d.best<d.start||d.best>d.end))||
+     !Number.isInteger(d.offset)||d.offset< -14||d.offset>14||typeof d.updated!=='string'||d.updated.length>64||
+     !['active','streak','longest','peak'].every(key=>whole(d[key]))||(d.previous!=null&&!whole(d.previous)))return null;
+  if(!['messages','incoming','active','commands','words'].every(k=>d.totals[k]==null||whole(d.totals[k])))return null;
+  if(d.accountDate!=null&&(typeof d.accountDate!=='string'||d.accountDate.length>64))return null;
+  const ranks=entry=>Array.isArray(entry)&&entry.length===2&&typeof entry[0]==='string'&&entry[0].length<=128&&whole(entry[1]);
+  const top=d.top??{}, chats=d.chats??{}, account=d.account??{}, undated=d.undated??{};
+  if(!obj(top)||!obj(chats)||!numericMap(account)||!numericMap(undated)||
+     !bounded(d.packs??[],10,x=>vec(x,2))||!bounded(d.stickers??[],10,whole)||
+     !bounded(d.disabled??[],24,k=>typeof k==='string'&&k.length<=40)||
+     !['cmd','mod'].every(k=>bounded(top[k]??[],10,ranks))||
+     !['private','groups','channels'].every(k=>bounded(chats[k]??[],10,whole)))return null;
+  return {...d,account,undated,packs:d.packs??[],stickers:d.stickers??[],disabled:d.disabled??[],
+    top:{cmd:top.cmd??[],mod:top.mod??[]},chats:{private:chats.private??[],groups:chats.groups??[],channels:chats.channels??[]}};
+}
+"""
+
+MINI_APP_CSS = """
+:root{--night:#0b0b0b;--frost:#fafafa;--mist:#bababa;--edge:#353535;--pad:clamp(16px,5.6vw,32px);--bottom:max(16px,env(safe-area-inset-bottom),var(--tg-content-safe-area-inset-bottom,0px))}
+html{background:var(--night);accent-color:#e6e6e6}
+::selection{background:#e8e8e8;color:#101010}
+#landscape,.ridge svg,.plot svg,.clock svg,.orbit svg{filter:grayscale(1)}
+header{padding-inline:var(--pad);background:linear-gradient(#0b0b0bf2 0%,#0b0b0b9c 68%,transparent)}
+.toolbar button{padding:0 12px;border:1px solid #474747;border-radius:22px;background:#141414f5;font-weight:650;line-height:1}
+#contents{gap:9px;min-width:0;max-width:calc(100% - 58px)}
+#contents span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#contents::after{content:attr(data-index);font:600 10px/1.1 Manrope,sans-serif;color:#c1c1c1;font-variant-numeric:tabular-nums;letter-spacing:.08em;border-left:1px solid #484848;padding-left:9px}
+#share,#snow{margin:0;width:44px;padding:0}
+#snow[aria-pressed=false]{opacity:1;color:#aaa}
+.signature{font:650 12px/1.25 Manrope,sans-serif;letter-spacing:.18em;text-transform:uppercase}
+.signature i{width:26px}
+#status{bottom:calc(var(--bottom) + 2.5svh)}
+#status .pill{min-width:min(100%,206px);background:#fafafa;color:#101010;border:1px solid #fafafa}
+#status small{text-shadow:0 1px 5px #000;color:#ddd}
+#status .status-note{margin:0 auto;max-width:32ch;background:#101010e8;color:#ececec;border:1px solid #535353;border-radius:14px;padding:12px 16px;font-size:14px}
+.chapter{padding:calc(var(--top) + 76px) var(--pad) 44px;background:var(--night)}
+.chapter:nth-of-type(even),#calendar,#final{background:#111}
+.folio{margin-bottom:20px;align-items:center;color:#c5c5c5;min-height:41px;letter-spacing:.15em}
+.folio span{padding:0}
+.ridge{width:32%;max-width:145px}
+h2{font-size:clamp(39px,10.8vw,64px);line-height:1.04;margin-bottom:12px}
+.lead{font-size:15px;line-height:1.55;color:#c9c9c9;margin-bottom:10px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;background:#191919;border:1px solid #383838;border-radius:14px;overflow:hidden;margin:17px 0}
+.pair>div{padding:14px 13px}.pair>div+div{border-left:1px solid #383838}
+.pair strong{font-variant-numeric:tabular-nums;font-weight:700;font-size:clamp(22px,6.6vw,35px);line-height:1.18}
+.pair small{margin-top:5px;color:#c5c5c5;font-size:12px}
+.tabs,.week{padding:3px;gap:2px;background:#181818;border:1px solid #3c3c3c;border-radius:12px}
+.tabs button,.week button{border-radius:8px;line-height:1.2}
+.tabs button[aria-pressed=true],.week button[aria-pressed=true]{color:#111;background:#f2f2f2}
+.month button{outline-offset:0;border-radius:8px}
+.month button[aria-pressed=true]{outline:2px solid #fff;box-shadow:inset 0 0 0 2px #151515}
+.monthbar button{border:1px solid #444;background:#191919;border-radius:12px}
+.bar{background:#303030}.bar i,.swatch{background:#eee}.bar i+i,.swatch.alt{background:#878787}
+.swatch.alt{border-radius:2px}.meter label span{color:#ccc}
+#automation .meter label{filter:grayscale(1)}
+summary{padding:15px 26px 15px 0;position:relative}summary:after{position:absolute;right:3px;top:15px}
+dialog{background:#151515;color:#fafafa;border:1px solid #454545;border-radius:20px;padding:12px 18px 18px;max-height:calc(100svh - var(--top) - var(--bottom));overflow:auto}
+dialog strong{font:650 20px/1.3 Manrope,sans-serif;letter-spacing:-.03em}
+dialog form{margin-bottom:10px}dialog form button{margin-right:0}
+nav{display:grid;gap:2px;counter-reset:chap}
+nav button{counter-increment:chap;display:grid;grid-template-columns:2ch 1fr 18px;gap:12px;text-align:left;border:0;border-radius:8px;padding:10px 12px;font-size:15px;min-height:44px}
+nav button:before{content:counter(chap,decimal-leading-zero);color:#ababab;font-size:11px;letter-spacing:.08em;font-weight:650;font-variant-numeric:tabular-nums}
+nav button[aria-current=true]{background:#eaeaea;color:#111}
+nav button[aria-current=true]:before{color:#555}
+#postcard form{margin-bottom:0}#postcard img{max-height:51svh;border:1px solid #424242;border-radius:8px}
+#postcard .pill,.home{min-height:44px}
+@media(min-width:940px){.chapter{padding-block:125px}}
+@media(max-width:360px){.pair>div{padding:12px 10px}.week{gap:0}.week button{font-size:11px}}
+"""
+
+POSTCARD_JS = r"""function postcard(d, v) {
+  const modal = q('#postcard'), image = modal.querySelector('img'), link = modal.querySelector('a');
+  const share = q('#share'), title = modal.querySelector('strong');
+  const name = tr('Открытка года', 'Year postcard');
+  if (title) title.textContent = name;
+  modal.setAttribute?.('aria-label', name);
+  modal.querySelector('button').ariaLabel = tr('Закрыть', 'Close');
+  link.download = 'Execute-Forge-' + d.year + '.png';
+  link.textContent = tr('Сохранить PNG', 'Save PNG');
+  const noteNode=modal.querySelector('small');
+  const saveTip = tr(
+    'Если загрузка не началась, нажмите и удерживайте изображение.',
+    'If the download doesn’t start, touch and hold the image.'
+  );
+  noteNode.textContent=saveTip;
+  share.ariaLabel = tr('Создать открытку', 'Create postcard');
+  let ready = false, failed = false, drawing = null;
+  image.removeAttribute?.('src');image.alt='';
+  link.removeAttribute?.('href');link.removeAttribute?.('role');link.onclick=link.onkeydown=null;
+  if(modal.open)modal.close?.();
+
+  function count(n) { return Number.isSafeInteger(n) && n >= 0 ? n : null; }
+  function number(n) { const x = count(n); return x === null ? tr('н/д','N/A') : fmt(x); }
+  function day(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    const value = new Date(s + 'T12:00:00Z');
+    return Number.isFinite(value.valueOf()) && value.toISOString().slice(0, 10) === s ? value : null;
+  }
+  async function draw() {
+    await document.fonts?.ready;
+    if (share.onclick !== open) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080; canvas.height = 1350;
+    const g = canvas.getContext('2d');
+    if (!g) throw new Error('Canvas unavailable');
+    g.textAlign='left';g.direction='ltr';g.textBaseline='alphabetic';
+    const ground='#121212', paper='#f5f5f5', white='#ffffff', muted='#bababa', rule='#595959';
+    function rect(x,y,w,h,fill) {
+      if (w <= 0 || h <= 0) return;
+      g.fillStyle=fill; g.fillRect(x,y,w,h);
+    }
+    function outline(x,y,w,h,stroke,fill) {
+      const t=Math.min(stroke,w/2,h/2);
+      rect(x,y,w,t,fill);rect(x,y+h-t,w,t,fill);
+      rect(x,y+t,t,h-2*t,fill);rect(x+w-t,y+t,t,h-2*t,fill);
+    }
+    function text(value,x,y,size,weight,color,max,align='left',family='Manrope,sans-serif') {
+      const str=String(value);
+      function setFont(){g.font=weight+' '+size+'px '+family;}
+      setFont();
+      while (size>26 && g.measureText(str).width>max) {size-=2;setFont();}
+      const width=Math.min(g.measureText(str).width,max);
+      g.fillStyle=color;g.fillText(str,align==='right'?x-width:x,y,max);
+    }
+    rect(0,0,1080,1350,ground);
+    rect(60,60,15,37,white);
+    text('EXECUTE FORGE',92,94,40,750,white,590);
+    text('USERBOT',1018,94,32,650,muted,220,'right');
+    rect(60,127,958,2,rule);
+    text(d.year,58,279,159,500,white,460,'left','Story,Georgia,serif');
+    text(tr('Год в Telegram','A year on Telegram'),1018,261,40,550,muted,488,'right');
+    rect(60,328,958,271,paper);
+    text(tr('Сообщений отправлено','Messages sent'),86,395,39,550,'#333333',900);
+    text(number(v.messages),80,551,136,750,ground,902);
+
+    const outbound=Array.from({length:12},(_,i)=>count(d.months?.[i]));
+    const begin=day(d.start),end=day(d.end),since=day(d.since);
+    const incoming=Array(12).fill(0),recomputed=Array(12).fill(0);
+    let both=!!(begin && end && begin<=end && begin.getUTCFullYear()===Number(d.year) &&
+      end.getUTCFullYear()===Number(d.year) && Array.isArray(d.series) &&
+      d.series.length===1+(end-begin)/86400000 && d.series.length<=366);
+    if(both) {
+      for(let i=0;i<d.series.length;i++){
+        const row=d.series[i], a=count(row?.[0]), b=count(row?.[1]);
+        if(a===null||b===null){both=false;break;}
+        const month=new Date(+begin+86400000*i).getUTCMonth();
+        incoming[month]+=b;recomputed[month]+=a;
+        if(!Number.isSafeInteger(incoming[month])||!Number.isSafeInteger(recomputed[month])){both=false;break;}
+      }
+      if(both && outbound.some((n,i)=>n===null||n!==recomputed[i]))both=false;
+    }
+    const visible=outbound.map((n,i)=>{
+      if(n===null || (end && (end.getUTCFullYear()<Number(d.year)||i>end.getUTCMonth())))return false;
+      if(n>0 || (both&&incoming[i]>0))return true;
+      if(since && (since.getUTCFullYear()>Number(d.year) ||
+           (since.getUTCFullYear()===Number(d.year) && i<since.getUTCMonth())))return false;
+      return true;
+    });
+    let maximum=0;
+    for(let i=0;i<12;i++)if(visible[i])maximum=Math.max(maximum,outbound[i],both?incoming[i]:0);
+    const sent=tr('Отправлено','Sent'), received=tr('Получено','Received');
+    const points=visible.filter(Boolean).length;
+    const topic=both?tr('Переписка по месяцам','Messages by month'):tr('Отправлено по месяцам','Sent per month');
+    text(topic,60,687,43,750,paper,606);
+    if(maximum>0) text(tr('Макс. ','Max. ')+number(maximum),1018,685,36,600,muted,302,'right');
+    rect(62,733,34,18,paper);text(sent,108,753,41,600,muted,355);
+    if(both){
+      outline(486,733,34,18,3,paper);
+      text(received,533,753,41,600,muted,450);
+    }
+    const baseline=970;
+    if(maximum){
+      for(let i=0;i<12;i++){
+        if(!visible[i])continue;
+        const x=65+80*i, n=outbound[i];
+        if(n>0){
+          const h=Math.max(1,Math.round(165*n/maximum));
+          rect(x,baseline-h,both?31:52,h,paper);
+        }
+        if(both && incoming[i]>0){
+          const h=Math.max(1,Math.round(165*incoming[i]/maximum));
+          outline(x+35,baseline-h,31,h,4,paper);
+        }
+      }
+    }else{
+      text(points?tr('Нет записанных сообщений','No messages recorded'):tr('Помесячных данных нет','No monthly observations'),
+           62,873,37,550,muted,940);
+    }
+    for(let i=0;i<12;i++){
+      if(!visible[i] || ((maximum>0 || points<12) && outbound[i]===0 && (!both||incoming[i]===0))){
+        text(visible[i]?'0':'×',73+80*i,baseline-12,26,550,muted,48);
+      }
+    }
+    rect(60,baseline+2,958,2,rule);
+    const names=tr('янв фев мар апр май июн июл авг сен окт ноя дек',
+                   'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec').split(' ');
+    [0,3,6,9,11].forEach(i=>text(names[i],62+80*i,1023,36,550,muted,79));
+    const dated = tr('Только данные с датами','Dated observations only');
+    const coverage=points<12?tr('× вне наблюдения','× not observed'):'';
+    const unplaced=count(d.undated?.messages);
+    const note=unplaced>0?tr('Без даты: ','Undated: ')+number(unplaced):dated;
+    text([note,coverage].filter(Boolean).join('   ·   '),62,1079,33,550,muted,952);
+    rect(60,1117,958,2,rule);
+    text(number(d.active),60,1232,85,750,paper,455);
+    text(number(v.active),571,1232,85,750,paper,442);
+    text(tr('Дней с отправками','Days you sent messages'),62,1294,37,550,muted,455);
+    text(tr('Диалогов','Chats'),573,1294,37,550,muted,440);
+    image.alt=[d.year,sent,number(v.messages),tr('Дней с отправками','Days you sent messages'),number(d.active),
+      tr('Диалогов','Chats'),number(v.active),topic,tr('Максимум: ','Maximum: ')+(points?number(maximum):tr('н/д','N/A')),coverage].filter(Boolean).join(' · ');
+    const png=canvas.toDataURL('image/png');
+    if(typeof png!=='string' || !png.startsWith('data:image/png;base64,'))throw new Error('PNG unavailable');
+    link.href=image.src=png;
+    if(image.style)image.style.display='';
+    link.download='Execute-Forge-'+d.year+'.png';
+    link.textContent=tr('Сохранить PNG','Save PNG');
+    link.removeAttribute?.('role');link.onclick=link.onkeydown=null;
+    noteNode.textContent=saveTip;ready=true;failed=false;
+  }
+  async function open(){
+    if(!ready){
+      if(!drawing)drawing=draw().catch(()=>{
+        if(share.onclick!==open)return;
+        failed=true;
+        image.removeAttribute?.('src'); if(image.style)image.style.display='none';
+        noteNode.textContent=tr('Не удалось создать PNG на этом устройстве. Попробуйте ещё раз.',
+          'Could not create the PNG on this device. Try again.');
+        link.removeAttribute?.('download');link.setAttribute?.('role','button');link.href='#postcard';
+        link.textContent=tr('Повторить','Try again');
+        link.onclick=e=>{e?.preventDefault?.();return open();};
+        link.onkeydown=e=>{if(e.key===' '&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();if(!e.repeat)link.click()}};
+      }).finally(()=>{drawing=null;});
+      await drawing;
+    }
+    if(share.onclick===open && (ready||failed) && !modal.open)modal.showModal();
+  }
+  share.onclick=open;
+}
+"""
+SETUP_COVER = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Statistics/WebApp.jpg"
+SETUP_GUIDE = "https://github.com/i-execute/Modules/blob/main/Storage/Statistics/SETUP.md"
+FULLSCREEN_JS = """(() => {
+  if (!app || app.isFullscreen) return;
+  const expand = () => { try { app.expand?.(); } catch (_) {} };
+  const failed = () => { app.offEvent?.("fullscreenFailed", failed); expand(); };
+  try {
+    if (!app.isVersionAtLeast?.("8.0") || typeof app.requestFullscreen !== "function") return expand();
+    app.onEvent?.("fullscreenFailed", failed);
+    app.requestFullscreen();
+  } catch (_) { failed(); }
+})()"""
+ROOT_ROUTER = """<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+<title>Execute Forge</title><h1>Userbot</h1><a id="open" href="/Feroku/Statistics/index.html">Statistics</a>
+<script>
+const page = document.getElementById("open");
+const search = new URLSearchParams(location.search);
+const hash = new URLSearchParams(location.hash.slice(1));
+const data = new URLSearchParams(hash.get("tgWebAppData") || "");
+const route = data.get("start_param") || search.get("tgWebAppStartParam") || hash.get("tgWebAppStartParam");
+page.href = "/Feroku/Statistics/index.html" + location.search + location.hash;
+if (route === "statistics") location.replace(page.href);
+</script>"""
+ROOT_HASH = hashlib.sha256(ROOT_ROUTER.encode()).hexdigest()
+ROOT_HASHES = {ROOT_HASH, "c5c5e35c65404a5605e3c538ef2c212407dbfd46aac7c64c9f05621b382aed90", "f4b04d4daff986c7c9ac42771866ec94bfd123d80b0dcdafbdb0c819b729e38c"}
+HEALTH = "Feroku/Statistics/v7"
 WEB_URL = "https://raw.githubusercontent.com/i-execute/Modules/ba39ba618b006ac77f0fc7138cbcbfaecdaa975a/Storage/Statistics/WEB/"
 WEB_FILES = (
     "index.html", "style.css", "winter.js", "story.js",
