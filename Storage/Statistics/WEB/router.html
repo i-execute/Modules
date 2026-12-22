@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+<title>Execute Forge</title><h1>Userbot</h1><a id="open" href="/Feroku/Statistics/index.html">Statistics</a>
+<script>
+const page = document.getElementById("open");
+const search = new URLSearchParams(location.search);
+const hash = new URLSearchParams(location.hash.slice(1));
+const data = new URLSearchParams(hash.get("tgWebAppData") || "");
+const route = data.get("start_param") || search.get("tgWebAppStartParam") || hash.get("tgWebAppStartParam");
+page.href = "/Feroku/Statistics/index.html" + location.search + location.hash;
+if (route === "statistics") location.replace(page.href);
+</script>

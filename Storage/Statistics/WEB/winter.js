@@ -1,6 +1,7 @@
 function winter(canvas, toggle, card=false) {
-  const x = canvas.getContext('2d')
-  const still = document.createElement('canvas'), g = still.getContext('2d')
+  let x, g; const still = document.createElement('canvas')
+  try { x=canvas.getContext('2d'); g=still.getContext('2d') } catch (_) {}
+  if(!x || !g || typeof ResizeObserver !== 'function' || typeof IntersectionObserver !== 'function') { if(toggle){toggle.disabled=true;toggle.hidden=true}return }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let w, h, flakes, frame, last = 0, visible = true, snow = !reduce.matches
   let seed, wish
@@ -127,6 +128,7 @@ function winter(canvas, toggle, card=false) {
     seed = 4098
     w = card ? 432 : canvas.clientWidth
     h = card ? 768 : canvas.clientHeight
+    if(!w||!h){cancelAnimationFrame(frame);return}
     const scale = card ? 2.5 : Math.min(2.5, devicePixelRatio)
     canvas.width = still.width = w*scale
     canvas.height = still.height = h*scale
