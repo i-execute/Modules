@@ -290,6 +290,7 @@ class FInfo(loader.Module):
             ("rub_in_ton", self.get_rub_in_ton, "RUB → TON"),
             ("btc_in_rub", self.get_btc_in_rub, "BTC → RUB"),
             ("eth_in_rub", self.get_eth_in_rub, "ETH → RUB"),
+            ("xno_in_rub", self.get_xno_in_rub, "XNO → RUB"),
             ("stars_in_rub", self.get_stars_in_rub, "Star → RUB"),
             ("stars_in_ton", self.get_stars_in_ton, "Star → TON"),
             ("stars_in_usdt", self.get_stars_in_usdt, "Star → USDT"),
@@ -406,6 +407,7 @@ class FInfo(loader.Module):
             "TON_RUB": 520.0,
             "BTC_RUB": 6500000.0,
             "ETH_RUB": 250000.0,
+            "XNO_RUB": 18.0,
         }
 
         data = await self._fetch_json("https://open.er-api.com/v6/latest/USD", timeout=4)
@@ -421,7 +423,7 @@ class FInfo(loader.Module):
                 rates["KZT_RUB"] = usd_rub / float(er["KZT"])
 
         crypto = await self._fetch_json(
-            "https://api.coingecko.com/api/v3/simple/price?ids=tether,the-open-network,bitcoin,ethereum&vs_currencies=usd,rub",
+            "https://api.coingecko.com/api/v3/simple/price?ids=tether,the-open-network,bitcoin,ethereum,nano&vs_currencies=usd,rub",
             timeout=4,
         )
         if isinstance(crypto, dict):
@@ -433,6 +435,8 @@ class FInfo(loader.Module):
                 rates["BTC_RUB"] = float(crypto["bitcoin"].get("rub", 6000000.0))
             if "ethereum" in crypto:
                 rates["ETH_RUB"] = float(crypto["ethereum"].get("rub", 240000.0))
+            if "nano" in crypto:
+                rates["XNO_RUB"] = float(crypto["nano"].get("rub", 18.0))
 
         await self._cache.set("rates_dict", rates, ttl=600)
         return rates
@@ -558,6 +562,10 @@ class FInfo(loader.Module):
     async def get_eth_in_rub(self, data=None) -> str:
         rates = await self._get_rates()
         return f"{rates.get('ETH_RUB', 250000.0):,.0f} ₽"
+
+    async def get_xno_in_rub(self, data=None) -> str:
+        rates = await self._get_rates()
+        return f"{rates.get('XNO_RUB', 18.0):.2f} ₽"
 
     async def get_stars_in_rub(self, data=None) -> str:
         rates = await self._get_rates()
