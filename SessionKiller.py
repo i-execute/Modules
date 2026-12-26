@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 
 try:
@@ -299,7 +299,7 @@ class SessionKiller(loader.Module):
         for i, auth in enumerate(page_sessions):
             label = auth.app_name or self.strings["unknown"]
             if auth.current:
-                label = f"[*] {label}"
+                label = f"☆ {label}"
             rows.append([{
                 "text": label[:32],
                 "callback": self._cb_session_detail,
