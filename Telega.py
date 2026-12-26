@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 2)
+__version__ = (2, 0, 3)
 # meta developer: Execute_forge.t.me forked from @dev_angel_7553
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Telega/MetaBanner.jpeg
 
@@ -23,6 +23,7 @@ from telethon.tl.types import (
 )
 
 from telethon.tl.types import InputRichMessageHTML
+from html import escape
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -147,6 +148,13 @@ class Telega(loader.Module):
         return await loop.run_in_executor(
             self._executor, self._check_single, user_id, session_key
         )
+
+    async def _checking_status(self, message):
+        text = self.strings["checking"]
+        return await utils.answer(
+            message, text,
+            rich_message=InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True),
+        ) or message
 
     async def _collect_members(self, entity, status_msg):
         users = {}
@@ -343,7 +351,7 @@ class Telega(loader.Module):
             )
 
     async def _cmd_now(self, message):
-        status_msg = await utils.answer(message, self.strings["checking"])
+        status_msg = await self._checking_status(message)
 
         try:
             if message.is_private:
@@ -371,9 +379,9 @@ class Telega(loader.Module):
                 await utils.answer(
                     status_msg,
                     rich_message=InputRichMessageHTML(self.strings["found_private"].format(
-                        name=name,
+                        name=escape(name),
                         uid=user.id,
-                        username=username_str,
+                        username=escape(username_str),
                     ).replace("\n", "<br>"), noautolink=True),
                 )
             else:
@@ -401,10 +409,10 @@ class Telega(loader.Module):
 
         except Exception as e:
             logger.error(f"[TelegaDetector] now error: {e}")
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["error"].format(error=str(e)).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["error"].format(error=escape(str(e))).replace("\n", "<br>"), noautolink=True))
 
     async def _cmd_all(self, message):
-        status_msg = await utils.answer(message, self.strings["checking"])
+        status_msg = await self._checking_status(message)
 
         try:
             users = {}
@@ -440,10 +448,10 @@ class Telega(loader.Module):
 
         except Exception as e:
             logger.error(f"[TelegaDetector] all error: {e}")
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["error"].format(error=str(e)).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["error"].format(error=escape(str(e))).replace("\n", "<br>"), noautolink=True))
 
     async def _cmd_user(self, message, user_id):
-        status_msg = await utils.answer(message, self.strings["checking"])
+        status_msg = await self._checking_status(message)
 
         try:
             user = await self._client.get_entity(user_id)
@@ -471,18 +479,18 @@ class Telega(loader.Module):
             await utils.answer(
                 status_msg,
                 rich_message=InputRichMessageHTML(self.strings["found_private"].format(
-                    name=name,
+                    name=escape(name),
                     uid=user.id,
-                    username=username_str,
+                    username=escape(username_str),
                 ).replace("\n", "<br>"), noautolink=True),
             )
 
         except Exception as e:
             logger.error(f"[TelegaDetector] user error: {e}")
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["error"].format(error=str(e)).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["error"].format(error=escape(str(e))).replace("\n", "<br>"), noautolink=True))
 
     async def _cmd_group(self, message, chat_id):
-        status_msg = await utils.answer(message, self.strings["checking"])
+        status_msg = await self._checking_status(message)
 
         try:
             entity = await self._client.get_entity(chat_id)
@@ -509,4 +517,4 @@ class Telega(loader.Module):
 
         except Exception as e:
             logger.error(f"[TelegaDetector] group error: {e}")
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["error"].format(error=str(e)).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["error"].format(error=escape(str(e))).replace("\n", "<br>"), noautolink=True))
