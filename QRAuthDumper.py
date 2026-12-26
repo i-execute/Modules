@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 2)
+__version__ = (3, 0, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/QRAuthDumper/MetaBanner.jpeg
 
@@ -17,7 +17,7 @@ import sys
 
 from telethon import TelegramClient
 from telethon.sessions import StringSession
-from telethon.tl.types import Message
+from telethon.tl.types import InputRichMessageHTML, Message
 from telethon.errors import SessionPasswordNeededError, PasswordHashInvalidError
 
 from .. import loader
@@ -465,6 +465,13 @@ class QRAuthDumper(loader.Module):
                 pass
         self._active_sessions.pop(uid, None)
 
+    @staticmethod
+    def _rich_settings(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _edit_settings(self, call, *, text, reply_markup):
+        await call.edit(rich_message=self._rich_settings(text), reply_markup=reply_markup)
+
     @loader.command(
         ru_doc="Панель управления QRAuthDumper",
         en_doc="QRAuthDumper control panel",
@@ -472,8 +479,10 @@ class QRAuthDumper(loader.Module):
     async def qrd(self, message: Message):
         """QRAuthDumper control panel"""
         uid = self._owner_id
+        text = self._fmt_menu(uid)
         await self.inline.form(
-            text=self._fmt_menu(uid),
+            text=text,
+            rich_message=self._rich_settings(text),
             message=message,
             reply_markup=self._main_markup(uid),
             silent=True,
@@ -481,7 +490,8 @@ class QRAuthDumper(loader.Module):
 
     async def _cb_back_main(self, call: InlineCall):
         uid = self._owner_id
-        await call.edit(
+        await self._edit_settings(
+            call,
             text=self._fmt_menu(uid),
             reply_markup=self._main_markup(uid),
         )
@@ -492,13 +502,15 @@ class QRAuthDumper(loader.Module):
     async def _cb_stop(self, call: InlineCall):
         uid = self._owner_id
         await self._cleanup_session(uid)
-        await call.edit(
+        await self._edit_settings(
+            call,
             text=self._fmt_menu(uid),
             reply_markup=self._main_markup(uid),
         )
 
     async def _cb_api_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_settings(
+            call,
             text=self.strings["api_menu"].format(
                 api_id=self.config["API_ID"] or "not set",
                 api_hash=self._fmt_hash(),
@@ -513,7 +525,8 @@ class QRAuthDumper(loader.Module):
         except ValueError:
             await call.answer(self.strings["invalid_value"], show_alert=True)
             return
-        await call.edit(
+        await self._edit_settings(
+            call,
             text=self.strings["api_menu"].format(
                 api_id=self.config["API_ID"],
                 api_hash=self._fmt_hash(),
@@ -527,7 +540,8 @@ class QRAuthDumper(loader.Module):
             await call.answer(self.strings["invalid_value"], show_alert=True)
             return
         self.config["API_HASH"] = value
-        await call.edit(
+        await self._edit_settings(
+            call,
             text=self.strings["api_menu"].format(
                 api_id=self.config["API_ID"] or "not set",
                 api_hash=self._fmt_hash(),
