@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 1)
+__version__ = (2, 2, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Info/MetaBanner.jpeg
 
@@ -11,6 +11,7 @@ from telethon.tl.functions.photos import GetUserPhotosRequest
 from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.tl.functions.messages import GetFullChatRequest
 from telethon import functions
+from telethon.tl import types as tl
 from .. import loader, utils
 import secrets
 import shutil
@@ -489,7 +490,38 @@ class Info(loader.Module):
             except Exception:
                 pass
 
+    @staticmethod
+    async def _answer_rich(message, text, photo=None):
+        markup = text.replace("\n", "<br>")
+        files = None
+        if photo is not None:
+            markup = '<figure><img src="tg://photo?id=pavatar"></figure>' + markup
+            files = [tl.InputRichFilePhoto("pavatar", photo)]
+        rich = tl.InputRichMessageHTML(markup, files=files, noautolink=True)
+        return await utils.answer(message, text, rich_message=rich)
+
+    async def _send_photo_rich(self, message, text, avatar_path):
+        bot = self.inline._bot_client
+        if not bot:
+            return False
+        peer = await bot.get_input_entity(self._tmp_uid)
+        with open(avatar_path, "rb") as source:
+            data = await asyncio.to_thread(source.read)
+        data = await asyncio.to_thread(_normalize_to_jpeg, data)
+        with io.BytesIO(data) as buffer:
+            upload = await bot.upload_file(buffer, file_name="avatar.jpg")
+        result = await bot(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(upload)))
+        photo = result.photo
+        ref = tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
+        return bool(await self._answer_rich(message, text, ref))
+
     async def _send_preview(self, message: Message, text, avatar_path, is_video=False):
+        if not is_video:
+            try:
+                if await self._send_photo_rich(message, text, avatar_path):
+                    return
+            except Exception as exc:
+                logger.debug("Info Rich avatar: %s", type(exc).__name__)
         media_url = ""
         try:
             with open(avatar_path, "rb") as f:
@@ -551,15 +583,15 @@ class Info(loader.Module):
             username = clean_args
         user = await self._get_target_user(message, username)
         if not isinstance(user, User):
-            await utils.answer(msg, self._get_error_string("error_reply", is_premium))
+            await self._answer_rich(msg, self._get_error_string("error_reply", is_premium))
             return
         text = self._build_user_info_text(user, is_premium)
         if not with_photo:
-            await utils.answer(msg, text)
+            await self._answer_rich(msg, text)
             return
         avatar, is_video = await self._get_avatar(message.client, user)
         if not avatar:
-            await utils.answer(msg, self._get_error_string("no_photo_msg", is_premium))
+            await self._answer_rich(msg, self._get_error_string("no_photo_msg", is_premium))
             return
         try:
             await self._send_preview(msg, text, avatar, is_video)
@@ -578,15 +610,15 @@ class Info(loader.Module):
         is_premium = await self._check_premium(message.client)
         chat = await message.get_chat()
         if isinstance(chat, User):
-            await utils.answer(msg, self._get_error_string("not_a_chat", is_premium))
+            await self._answer_rich(msg, self._get_error_string("not_a_chat", is_premium))
             return
         text = self._build_chat_info_text(chat, is_premium)
         if not with_photo:
-            await utils.answer(msg, text)
+            await self._answer_rich(msg, text)
             return
         avatar, is_video = await self._get_avatar(message.client, chat)
         if not avatar:
-            await utils.answer(msg, self._get_error_string("no_chat_photo", is_premium))
+            await self._answer_rich(msg, self._get_error_string("no_chat_photo", is_premium))
             return
         try:
             await self._send_preview(msg, text, avatar, is_video)
