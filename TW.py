@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 0)
+__version__ = (2, 0, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -37,7 +37,7 @@ class TW(loader.Module):
         "_cfg_doc_blacklist_users": "User IDs not to notify",
         "_cfg_doc_custom_notif_text": "Custom HTML. Fields: {title}, {chat_id}, {name}, {user_id}, {msg_content}, {reply_content}, {link}",
         "panel": (
-            "<b>Tag Watcher</b> <code>v{version}</code>\n"
+            "<b>Tag Watcher</b>\n"
             "<blockquote>"
             "Mentions: <b>{mentions}</b>\n"
             "Auto-read DMs: <b>{pm}</b></blockquote>"
@@ -50,11 +50,11 @@ class TW(loader.Module):
         "trans_off": "<b>Turning OFF: {what}</b>\n<blockquote>Please wait...</blockquote>",
         "btn_close": "Close",
         "greeting": (
-            "<blockquote><b>TW is ready</b></blockquote>\n<blockquote>Version: <b>{version}</b>\nMentions: <b>{mentions}</b>\nAuto-read DMs: <b>{pm}</b>\n<b>Settings:</b> <code>{prefix}tw</code>\nEverything works</blockquote>"
+            "<blockquote><b>TW is ready</b></blockquote>\n<blockquote>Mentions: <b>{mentions}</b>\nAuto-read DMs: <b>{pm}</b>\n<b>Settings:</b> <code>{prefix}tw</code>\nEverything works</blockquote>"
 
         ),
         "reloaded": (
-            "<blockquote><b>TW reloaded</b></blockquote>\n<blockquote>Version: <b>{version}</b>\nMentions: <b>{mentions}</b>\nAuto-read DMs: <b>{pm}</b>\nEverything works</blockquote>"
+            "<blockquote><b>TW reloaded</b></blockquote>\n<blockquote>Mentions: <b>{mentions}</b>\nAuto-read DMs: <b>{pm}</b>\nEverything works</blockquote>"
 
         ),
         "log_header": "LOG",
@@ -84,7 +84,7 @@ class TW(loader.Module):
         "_cfg_doc_blacklist_users": "ID пользователей без уведомлений",
         "_cfg_doc_custom_notif_text": "Пользовательский HTML. Поля: {title}, {chat_id}, {name}, {user_id}, {msg_content}, {reply_content}, {link}",
         "panel": (
-            "<b>Tag Watcher</b> <code>v{version}</code>\n"
+            "<b>Tag Watcher</b>\n"
             "<blockquote>"
             "Упоминания: <b>{mentions}</b>\n"
             "Авто-прочтение ЛС: <b>{pm}</b></blockquote>"
@@ -97,11 +97,11 @@ class TW(loader.Module):
         "trans_off": "<b>Выключаю: {what}</b>\n<blockquote>Подождите...</blockquote>",
         "btn_close": "Закрыть",
         "greeting": (
-            "<blockquote><b>TW готов к работе</b></blockquote>\n<blockquote>Версия: <b>{version}</b>\nУпоминания: <b>{mentions}</b>\nАвто-прочтение ЛС: <b>{pm}</b>\n<b>Настройки:</b> <code>{prefix}tw</code>\nВсё работает</blockquote>"
+            "<blockquote><b>TW готов к работе</b></blockquote>\n<blockquote>Упоминания: <b>{mentions}</b>\nАвто-прочтение ЛС: <b>{pm}</b>\n<b>Настройки:</b> <code>{prefix}tw</code>\nВсё работает</blockquote>"
 
         ),
         "reloaded": (
-            "<blockquote><b>TW перезагружен</b></blockquote>\n<blockquote>Версия: <b>{version}</b>\nУпоминания: <b>{mentions}</b>\nАвто-прочтение ЛС: <b>{pm}</b>\nВсё работает</blockquote>"
+            "<blockquote><b>TW перезагружен</b></blockquote>\n<blockquote>Упоминания: <b>{mentions}</b>\nАвто-прочтение ЛС: <b>{pm}</b>\nВсё работает</blockquote>"
 
         ),
         "log_header": "ЛОГ",
@@ -158,7 +158,6 @@ class TW(loader.Module):
         chat_id = self._asset_chat_id()
         greeted_key = f"tw_greeted_{self._asset_channel}_{self._notif_topic.id}"
         values = {
-            "version": ".".join(map(str, __version__)),
             "prefix": utils.escape_html(self.get_prefix()),
             "mentions": self._state("NOTIFY_TAGS"),
             "pm": self._state("PM_AUTOREAD"),
@@ -249,7 +248,6 @@ class TW(loader.Module):
         return self.strings["panel"].format(
             mentions=self._state("NOTIFY_TAGS"),
             pm=self._state("PM_AUTOREAD"),
-            version=".".join(map(str, __version__)),
         )
 
     def _toggle_button(self, key, label_key):
