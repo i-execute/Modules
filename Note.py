@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (5, 0, 3)
+__version__ = (5, 0, 4)
 # meta developer: Execute_forge.t.me
 
 from copy import deepcopy
@@ -98,6 +98,7 @@ class Note(loader.Module):
         "confirm": "Confirm deletion",
         "add": "Add media",
         "append": "Append to album",
+        "manage": "Manage album",
         "order": "Each addition is sent in order. Telegram albums stay grouped.",
         "send": "Send album",
         "preview": "Send this group",
@@ -165,6 +166,7 @@ class Note(loader.Module):
         "confirm": "Подтвердите удаление",
         "add": "Добавить медиа",
         "append": "Добавить в конец",
+        "manage": "Управление альбомом",
         "order": "Медиа отправляются по очереди. Альбомы Telegram сохраняются группами.",
         "send": "Отправить альбом",
         "preview": "Отправить эту группу",
@@ -612,6 +614,8 @@ class Note(loader.Module):
             def entry(i, pair):
                 folder, name = pair
                 label = name if screen == "folder" else f"{name[:32]} · {folder[:24]}"
+                if screen == "pick":
+                    return button(label, "append", folder, name)
                 return button(label, "open", "album", folder, name)
 
             paginate(entries, entry)
@@ -666,6 +670,8 @@ class Note(loader.Module):
                 paginate(names, lambda i, f: button(f, "copy", *args, f))
             else:
                 row("new_folder", "new_folder", prompt="folder_name", style="success")
+                if self._total_notes():
+                    row("check", "check")
                 paginate(
                     names,
                     lambda i, f: button(
@@ -744,34 +750,23 @@ class Note(loader.Module):
                     lines.append(t["order"])
                     row("append", "append", folder, name, style="success")
                 else:
-                    rows.append(
-                        [
-                            button(t["send"], "send", *args, style="success"),
-                            button(t["add"], "open", "hint"),
-                        ]
-                    )
+                    rows.append([
+                        button(t["send"], "send", folder, name, style="success"),
+                        button(t["manage"], "open", "manage", folder, name),
+                    ])
+            elif screen == "manage":
                 paginate(
                     groups,
                     lambda i, g: button(
-                        t["item"].format(
-                            index=i + 1, count=len(self._collect_ids_from_note([g]))
-                        ),
-                        "open",
-                        "group",
-                        folder,
-                        name,
-                        i,
+                        t["item"].format(index=i + 1, count=len(self._collect_ids_from_note([g]))),
+                        "open", "group", folder, name, i,
                     ),
                 )
-                rows.append(
-                    [
-                        button(
-                            t["rename"], "rename", folder, name, prompt="album_name"
-                        ),
-                        button(t["copy"], "open", "copy", folder, name),
-                    ]
-                )
-                row("delete_album", "open", "confirm", "album", *args, style="danger")
+                rows.append([
+                    button(t["rename"], "rename", folder, name, prompt="album_name"),
+                    button(t["copy"], "open", "copy", folder, name),
+                ])
+                row("delete_album", "open", "confirm", "album", folder, name, style="danger")
             else:
                 ids = self._collect_ids_from_note([groups[indices[0]]])
                 lines.append(t["item"].format(index=indices[0] + 1, count=len(ids)))
