@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 2)
+__version__ = (1, 2, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -26,6 +26,7 @@ import zipfile
 from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
 from telethon.tl.types import InputMediaWebPage, Message
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -1784,7 +1785,8 @@ if (typeof App !== 'undefined') {{
 
     async def _cb_main_menu(self, call: InlineCall):
         sites = self._get_sites()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"].format(
                 cf_status=_escape(self._cf_version()),
                 sites_count=len(sites),
@@ -1797,7 +1799,8 @@ if (typeof App !== 'undefined') {{
         )
 
     async def _cb_setup_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["setup_menu"].format(
                 cf_status=_escape(self._cf_version()),
                 gh_status="set" if self._gh_token() else "not set",
@@ -1811,10 +1814,11 @@ if (typeof App !== 'undefined') {{
         )
 
     async def _cb_cf_versions(self, call: InlineCall, page: int = 0):
-        await call.edit(self.strings["collecting_versions"])
+        await self._edit_rich(call, self.strings["collecting_versions"])
         releases = await self._gh_get_releases()
         if not releases:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["install_fail"].format(
                     error="Failed to fetch releases. Set a GitHub token in Setup to raise rate limit."
                 ),
@@ -1864,7 +1868,8 @@ if (typeof App !== 'undefined') {{
         markup.append(nav_row)
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}])
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["cf_install_menu"].format(current=_escape(current)),
             reply_markup=markup,
         )
@@ -1873,21 +1878,24 @@ if (typeof App !== 'undefined') {{
         await call.answer()
 
     async def _cb_install_cf_tagged(self, call: InlineCall, tag: str):
-        await call.edit(self.strings["cf_installing"].format(version=_escape(tag)))
+        await self._edit_rich(call, self.strings["cf_installing"].format(version=_escape(tag)))
         ok, result = await self._install_cf_tagged(tag)
         if ok:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["install_done"].format(version=_escape(result)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]],
             )
         else:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["install_fail"].format(error=_escape(result)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]],
             )
 
     async def _cb_set_token_input(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             "<b>GitHub Personal Access Token</b>\n"
             "<blockquote>Create at: github.com/settings/tokens\nNo scopes needed</blockquote>",
             reply_markup=[[{
@@ -1902,7 +1910,8 @@ if (typeof App !== 'undefined') {{
         token = token.strip()
         if token:
             self._db.set("WebDeployer", "gh_token", token)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["token_set"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]],
             )
@@ -1911,18 +1920,20 @@ if (typeof App !== 'undefined') {{
 
     async def _cb_clear_token(self, call: InlineCall):
         self._db.set("WebDeployer", "gh_token", "")
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["token_cleared"],
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]],
         )
 
     async def _cb_sites_menu(self, call: InlineCall):
-        await call.edit(self.strings["refreshing_sites"], reply_markup=[])
+        await self._edit_rich(call, self.strings["refreshing_sites"], reply_markup=[])
         for site_id in list(self._get_sites()):
             await self._refresh_site_url(site_id)
         sites = self._get_sites()
         if not sites:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_sites"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
             )
@@ -1939,26 +1950,29 @@ if (typeof App !== 'undefined') {{
             }])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}])
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["sites_menu"].format(count=len(sites)),
             reply_markup=markup,
         )
 
     async def _cb_site_detail(self, call: InlineCall, site_id: str):
-        await call.edit(self.strings["refreshing_sites"], reply_markup=[])
+        await self._edit_rich(call, self.strings["refreshing_sites"], reply_markup=[])
         await self._refresh_site_url(site_id)
         await self._render_site_detail(call, site_id)
 
     async def _render_site_detail(self, call: InlineCall, site_id: str):
         site = self._get_sites().get(site_id)
         if not site:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["site_not_found"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_sites_menu, "style": "primary"}]],
             )
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["site_detail"].format(
                 name=_escape(site.get("name", "?")),
                 url=_escape(site.get("url", "?")),
@@ -1973,10 +1987,11 @@ if (typeof App !== 'undefined') {{
         )
 
     async def _cb_refresh_site(self, call: InlineCall, site_id: str):
-        await call.edit(self.strings["refreshing_sites"], reply_markup=[])
+        await self._edit_rich(call, self.strings["refreshing_sites"], reply_markup=[])
         site = self._get_sites().get(site_id)
         if not site:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["site_not_found"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_sites_menu, "style": "primary"}]],
             )
@@ -1987,14 +2002,15 @@ if (typeof App !== 'undefined') {{
         await self._render_site_detail(call, site_id)
 
     async def _cb_stop_site(self, call: InlineCall, site_id: str):
-        await call.edit(self.strings["stopping_site"], reply_markup=[])
+        await self._edit_rich(call, self.strings["stopping_site"], reply_markup=[])
         site = self._get_sites().get(site_id, {})
         url = site.get("url", "?")
         await self._stop_site(site_id)
         await self._notify(
             f"<b>Site stopped</b>\n<blockquote>{_escape(site.get('name', site_id))}\n{url}</blockquote>"
         )
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["site_stopped"].format(url=url),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_sites_menu, "style": "primary"}]],
         )
@@ -2011,7 +2027,7 @@ if (typeof App !== 'undefined') {{
 
         if not reply or not reply.media:
             sites = self._get_sites()
-            await self.inline.form(
+            await self._form_rich(
                 text=self.strings["main_menu"].format(
                     cf_status=_escape(self._cf_version()),
                     sites_count=len(sites),
@@ -2192,7 +2208,7 @@ if (typeof App !== 'undefined') {{
         await self._notify(
             f"<b>Site deployed</b>\n<blockquote>{_escape(display_name)}\n{url}</blockquote>"
         )
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["deployed"].format(
                 name=_escape(display_name),
                 url=url,
@@ -2206,3 +2222,12 @@ if (typeof App !== 'undefined') {{
             ],
             silent=True,
         )
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

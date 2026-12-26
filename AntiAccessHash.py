@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 1)
+__version__ = (1, 1, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
 
@@ -24,6 +24,7 @@ from telethon.tl.types import (
     UpdateNewChannelMessage,
 )
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -321,7 +322,7 @@ class AntiAccessHash(loader.Module):
             await utils.answer(message, self.strings["no_target"])
             return
         self._access_target = target.id
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["form"].format(user=self._ulink(target)),
             message=message,
             reply_markup=[
@@ -341,7 +342,8 @@ class AntiAccessHash(loader.Module):
         except Exception:
             ent = None
         user_text = self._ulink(ent) if ent else f"<code>{uid}</code>"
-        await call.edit(
+        await self._edit_rich(
+            call,
             text=self.strings["form"].format(user=user_text),
             reply_markup=[
                 [{"text": self.strings["btn_resolve"], "callback": self._cb_resolve, "args": (uid,), "style": "primary"}],
@@ -354,10 +356,10 @@ class AntiAccessHash(loader.Module):
         await call.delete()
 
     async def _cb_resolve(self, call: InlineCall, uid: int):
-        await call.edit(text=self.strings["st_group"])
+        await self._edit_rich(call, text=self.strings["st_group"])
         try:
             chat = await self._ensure_group()
-            await call.edit(text=self.strings["st_ban"])
+            await self._edit_rich(call, text=self.strings["st_ban"])
             await self._ban_in_group(chat, uid)
             try:
                 target = await self._client.get_entity(uid)
@@ -367,24 +369,26 @@ class AntiAccessHash(loader.Module):
             self._bump_stat("resolved")
             group_title = utils.escape_html(getattr(chat, "title", None) or GROUP_TITLE)
             await self._send_log(self.strings["log_resolved"].format(user=user_text, group=group_title))
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self.strings["resolved"].format(user=user_text, uid=uid, group=group_title),
                 reply_markup=self._back_markup(),
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self.strings["fail"].format(error=utils.escape_html(str(e)[:200])),
                 reply_markup=self._back_markup(),
             )
 
     async def _cb_access(self, call: InlineCall, uid: int):
-        await call.edit(text=self.strings["st_group"])
+        await self._edit_rich(call, text=self.strings["st_group"])
         try:
             chat = await self._ensure_group()
-            await call.edit(text=self.strings["st_invite"])
+            await self._edit_rich(call, text=self.strings["st_invite"])
             invite = await self._client(ExportChatInviteRequest(peer=chat))
             link = invite.link
-            await call.edit(text=self.strings["st_pm"])
+            await self._edit_rich(call, text=self.strings["st_pm"])
             await self._client.send_message(uid, self.strings["pm_invite"].format(link=link))
             pending = dict(self.get("pending", {}) or {})
             pending[str(chat.id)] = {"guest": uid}
@@ -395,12 +399,14 @@ class AntiAccessHash(loader.Module):
                 guest_text = self._ulink(guest)
             except Exception:
                 guest_text = f"<code>{uid}</code>"
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self.strings["access_waiting"].format(guest=guest_text, group=group_title),
                 reply_markup=self._back_markup(),
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self.strings["fail"].format(error=utils.escape_html(str(e)[:200])),
                 reply_markup=self._back_markup(),
             )
@@ -523,3 +529,13 @@ class AntiAccessHash(loader.Module):
             )
         except Exception as e:
             logger.error("[AntiAccessHash] Failed to send log to topic: %s", e)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

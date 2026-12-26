@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 2)
+__version__ = (2, 3, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -39,6 +39,7 @@ from telethon.tl.types import (
 )
 from telethon.errors import FloodWaitError
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -782,12 +783,13 @@ class Token(loader.Module):
 
     async def _cb_main_menu(self, call: InlineCall):
         text, markup = await self._build_main_menu()
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_token_input(self, call: InlineCall, query: str):
         match = BOT_TOKEN_PATTERN.search(query.strip())
         if not match:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self._s("token_invalid"),
                 reply_markup=[
                     [
@@ -804,7 +806,8 @@ class Token(loader.Module):
         token = match.group(1)
         info = await asyncio.to_thread(self._validate_token_api, token)
         if not info:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self._s("bot_auth_failed"),
                 reply_markup=[
                     [
@@ -833,7 +836,7 @@ class Token(loader.Module):
         username: str,
     ):
         user_id = call.from_user.id
-        await call.edit(self._s("dumping_progress", username=_escape(username)))
+        await self._edit_rich(call, self._s("dumping_progress", username=_escape(username)))
 
         bot_dir = self._get_user_tmp_dir(user_id, bot_id)
         session_file = os.path.join(bot_dir, f"sess_{bot_id}")
@@ -889,7 +892,8 @@ class Token(loader.Module):
                     except Exception:
                         pass
             if not found_cache:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self._s("flood_wait", seconds=e.seconds),
                     reply_markup=[
                         [
@@ -908,7 +912,8 @@ class Token(loader.Module):
                 await client.disconnect()
             except Exception:
                 pass
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self._s("bot_auth_failed"),
                 reply_markup=[
                     [
@@ -1098,7 +1103,8 @@ class Token(loader.Module):
 
         cli_token = self._get_cli_token()
         if not cli_token:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self._s("cli_token_needed"),
                 reply_markup=[
                     [
@@ -1156,13 +1162,14 @@ class Token(loader.Module):
                 }
             ],
         ]
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_bot_view(self, call: InlineCall, bot_id: str):
         bots = self._get_bots()
         info = bots.get(str(bot_id))
         if not info:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self._s("deleted"),
                 reply_markup=[
                     [
@@ -1240,7 +1247,7 @@ class Token(loader.Module):
                 }
             ],
         ]
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_redump(self, call: InlineCall, bot_id: str):
         bots = self._get_bots()
@@ -1280,7 +1287,8 @@ class Token(loader.Module):
             self._write_serverless_extras(serverless_dir, dist_dir, owner_id=user_id)
         except Exception:
             pass
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._s("deleted"),
             reply_markup=[
                 [
@@ -1300,8 +1308,18 @@ class Token(loader.Module):
     async def t(self, message: Message):
         """Open Bot Dumper and Serverless Mini App manager"""
         text, markup = await self._build_main_menu()
-        await self.inline.form(
+        await self._form_rich(
             text=text,
             reply_markup=markup,
             message=message,
         )
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

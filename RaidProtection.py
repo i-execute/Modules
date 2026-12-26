@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 7, 0)
+__version__ = (2, 7, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/MetaBanner.jpeg
 
@@ -32,6 +32,7 @@ from telethon.tl.types import (
 from telethon.errors import ChatWriteForbiddenError, FloodError, RPCError
 from telethon.utils import get_display_name
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -682,7 +683,8 @@ class RaidProtection(loader.Module):
         )
 
     async def _cb_main_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._format_main_text(),
             reply_markup=self._get_main_markup(),
         )
@@ -691,7 +693,8 @@ class RaidProtection(loader.Module):
         current = self.get("state", False)
         new_state = not current
         self.set("state", new_state)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._format_main_text(),
             reply_markup=self._get_main_markup(),
         )
@@ -711,7 +714,8 @@ class RaidProtection(loader.Module):
                 peak_count=peak_count,
             )
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             text,
             reply_markup=[
                 [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}],
@@ -970,7 +974,8 @@ class RaidProtection(loader.Module):
         return buttons
 
     async def _cb_guard_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._format_guard_menu_text(),
             reply_markup=self._get_guard_markup(),
         )
@@ -998,7 +1003,7 @@ class RaidProtection(loader.Module):
                 {"text": self.strings["btn_back"], "callback": self._cb_guard_menu, "style": "primary"},
             ],
         ]
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_guard_set_api_id(self, call: InlineCall, value: str):
         value = value.strip()
@@ -1007,7 +1012,8 @@ class RaidProtection(loader.Module):
             if parsed <= 0:
                 raise ValueError
         except (ValueError, TypeError):
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["guard_api_id_invalid"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_manage, "style": "primary"}]],
             )
@@ -1018,7 +1024,8 @@ class RaidProtection(loader.Module):
     async def _cb_guard_set_api_hash(self, call: InlineCall, value: str):
         value = value.strip()
         if len(value) < 16 or not re.match(r"^[0-9a-fA-F]+$", value):
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["guard_api_hash_invalid"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_manage, "style": "primary"}]],
             )
@@ -1029,17 +1036,19 @@ class RaidProtection(loader.Module):
     async def _cb_guard_add_token(self, call: InlineCall, token: str):
         token = token.strip()
         if len(self._guard_bots) >= GUARD_MAX_BOTS:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["guard_add_limit"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_manage, "style": "primary"}]],
             )
             return
 
-        await call.edit(self.strings["guard_testing"])
+        await self._edit_rich(call, self.strings["guard_testing"])
 
         bot_info = await self._check_bot_token(token)
         if not bot_info or not bot_info.get("username"):
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["guard_add_invalid"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_manage, "style": "primary"}]],
             )
@@ -1047,7 +1056,8 @@ class RaidProtection(loader.Module):
 
         username = bot_info["username"]
         if username in self._guard_bots:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["guard_add_duplicate"].format(username=username),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_manage, "style": "primary"}]],
             )
@@ -1062,20 +1072,22 @@ class RaidProtection(loader.Module):
 
         has_creds = bool(self.get("guard_api_id") and self.get("guard_api_hash"))
         hint = "" if has_creds else self.strings["guard_credentials_hint"]
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["guard_add_success"].format(username=username, credentials_hint=hint),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_manage, "style": "primary"}]],
         )
 
     async def _cb_guard_check_all(self, call: InlineCall):
         if not self._guard_bots:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["guard_check_all_none"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_manage, "style": "primary"}]],
             )
             return
 
-        await call.edit(self.strings["guard_testing"])
+        await self._edit_rich(call, self.strings["guard_testing"])
 
         checked = len(self._guard_bots)
         valid = 0
@@ -1093,7 +1105,8 @@ class RaidProtection(loader.Module):
         if removed:
             self._guard_save()
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["guard_check_all_result"].format(
                 checked=checked, valid=valid, removed=removed
             ),
@@ -1103,7 +1116,8 @@ class RaidProtection(loader.Module):
     async def _cb_guard_bot_view(self, call: InlineCall, username: str):
         info = self._guard_bots.get(username)
         if not info:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["guard_bot_not_found"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_menu, "style": "primary"}]],
             )
@@ -1119,7 +1133,8 @@ class RaidProtection(loader.Module):
             [{"text": self.strings["btn_delete_token"], "callback": self._cb_guard_delete_token, "args": (username,), "style": "danger"}],
             [{"text": self.strings["btn_back"], "callback": self._cb_guard_menu, "style": "primary"}],
         ]
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["guard_bot_view"].format(username=username, status=status),
             reply_markup=markup,
         )
@@ -1139,7 +1154,8 @@ class RaidProtection(loader.Module):
         else:
             has_creds = bool(self.get("guard_api_id") and self.get("guard_api_hash"))
             if not has_creds:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["guard_credentials_missing"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_bot_view, "args": (username,), "style": "primary"}]],
                 )
@@ -1151,7 +1167,8 @@ class RaidProtection(loader.Module):
                 self._guard_save()
                 await self._cb_guard_bot_view(call, username)
             else:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["guard_protection_on_failed"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_bot_view, "args": (username,), "style": "primary"}]],
                 )
@@ -1162,7 +1179,8 @@ class RaidProtection(loader.Module):
             del self._guard_bots[username]
             self._guard_save()
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["guard_token_deleted"].format(username=username),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_guard_menu, "style": "primary"}]],
         )
@@ -1173,7 +1191,7 @@ class RaidProtection(loader.Module):
     )
     async def rp(self, message: Message):
         """Raid protection control"""
-        await self.inline.form(
+        await self._form_rich(
             text=self._format_main_text(),
             message=message,
             reply_markup=self._get_main_markup(),
@@ -1343,3 +1361,13 @@ class RaidProtection(loader.Module):
             logger.error(f"[RaidProtection] _process_ban unexpected error for {sender_id}: {e}")
         finally:
             self._processing.discard(sender_id)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

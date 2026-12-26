@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 1)
+__version__ = (1, 1, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MiniAppDumper/MetaBanner.jpeg
 
@@ -11,6 +11,7 @@ import logging
 from telethon.tl.functions.users import GetFullUserRequest
 from telethon.tl.types import Message, User
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -199,9 +200,16 @@ class MiniAppDumper(loader.Module):
             )
             sections += self.strings["sec_buttons"].format(count=len(buttons), items=items)
 
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["result"].format(bot=bot_link, uid=ent.id, sections=sections.strip()),
             message=message,
             reply_markup=self._close_rows(),
             silent=True,
         )
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)

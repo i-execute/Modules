@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 3, 1)
+__version__ = (7, 3, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -31,6 +31,7 @@ from typing import Dict, List, Optional, Tuple
 from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
 from telethon.tl.types import InputMediaWebPage
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -1652,7 +1653,7 @@ class XRay(loader.Module):
         return await self._start_user_impl(name)
 
     async def _settings_error(self, call, name, key):
-        await call.edit(self.strings[key], reply_markup=[[
+        await self._edit_rich(call, self.strings[key], reply_markup=[[
             {"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}
         ]])
         return False
@@ -1667,12 +1668,12 @@ class XRay(loader.Module):
                 return await self._settings_error(call, name, "missing_user")
             if all(user.get(key) == value for key, value in changes.items()):
                 return True
-            await call.edit(self.strings["applying"], reply_markup=[])
+            await self._edit_rich(call, self.strings["applying"], reply_markup=[])
             running = await self._is_user_running(name)
             if running and _guard_reason():
                 return await self._settings_error(call, name, "apply_error")
             if running:
-                await call.edit(self.strings["restarting"], reply_markup=[])
+                await self._edit_rich(call, self.strings["restarting"], reply_markup=[])
             previous = dict(user)
             user.update(changes)
             if user.get("perf") is None:
@@ -1867,7 +1868,8 @@ class XRay(loader.Module):
     async def _gh_device_flow(self, call: InlineCall):
         token = self._gh_token()
         if token:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["gh_auth_already"],
                 reply_markup=[[
                     {"text": self.strings["btn_gh_revoke"], "callback": self._cb_gh_revoke, "style": "danger"},
@@ -1876,7 +1878,7 @@ class XRay(loader.Module):
             )
             return
 
-        await call.edit(self.strings["fetching"], reply_markup=[])
+        await self._edit_rich(call, self.strings["fetching"], reply_markup=[])
         client_id = "178c6fc778ccc68e1d6a"
 
         p = await asyncio.create_subprocess_exec(
@@ -1891,7 +1893,8 @@ class XRay(loader.Module):
         out, err = await p.communicate()
 
         if p.returncode != 0:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["gh_auth_fail"].format(error=f"curl error: {err.decode()[:200]}"),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
@@ -1900,14 +1903,16 @@ class XRay(loader.Module):
         try:
             data = json.loads(out.decode())
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["gh_auth_fail"].format(error=f"JSON parse error: {str(e)[:200]}"),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
             return
 
         if "error" in data:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["gh_auth_fail"].format(error=str(data)[:200]),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
@@ -1920,13 +1925,15 @@ class XRay(loader.Module):
         expires_in = int(data.get("expires_in", 900))
 
         if not device_code or not user_code:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["gh_auth_fail"].format(error="Missing device_code or user_code"),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["gh_auth_pending"].format(url=verification_uri, code=user_code),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
         )
@@ -1963,13 +1970,15 @@ class XRay(loader.Module):
             access_token = resp.get("access_token")
             if access_token:
                 self._db.set("XR", "gh_token", access_token)
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["gh_auth_done"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
                 )
                 return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["gh_auth_fail"].format(error="Expired or denied"),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
         )
@@ -2748,7 +2757,7 @@ class XRay(loader.Module):
         self._db.set("XR", "users", self._users)
 
     async def _cb_setup_menu(self, call: InlineCall):
-        await call.edit(self.strings["fetching"], reply_markup=[])
+        await self._edit_rich(call, self.strings["fetching"], reply_markup=[])
         xray_status = await self._get_version("xray") if self._xray_installed() else "Not installed"
 
         gh_token = self._gh_token()
@@ -2792,10 +2801,10 @@ class XRay(loader.Module):
             "style": "primary",
         }])
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_xray_install_menu(self, call: InlineCall):
-        await call.edit(self.strings["collecting_versions"], reply_markup=[])
+        await self._edit_rich(call, self.strings["collecting_versions"], reply_markup=[])
 
         current_version = await self._get_version("xray")
 
@@ -2846,10 +2855,11 @@ class XRay(loader.Module):
             "style": "primary",
         }])
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_install_xray_version(self, call: InlineCall, tag: str):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["xray_installing"].format(version=tag),
             reply_markup=[]
         )
@@ -2861,7 +2871,8 @@ class XRay(loader.Module):
         else:
             text = self.strings["setup_fail"].format(error=_escape(result[:200]))
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             text,
             reply_markup=[[{
                 "text": self.strings["btn_back"],
@@ -2871,7 +2882,7 @@ class XRay(loader.Module):
         )
 
     async def _cb_users_menu(self, call: InlineCall):
-        await call.edit(self.strings["fetching"], reply_markup=[])
+        await self._edit_rich(call, self.strings["fetching"], reply_markup=[])
         await self._reattach_processes()
         total = len(self._users)
         active = await self._get_active_count()
@@ -2909,11 +2920,11 @@ class XRay(loader.Module):
             "style": "primary",
         }])
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_main_menu(self, call: InlineCall, loading=True):
         if loading:
-            await call.edit(self.strings["fetching"], reply_markup=[])
+            await self._edit_rich(call, self.strings["fetching"], reply_markup=[])
         await self._reattach_processes()
         total = len(self._users)
         active = await self._get_active_count()
@@ -2943,10 +2954,10 @@ class XRay(loader.Module):
             }],
         ]
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_user_menu(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         user = self._users.get(name)
         if not user:
@@ -3026,7 +3037,7 @@ class XRay(loader.Module):
             {"text": self.strings["btn_back"], "callback": self._cb_users_menu, "style": "primary"},
         ])
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_toggle_autostart(self, call: InlineCall, name: str):
         user = self._users.get(name)
@@ -3040,7 +3051,7 @@ class XRay(loader.Module):
         await self._cb_user_menu(call, name)
 
     async def _cb_start_user(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         ok, err = await self._start_user(name)
 
@@ -3054,13 +3065,14 @@ class XRay(loader.Module):
         else:
             text = self.strings["setup_fail"].format(error=_escape(err[:200]))
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             text,
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]]
         )
 
     async def _cb_stop_user(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         ok = await self._stop_user(name)
 
@@ -3069,13 +3081,14 @@ class XRay(loader.Module):
         else:
             text = self.strings["err_not_running"]
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             text,
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]]
         )
 
     async def _cb_restart_user(self, call: InlineCall, name: str):
-        await call.edit(self.strings["restarting"], reply_markup=[])
+        await self._edit_rich(call, self.strings["restarting"], reply_markup=[])
 
         async with self._unit_locks.setdefault(name, asyncio.Lock()):
             ok, err = await self._restart_locked(name)
@@ -3085,13 +3098,14 @@ class XRay(loader.Module):
         else:
             text = self.strings["setup_fail"].format(error=_escape(err[:200]))
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             text,
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]]
         )
 
     async def _cb_delete_user(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         user = self._users.get(name)
         if not user:
@@ -3119,13 +3133,14 @@ class XRay(loader.Module):
         del self._users[name]
         self._save_users()
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["user_deleted"].format(name=_escape(name)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_users_menu, "style": "primary"}]]
         )
 
     async def _cb_get_user_link(self, call: InlineCall, name: str):
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         user = self._users.get(name)
         if not user:
@@ -3133,7 +3148,8 @@ class XRay(loader.Module):
             return
 
         if not self._external_ip:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["setup_fail"].format(error="Could not detect external IP"),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]]
             )
@@ -3166,7 +3182,8 @@ class XRay(loader.Module):
                 )
             except Exception as e:
                 logger.exception("[XR] send_file failed: %s", e)
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["setup_fail"].format(error=f"Failed to send file: {e}"),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]]
                 )
@@ -3176,7 +3193,8 @@ class XRay(loader.Module):
 
             if behind_gate:
                 ips_text = ", ".join(user.get("fw_ips") or []) or self.strings["fw_empty_hint"]
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["socks5_sent_fw"].format(
                         name=_escape(name),
                         ip=ip,
@@ -3186,7 +3204,8 @@ class XRay(loader.Module):
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]]
                 )
                 return
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["socks5_sent"].format(
                     name=_escape(name),
                     ip=ip,
@@ -3212,7 +3231,8 @@ class XRay(loader.Module):
             )
         except Exception as e:
             logger.exception("[XR] send_file failed: %s", e)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["setup_fail"].format(error=f"Failed to send file: {e}"),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]]
             )
@@ -3220,14 +3240,16 @@ class XRay(loader.Module):
         finally:
             os.unlink(tmp.name)
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["link_sent"].format(name=_escape(name)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]],
         )
 
     async def _cb_logs_menu(self, call: InlineCall, name: str, kind: str):
         title = "Xray-core logs" if kind == "xray" else "Daemon logs"
-        await call.edit(
+        await self._edit_rich(
+            call,
             f"<b>{title}: {_escape(name)}</b>\n<blockquote>Select an action.</blockquote>",
             reply_markup=[
                 [{"text": "Send logs", "callback": self._cb_get_user_logs, "args": (name, kind), "style": "primary"}],
@@ -3285,7 +3307,7 @@ class XRay(loader.Module):
                     f"<blockquote>{''.join(parts)}</blockquote>"
                 )
                 try:
-                    await call.edit(text)
+                    await self._edit_rich(call, text)
                 except Exception:
                     pass
             except asyncio.CancelledError:
@@ -3294,7 +3316,7 @@ class XRay(loader.Module):
                 pass
 
     async def _cb_get_user_logs(self, call: InlineCall, name: str, kind: str = "xray"):
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         user_dir = os.path.join(self._root, "users", name)
         names = ["start.log", "error.log", "access.log"] if kind == "xray" else ["daemon.log"]
@@ -3303,7 +3325,8 @@ class XRay(loader.Module):
                   and os.path.getsize(os.path.join(user_dir, fn)) > 0]
 
         if not chosen:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["setup_fail"].format(error="No logs found"),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}]]
             )
@@ -3374,7 +3397,8 @@ class XRay(loader.Module):
             except asyncio.CancelledError:
                 pass
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             f"<b>Logs sent for {_escape(name)}</b>",
             reply_markup=back_markup,
         )
@@ -3428,7 +3452,7 @@ class XRay(loader.Module):
         markup.append([{"text": self.strings["btn_set_limit"], "input": self.strings["input_limit"], "handler": self._cb_set_limit, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}])
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     def _thread_label(self, user: Dict) -> str:
         return self._unit_environment(user).get("GOMAXPROCS", "auto")
@@ -3483,7 +3507,7 @@ class XRay(loader.Module):
         markup.append([{"text": self.strings["perf_btn_threads"].format(value=self._thread_label(user)), "callback": self._cb_perf_threads_menu, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_perf_reset"], "callback": self._cb_perf_reset, "args": (name,), "style": "danger"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}])
-        await call.edit(self._perf_text(name, user), reply_markup=markup)
+        await self._edit_rich(call, self._perf_text(name, user), reply_markup=markup)
 
     def _store_perf(self, user: Dict, key: str, value) -> None:
         stored = user.get("perf")
@@ -3540,7 +3564,7 @@ class XRay(loader.Module):
             text = f"[ {label} ]" if value == current else label
             markup.append([{"text": text, "callback": self._cb_perf_set_choice, "args": (name, key, value), "style": "primary"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"}])
-        await call.edit(self._perf_text(name, user), reply_markup=markup)
+        await self._edit_rich(call, self._perf_text(name, user), reply_markup=markup)
 
     async def _cb_perf_congestion_menu(self, call: InlineCall, name: str):
         await self._cb_perf_choice_menu(call, name, "tcp_congestion")
@@ -3599,7 +3623,8 @@ class XRay(loader.Module):
             "style": "primary",
         }])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"}])
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["threads_menu"].format(name=_escape(name), threads=self._thread_label(user)),
             reply_markup=markup,
         )
@@ -3618,7 +3643,8 @@ class XRay(loader.Module):
         user = self._users.get(name)
         if not user:
             return
-        await call.edit(
+        await self._edit_rich(
+            call,
             f"<b>VLESS encryption: {_escape(user.get('encryption_mode', 'none'))}</b>\n"
             "<blockquote>ML-KEM-768 is generated by the installed Xray core.</blockquote>",
             reply_markup=[
@@ -3635,7 +3661,7 @@ class XRay(loader.Module):
         if mode == user.get("encryption_mode", "none"):
             return await self._cb_user_settings(call, name)
         if mode == "ml-kem-768":
-            await call.edit(self.strings["generating"], reply_markup=[])
+            await self._edit_rich(call, self.strings["generating"], reply_markup=[])
             dec, enc = await self._generate_vless_encryption()
             if not dec or not enc:
                 return await self._settings_error(call, name, "key_error")
@@ -3657,7 +3683,8 @@ class XRay(loader.Module):
             [{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}],
         ]
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["transport_menu"].format(name=_escape(name), current=user["transport"].upper()),
             reply_markup=markup,
         )
@@ -3679,7 +3706,7 @@ class XRay(loader.Module):
             if not user.get("socks_user") or not user.get("socks_pass"):
                 changes.update(socks_user=_gen_secret(8), socks_pass=_gen_secret(14))
         elif not user.get("private_key") or not user.get("public_key"):
-            await call.edit(self.strings["generating"], reply_markup=[])
+            await self._edit_rich(call, self.strings["generating"], reply_markup=[])
             private, public = await self._generate_x25519()
             if not private or not public:
                 return await self._settings_error(call, name, "key_error")
@@ -3687,7 +3714,8 @@ class XRay(loader.Module):
         if not await self._apply_settings(call, name, **changes):
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["transport_set"].format(transport=transport.upper()),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}]]
         )
@@ -3703,7 +3731,8 @@ class XRay(loader.Module):
         if not await self._apply_settings(call, name, sni=sni):
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["sni_set"].format(sni=_escape(sni)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}]]
         )
@@ -3723,7 +3752,8 @@ class XRay(loader.Module):
         if not await self._apply_settings(call, name, dest=dest):
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["dest_set"].format(dest=_escape(dest)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}]]
         )
@@ -3740,7 +3770,8 @@ class XRay(loader.Module):
         if not await self._apply_settings(call, name, path=path):
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["path_set"].format(path=_escape(path)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}]]
         )
@@ -3765,7 +3796,7 @@ class XRay(loader.Module):
             [{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}],
         ]
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_set_padding_min(self, call: InlineCall, min_str: str, name: str):
         await self._change_padding(call, name, min_str, 0)
@@ -3796,7 +3827,8 @@ class XRay(loader.Module):
             [{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}],
         ]
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             f"<b>Select Fingerprint</b>\n<blockquote>Current: {self._users[name].get('fingerprint', 'firefox')}</blockquote>",
             reply_markup=markup
         )
@@ -3809,7 +3841,8 @@ class XRay(loader.Module):
         if not await self._apply_settings(call, name, fingerprint=fp):
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["fp_set"].format(fp=fp),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}]]
         )
@@ -3832,7 +3865,8 @@ class XRay(loader.Module):
 
         limit_text = "Unlimited" if limit == 0 else str(limit)
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["limit_set"].format(limit=limit_text),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}]]
         )
@@ -3871,7 +3905,7 @@ class XRay(loader.Module):
                 "style": "danger",
             }])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}])
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_fw_toggle(self, call: InlineCall, name: str):
         user = self._users.get(name)
@@ -3906,7 +3940,8 @@ class XRay(loader.Module):
             await self._cb_fw_menu(call, name)
 
     async def _cb_add_user_name(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["add_user_name"],
             reply_markup=[[
                 {
@@ -3961,12 +3996,13 @@ class XRay(loader.Module):
             [{"text": self.strings["btn_back"], "callback": self._cb_users_menu, "style": "primary"}],
         ]
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_add_user_limit_input(self, call: InlineCall, name: str, transport: str):
         text = self.strings["add_user_limit"].format(name=_escape(name))
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             text,
             reply_markup=[[
                 {
@@ -3988,10 +4024,11 @@ class XRay(loader.Module):
             await call.answer(self.strings["err_invalid_limit"], show_alert=True)
             return
 
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         if not self._xray_installed():
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["setup_fail"].format(error="XRay not installed. Use Setup menu to install."),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_users_menu, "style": "primary"}]]
             )
@@ -4002,14 +4039,16 @@ class XRay(loader.Module):
         if transport != "socks5":
             private_key, public_key = await self._generate_x25519()
             if not private_key or not public_key:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["setup_fail"].format(error="Key generation failed"),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_users_menu, "style": "primary"}]]
                 )
                 return
             vless_decryption, vless_encryption = await self._generate_vless_encryption()
             if not vless_decryption or not vless_encryption:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["setup_fail"].format(error="ML-KEM-768 VLESS encryption generation failed"),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_users_menu, "style": "primary"}]]
                 )
@@ -4056,7 +4095,8 @@ class XRay(loader.Module):
 
         limit_text = "Unlimited" if limit == 0 else str(limit)
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["user_created"].format(
                 name=_escape(name),
                 port=port,
@@ -4077,7 +4117,7 @@ class XRay(loader.Module):
         """- XRay multi-user VPN manager"""
         if await self._guard_deny(message):
             return
-        form = await self.inline.form(
+        form = await self._form_rich(
             text=self.strings["fetching"],
             message=message,
             reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
@@ -4085,3 +4125,13 @@ class XRay(loader.Module):
         )
         if form:
             await self._cb_main_menu(form, loading=False)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

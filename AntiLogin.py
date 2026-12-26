@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 0)
+__version__ = (1, 3, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiLogin/MetaBanner.jpeg
 
@@ -15,6 +15,7 @@ from datetime import datetime
 from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
 from telethon.tl.types import Message, InputMediaWebPage
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -303,7 +304,7 @@ class AntiLogin(loader.Module):
     )
     async def al(self, message: Message):
         """AntiLogin panel: forward login codes to a trusted contact"""
-        await self.inline.form(
+        await self._form_rich(
             text=await self._panel_text(),
             message=message,
             reply_markup=self._panel_markup(),
@@ -321,13 +322,13 @@ class AntiLogin(loader.Module):
             self.set("target", uid)
             name = await self._resolve_name(uid)
             await self._send_log(self.strings["log_trusted_set"].format(name=utils.escape_html(name), uid=uid))
-        await call.edit(text=await self._panel_text(), reply_markup=self._panel_markup())
+        await self._edit_rich(call, text=await self._panel_text(), reply_markup=self._panel_markup())
 
     def _back_markup(self):
         return [[{"text": self.strings["btn_back"], "callback": self._cb_back, "style": "primary"}]]
 
     async def _cb_back(self, call: InlineCall):
-        await call.edit(text=await self._panel_text(), reply_markup=self._panel_markup())
+        await self._edit_rich(call, text=await self._panel_text(), reply_markup=self._panel_markup())
 
     async def _cb_test(self, call: InlineCall):
         uid = self._target()
@@ -336,13 +337,15 @@ class AntiLogin(loader.Module):
         try:
             await self._client.send_message(uid, "00000")
         except Exception as e:
-            return await call.edit(
+            return await self._edit_rich(
+                call,
                 text=self.strings["test_failed_screen"].format(error=utils.escape_html(str(e)[:100])),
                 reply_markup=self._back_markup(),
             )
         name = await self._resolve_name(uid)
         await self._send_log(self.strings["log_test"].format(name=utils.escape_html(name), uid=uid))
-        await call.edit(
+        await self._edit_rich(
+            call,
             text=self.strings["test_sent_screen"].format(contact=await self._contact_text()),
             reply_markup=self._back_markup(),
         )
@@ -447,3 +450,13 @@ class AntiLogin(loader.Module):
                 name=utils.escape_html(name), uid=target))
         except Exception as e:
             logger.error("[AntiLogin] Watcher error: %s", e)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

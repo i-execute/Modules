@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 3)
+__version__ = (3, 5, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
 
@@ -40,6 +40,7 @@ from telethon.tl.types import (
     MessageMediaWebPage,
 )
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -1114,7 +1115,7 @@ class Robber(loader.Module):
             if text != last_text:
                 last_text = text
                 try:
-                    await call.edit(text)
+                    await self._edit_rich(call, text)
                 except Exception:
                     pass
 
@@ -1575,7 +1576,8 @@ class Robber(loader.Module):
         back = {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}
         if slot:
             back["args"] = (slot,)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["twin_help"].format(prefix=self.get_prefix()),
             reply_markup=[back],
         )
@@ -1682,21 +1684,23 @@ class Robber(loader.Module):
     async def _cb_account_select(self, call: InlineCall):
         slots = self._load_slots()
         if not slots:
-            await call.edit(self._main_text(), reply_markup=self._get_main_markup(None))
+            await self._edit_rich(call, self._main_text(), reply_markup=self._get_main_markup(None))
             return
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["account_select"], reply_markup=self._get_account_select_markup(slots)
         )
 
     async def _cb_owner_selected(self, call: InlineCall):
-        await call.edit(self._main_text(), reply_markup=self._get_main_markup(None))
+        await self._edit_rich(call, self._main_text(), reply_markup=self._get_main_markup(None))
 
     async def _cb_connected_select(self, call: InlineCall):
         slots = self._load_slots()
         if not slots:
-            await call.edit(self._main_text(), reply_markup=self._get_main_markup(None))
+            await self._edit_rich(call, self._main_text(), reply_markup=self._get_main_markup(None))
             return
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["connected_select"], reply_markup=self._get_connected_markup(slots)
         )
 
@@ -1709,23 +1713,25 @@ class Robber(loader.Module):
             f"<blockquote><b>Robber</b> | Slot {slot}</blockquote>\n"
             f"<blockquote>Account: <b>{utils.escape_html(name)}</b> | ID: <code>{uid}</code></blockquote>"
         )
-        await call.edit(text, reply_markup=self._get_main_markup(str(slot)))
+        await self._edit_rich(call, text, reply_markup=self._get_main_markup(str(slot)))
 
     async def _cb_main_menu(self, call: InlineCall, slot: str | None = None):
         slots = self._load_slots()
         if slots:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["account_select"], reply_markup=self._get_account_select_markup(slots)
             )
         else:
-            await call.edit(self._main_text(), reply_markup=self._get_main_markup(None))
+            await self._edit_rich(call, self._main_text(), reply_markup=self._get_main_markup(None))
 
     async def _cb_connect_string(self, call: InlineCall, string_session: str):
-        await call.edit(self.strings["connecting"])
+        await self._edit_rich(call, self.strings["connecting"])
         slots = self._load_slots()
         slot = self._next_slot(slots)
         if slot is None:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["connect_slots_full"],
                 reply_markup=[
                     [
@@ -1742,7 +1748,7 @@ class Robber(loader.Module):
             client, me = await self._connect_and_test(string_session)
             if me is None:
                 _safe_disconnect(client)
-                await call.edit(self.strings["connect_fail_invalid"])
+                await self._edit_rich(call, self.strings["connect_fail_invalid"])
                 return
             first = getattr(me, "first_name", "") or ""
             last = getattr(me, "last_name", "") or ""
@@ -1754,7 +1760,8 @@ class Robber(loader.Module):
                 "_client": client,
             }
             self._save_slots(slots)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["connect_ok"].format(
                     slot=slot, user=utils.escape_html(name), uid=me.id
                 ),
@@ -1770,17 +1777,17 @@ class Robber(loader.Module):
                 ],
             )
         except AuthKeyUnregisteredError:
-            await call.edit(self.strings["connect_fail_revoked"])
+            await self._edit_rich(call, self.strings["connect_fail_revoked"])
         except UserDeactivatedBanError:
-            await call.edit(self.strings["connect_fail_banned"])
+            await self._edit_rich(call, self.strings["connect_fail_banned"])
         except Exception as e:
-            await call.edit(self.strings["connect_fail_error"].format(err=utils.escape_html(str(e))))
+            await self._edit_rich(call, self.strings["connect_fail_error"].format(err=utils.escape_html(str(e))))
 
     async def _cb_connect_hex_dc(self, call: InlineCall, hex_key: str, dc_id: int):
         auth_key = bytes.fromhex(hex_key)
         string_session = self._build_string_session(dc_id, auth_key)
         if not string_session:
-            await call.edit(self.strings["connect_fail_invalid"])
+            await self._edit_rich(call, self.strings["connect_fail_invalid"])
             return
         await self._cb_connect_string(call, string_session)
 
@@ -1818,7 +1825,7 @@ class Robber(loader.Module):
                 }
             ],
         ]
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_steal_execute(
         self, call: InlineCall, post_link: str, as_doc: bool = False, slot: str | None = None
@@ -1852,7 +1859,8 @@ class Robber(loader.Module):
             if not anchor:
                 done_event.set()
                 loop_task.cancel()
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["steal_not_found"],
                     reply_markup=[
                         [
@@ -1880,7 +1888,8 @@ class Robber(loader.Module):
 
             done_event.set()
             loop_task.cancel()
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["steal_done"],
                 reply_markup=[
                     [
@@ -1897,7 +1906,8 @@ class Robber(loader.Module):
             done_event.set()
             loop_task.cancel()
             logger.error(f"[Robber] steal error: {e}", exc_info=True)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["steal_error"].format(err=self._friendly_err(e)),
                 reply_markup=[
                     [
@@ -1915,11 +1925,12 @@ class Robber(loader.Module):
         user_input = user_input.strip()
         client = await self._get_slot_client(slot)
 
-        await call.edit(self.strings["connecting"])
+        await self._edit_rich(call, self.strings["connecting"])
         try:
             peer, story_id = await self._resolve_story_user(user_input, client=client)
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sdl_bad_input"],
                 reply_markup=[
                     [
@@ -2025,7 +2036,7 @@ class Robber(loader.Module):
                     }
                 ],
             ]
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_sdl_one_link(self, call: InlineCall, link: str, slot: str | None = None):
         link = link.strip()
@@ -2041,10 +2052,11 @@ class Robber(loader.Module):
 
     async def _cb_sdl_all(self, call: InlineCall, peer, as_doc: bool, slot: str | None = None):
         client = await self._get_slot_client(slot)
-        await call.edit(self.strings["connecting"])
+        await self._edit_rich(call, self.strings["connecting"])
         stories = await self._fetch_all_stories(peer, client=client)
         if not stories:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sdl_no_stories"],
                 reply_markup=[
                     [
@@ -2063,10 +2075,11 @@ class Robber(loader.Module):
 
     async def _cb_sdl_all_zip(self, call: InlineCall, peer, slot: str | None = None):
         client = await self._get_slot_client(slot)
-        await call.edit(self.strings["connecting"])
+        await self._edit_rich(call, self.strings["connecting"])
         stories = await self._fetch_all_stories(peer, client=client)
         if not stories:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sdl_no_stories"],
                 reply_markup=[
                     [
@@ -2167,7 +2180,8 @@ class Robber(loader.Module):
 
             done_event.set()
             loop_task.cancel()
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sdl_done_all"].format(count=sent),
                 reply_markup=[
                     [
@@ -2184,7 +2198,8 @@ class Robber(loader.Module):
             done_event.set()
             loop_task.cancel()
             logger.error(f"[Robber] stories error: {e}", exc_info=True)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["steal_error"].format(err=self._friendly_err(e)),
                 reply_markup=[
                     [
@@ -2257,7 +2272,8 @@ class Robber(loader.Module):
             if not downloaded:
                 done_event.set()
                 loop_task.cancel()
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["sdl_not_found"],
                     reply_markup=[
                         [
@@ -2296,7 +2312,8 @@ class Robber(loader.Module):
 
             done_event.set()
             loop_task.cancel()
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sdl_done_zip"].format(name=zip_name, count=len(downloaded)),
                 reply_markup=[
                     [
@@ -2313,7 +2330,8 @@ class Robber(loader.Module):
             done_event.set()
             loop_task.cancel()
             logger.error(f"[Robber] zip error: {e}", exc_info=True)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["steal_error"].format(err=self._friendly_err(e)),
                 reply_markup=[
                     [
@@ -2373,7 +2391,7 @@ class Robber(loader.Module):
                 }
             ],
         ]
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_double_execute(
         self,
@@ -2386,7 +2404,7 @@ class Robber(loader.Module):
         client = await self._get_slot_client(slot)
         as_doc = False
 
-        await call.edit(self.strings["double_start"])
+        await self._edit_rich(call, self.strings["double_start"])
 
         try:
             src = await self._resolve_source(channel_input, client)
@@ -2440,7 +2458,8 @@ class Robber(loader.Module):
                     last_edit = now
                     body = self._render_progress_body(state)
                     try:
-                        await call.edit(
+                        await self._edit_rich(
+                            call,
                             self.strings["double_progress"].format(
                                 done=done,
                                 total=total,
@@ -2491,7 +2510,8 @@ class Robber(loader.Module):
                             skipped += len(album)
                             done += len(album)
                             try:
-                                await call.edit(
+                                await self._edit_rich(
+                                    call,
                                     self.strings["double_send_error"].format(
                                         msg_id=msg.id, err=utils.escape_html(str(e))
                                     )
@@ -2522,7 +2542,8 @@ class Robber(loader.Module):
                             skipped += 1
                             done += 1
                             try:
-                                await call.edit(
+                                await self._edit_rich(
+                                    call,
                                     self.strings["double_send_error"].format(
                                         msg_id=msg.id, err=utils.escape_html(str(e))
                                     )
@@ -2544,7 +2565,8 @@ class Robber(loader.Module):
             except Exception:
                 link = f"<code>-100{new_channel.id}</code>"
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["double_done"].format(
                     done=done, skipped=skipped, albums=albums, link=link
                 ),
@@ -2561,7 +2583,8 @@ class Robber(loader.Module):
             )
         except Exception as e:
             logger.error(f"[Robber] double error: {e}", exc_info=True)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["double_error"].format(err=self._friendly_err(e)),
                 reply_markup=[
                     [
@@ -2630,7 +2653,7 @@ class Robber(loader.Module):
                 slots = self._load_slots()
                 slot = self._next_slot(slots)
                 if slot is None:
-                    await self.inline.form(
+                    await self._form_rich(
                         text=self.strings["connect_slots_full"],
                         message=message,
                         reply_markup=[
@@ -2648,7 +2671,7 @@ class Robber(loader.Module):
                     return
 
                 if input_type == "HEX":
-                    await self.inline.form(
+                    await self._form_rich(
                         text=self.strings["connect_select_dc"],
                         message=message,
                         reply_markup=[
@@ -2698,7 +2721,7 @@ class Robber(loader.Module):
                         silent=True,
                     )
                 else:
-                    await self.inline.form(
+                    await self._form_rich(
                         text=self.strings["connect_menu"].format(type=input_type, slot=slot),
                         message=message,
                         reply_markup=[
@@ -2725,7 +2748,7 @@ class Robber(loader.Module):
 
         slots = self._load_slots()
         if slots:
-            await self.inline.form(
+            await self._form_rich(
                 text=self.strings["account_select"],
                 message=message,
                 reply_markup=self._get_account_select_markup(slots),
@@ -2733,10 +2756,20 @@ class Robber(loader.Module):
                 silent=True,
             )
         else:
-            await self.inline.form(
+            await self._form_rich(
                 text=self._main_text(),
                 message=message,
                 reply_markup=self._get_main_markup(None),
                 reply_to=topic_id,
                 silent=True,
             )
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)
