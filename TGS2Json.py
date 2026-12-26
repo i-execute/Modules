@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 0)
+__version__ = (1, 0, 1)
 # meta developer: Execute_forge.t.me
 
 import gzip
@@ -11,6 +11,7 @@ import json
 
 from telethon.tl.types import Message
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 
@@ -107,12 +108,12 @@ class TGS2Json(loader.Module):
         """(reply to .tgs/sticker) - convert to .json"""
         reply = await message.get_reply_message()
         if not reply:
-            await utils.answer(message, self.strings["err_no_reply"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_reply"].replace("\n", "<br>"), noautolink=True))
             return
 
         doc = getattr(reply, "document", None)
         if not doc:
-            await utils.answer(message, self.strings["err_no_doc"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_doc"].replace("\n", "<br>"), noautolink=True))
             return
 
         status = await utils.answer(message, self.strings["loading"])
@@ -123,13 +124,13 @@ class TGS2Json(loader.Module):
             data = None
 
         if not data:
-            await utils.answer(status, self.strings["err_download_failed"])
+            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_download_failed"].replace("\n", "<br>"), noautolink=True))
             return
 
         try:
             json_bytes = _tgs_bytes_to_json_bytes(data)
         except Exception as e:
-            await utils.answer(status, self.strings["err_not_tgs"].format(error=str(e)))
+            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_not_tgs"].format(error=str(e)).replace("\n", "<br>"), noautolink=True))
             return
 
         base_name = "animation"
@@ -149,7 +150,7 @@ class TGS2Json(loader.Module):
             force_document=True,
         )
 
-        await utils.answer(status, self.strings["success"])
+        await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["success"].replace("\n", "<br>"), noautolink=True))
 
     @loader.command(
         ru_doc="(в ответ на .json) - сконвертировать в .tgs",
@@ -159,12 +160,12 @@ class TGS2Json(loader.Module):
         """(reply to .json) - convert to .tgs"""
         reply = await message.get_reply_message()
         if not reply:
-            await utils.answer(message, self.strings["err_no_reply"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_reply"].replace("\n", "<br>"), noautolink=True))
             return
 
         doc = getattr(reply, "document", None)
         if not doc:
-            await utils.answer(message, self.strings["err_no_doc"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_doc"].replace("\n", "<br>"), noautolink=True))
             return
 
         status = await utils.answer(message, self.strings["loading"])
@@ -175,13 +176,13 @@ class TGS2Json(loader.Module):
             data = None
 
         if not data:
-            await utils.answer(status, self.strings["err_download_failed"])
+            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_download_failed"].replace("\n", "<br>"), noautolink=True))
             return
 
         try:
             tgs_bytes = _json_bytes_to_tgs_bytes(data)
         except Exception as e:
-            await utils.answer(status, self.strings["err_not_json"].format(error=str(e)))
+            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_not_json"].format(error=str(e)).replace("\n", "<br>"), noautolink=True))
             return
 
         base_name = "animation"
@@ -201,4 +202,4 @@ class TGS2Json(loader.Module):
             force_document=True,
         )
 
-        await utils.answer(status, self.strings["success_tgs"])
+        await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["success_tgs"].replace("\n", "<br>"), noautolink=True))

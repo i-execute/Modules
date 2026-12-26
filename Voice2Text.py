@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -12,6 +12,7 @@ import logging
 from telethon import functions
 from telethon.tl.types import DocumentAttributeAudio, DocumentAttributeVideo, MessageMediaDocument, Message
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger("Voice2Text")
@@ -108,26 +109,26 @@ class Voice2Text(loader.Module):
         """Reply to a voice or round video message - transcribe it with the premium engine. Premium accounts only"""
         me = await self._client.get_me()
         if not getattr(me, "premium", False):
-            await utils.answer(message, self.strings["premium_only"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["premium_only"].replace("\n", "<br>"), noautolink=True))
             return
         reply = await message.get_reply_message()
         if not reply or not reply.media:
-            await utils.answer(message, self.strings["need_reply"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["need_reply"].replace("\n", "<br>"), noautolink=True))
             return
         if not self._pick_media_type(reply):
-            await utils.answer(message, self.strings["wrong_media"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["wrong_media"].replace("\n", "<br>"), noautolink=True))
             return
         message = await utils.answer(message, self.strings["working"])
         try:
             text = await self._transcribe_msg(reply)
         except Exception as e:
             logger.exception("[V2T] transcribe failed")
-            await utils.answer(message, self.strings["failed"].format(error=html.escape(str(e)[:300], quote=True)))
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["failed"].format(error=html.escape(str(e)[:300], quote=True)).replace("\n", "<br>"), noautolink=True))
             return
         if text is None:
-            await utils.answer(message, self.strings["timed_out"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["timed_out"].replace("\n", "<br>"), noautolink=True))
             return
         if not text:
-            await utils.answer(message, self.strings["empty_result"])
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["empty_result"].replace("\n", "<br>"), noautolink=True))
             return
-        await utils.answer(message, self.strings["result"].format(text=html.escape(text)))
+        await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["result"].format(text=html.escape(text)).replace("\n", "<br>"), noautolink=True))

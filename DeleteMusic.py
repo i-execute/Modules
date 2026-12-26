@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 3)
+__version__ = (1, 0, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DeleteMusic/MetaBanner.jpeg
 
@@ -12,6 +12,7 @@ from telethon.tl import tlobject
 from telethon.tl.types import InputDocument
 from telethon import functions
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 
@@ -71,12 +72,12 @@ class DeleteMusic(loader.Module):
     )
     async def musicrm(self, message):
         """Delete all music from your profile"""
-        await utils.answer(message, self.strings["processing"])
+        await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["processing"].replace("\n", "<br>"), noautolink=True))
         try:
             me = await self.client.get_input_entity("me")
             music = await self.client(GetSavedMusic(me, 0, 100, 0))
             if not music or not music.documents:
-                return await utils.answer(message, self.strings["no_tracks"])
+                return await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["no_tracks"].replace("\n", "<br>"), noautolink=True))
             c = 0
             while music and music.documents:
                 for doc in music.documents:
@@ -94,6 +95,6 @@ class DeleteMusic(loader.Module):
                     except Exception:
                         pass
                 music = await self.client(GetSavedMusic(me, 0, 100, 0))
-            await utils.answer(message, self.strings["deleted"].format(c))
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["deleted"].format(c).replace("\n", "<br>"), noautolink=True))
         except Exception as e:
-            await utils.answer(message, self.strings["error"].format(e))
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["error"].format(e).replace("\n", "<br>"), noautolink=True))

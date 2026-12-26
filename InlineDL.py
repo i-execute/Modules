@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 6)
+__version__ = (3, 5, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -90,6 +90,7 @@ from telethon.tl.types import (
 )
 from telethon.utils import html as tl_html
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -2251,7 +2252,7 @@ class InlineDL(loader.Module):
         if proc.returncode != 0:
             await utils.answer(
                 message,
-                self.strings["upd_fail"].format(error=utils.escape_html(err.decode(errors="ignore")[-800:])),
+                rich_message=InputRichMessageHTML(self.strings["upd_fail"].format(error=utils.escape_html(err.decode(errors="ignore")[-800:])).replace("\n", "<br>"), noautolink=True),
             )
             return
         check = await asyncio.create_subprocess_exec(
@@ -2262,6 +2263,6 @@ class InlineDL(loader.Module):
         out, _ = await check.communicate()
         new = out.decode().strip() or old
         if new == old:
-            await utils.answer(message, self.strings["upd_same"].format(ver=old))
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["upd_same"].format(ver=old).replace("\n", "<br>"), noautolink=True))
         else:
-            await utils.answer(message, self.strings["upd_done"].format(old=old, new=new))
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["upd_done"].format(old=old, new=new).replace("\n", "<br>"), noautolink=True))

@@ -2,12 +2,13 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 0)
+__version__ = (1, 1, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
 from telethon import functions, types
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 
@@ -74,7 +75,7 @@ class DeleteAvka(loader.Module):
     )
     async def avkarm(self, message):
         """Delete all avatars from your profile"""
-        await utils.answer(message, self.strings["fetching"])
+        await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["fetching"].replace("\n", "<br>"), noautolink=True))
         try:
             total = None
             done = 0
@@ -88,7 +89,7 @@ class DeleteAvka(loader.Module):
 
                 if not photos.photos:
                     if done == 0:
-                        return await utils.answer(message, self.strings["no_avatars"])
+                        return await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["no_avatars"].replace("\n", "<br>"), noautolink=True))
                     break
 
                 if total is None:
@@ -105,9 +106,9 @@ class DeleteAvka(loader.Module):
 
                 await self.client(functions.photos.DeletePhotosRequest(id=ids))
                 done += len(ids)
-                await utils.answer(message, self.strings["deleting"].format(done=done, total=total))
+                await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["deleting"].format(done=done, total=total).replace("\n", "<br>"), noautolink=True))
                 await asyncio.sleep(0.1)
 
-            await utils.answer(message, self.strings["done"].format(total=total if total is not None else done))
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["done"].format(total=total if total is not None else done).replace("\n", "<br>"), noautolink=True))
         except Exception as e:
-            await utils.answer(message, self.strings["error"].format(str(e)[:200]))
+            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["error"].format(str(e)[:200]).replace("\n", "<br>"), noautolink=True))
