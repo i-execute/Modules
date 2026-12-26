@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 8, 3)
+__version__ = (1, 8, 4)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -18,6 +18,7 @@ import subprocess
 
 from telethon.tl.types import Message
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader
 from ..inline.types import InlineCall
 
@@ -883,19 +884,25 @@ class NetTester(loader.Module):
         total_pages = max(1, (total + SERVERS_PER_PAGE - 1) // SERVERS_PER_PAGE)
         page = max(0, min(page, total_pages - 1))
         markup = [[
-            {"text": self.strings["btn_auto"], "callback": self._cb_ookla_run, "args": ("auto", 0), "style": "primary"}
-        ], [
+            {"text": self.strings["btn_auto"], "callback": self._cb_ookla_run, "args": ("auto", 0), "style": "primary"},
             {"text": self.strings["btn_test_all"], "callback": self._cb_ookla_all, "style": "primary"}
         ]]
         start = page * SERVERS_PER_PAGE
+        buttons = []
         for i, srv in enumerate(servers[start:start + SERVERS_PER_PAGE]):
             name = (srv.get("sponsor") or srv.get("name") or str(srv.get("id") or "?"))[:20]
             d = srv.get("d")
             dist = f" {d:.0f} km" if isinstance(d, (int, float)) else ""
             label = f"{start + i + 1}. {name}{dist}"[:36]
-            markup.append([
+            buttons.append(
                 {"text": label, "callback": self._cb_ookla_run, "args": (str(srv.get("id")), page), "style": "primary"}
-            ])
+            )
+        offset = 0
+        while offset < len(buttons):
+            remaining = len(buttons) - offset
+            width = 2 if remaining == 4 else min(3, remaining)
+            markup.append(buttons[offset:offset + width])
+            offset += width
         nav = []
         if page > 0:
             nav.append({"text": self.strings["btn_left"], "callback": self._cb_ookla_list, "args": (page - 1,)})
@@ -920,14 +927,20 @@ class NetTester(loader.Module):
             ],
             [
                 {"text": self.strings["btn_ip"], "callback": self._cb_ip, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
             ],
         ]
 
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)
+
     async def _cb_main_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=self._get_main_markup()
         )
@@ -988,7 +1001,8 @@ class NetTester(loader.Module):
                 pending = set()
                 break
             try:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["ookla_all_stage"].format(
                         i=total - len(pending),
                         n=total,
@@ -1020,7 +1034,8 @@ class NetTester(loader.Module):
             f"{_escape(best['name'])} - ↓ <code>{self._format_mbps(best['dl'])}</code>"
             if best else "n/a"
         )
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["ookla_all_result"].format(
                 done=len(results),
                 n=total,
@@ -1038,7 +1053,8 @@ class NetTester(loader.Module):
         )
 
     async def _cb_speed_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["speed_menu"],
             reply_markup=[
                 [{"text": self.strings["btn_ookla"], "callback": self._cb_ookla_entry, "style": "primary"}],
@@ -1048,7 +1064,7 @@ class NetTester(loader.Module):
         )
 
     async def _cb_speed_cf(self, call: InlineCall):
-        await call.edit(self.strings["speed_progress"], reply_markup=[])
+        await self._edit_rich(call, self.strings["speed_progress"], reply_markup=[])
         
         try:
             dl_results = await self._run_download_test()
@@ -1087,7 +1103,8 @@ class NetTester(loader.Module):
             else:
                 lat_text = "n/a"
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["speed_result"].format(
                     download=dl_text,
                     upload=ul_text,
@@ -1099,7 +1116,8 @@ class NetTester(loader.Module):
                 ]
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["speed_fail"].format(error=_escape(str(e)[:300])),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
@@ -1107,7 +1125,7 @@ class NetTester(loader.Module):
             )
 
     async def _cb_ookla_entry(self, call: InlineCall):
-        await call.edit(self.strings["ookla_loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["ookla_loading"], reply_markup=[])
         try:
             servers = await asyncio.wait_for(
                 asyncio.get_running_loop().run_in_executor(None, self._ookla_servers_sync), 60
@@ -1116,7 +1134,8 @@ class NetTester(loader.Module):
                 raise RuntimeError("empty server list")
             self._ookla_servers = servers
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ookla_servers_fail"].format(error=_escape(str(e)[:300])),
                 reply_markup=[[
                     {"text": self.strings["btn_change_provider"], "callback": self._cb_speed_menu, "style": "danger"}
@@ -1125,7 +1144,7 @@ class NetTester(loader.Module):
             return
         markup, page, total_pages = self._ookla_servers_markup(0)
         pager = ("\n" + self.strings["pager"].format(n=page + 1, m=total_pages)) if total_pages > 1 else ""
-        await call.edit(self.strings["ookla_servers"].format(pager=pager), reply_markup=markup)
+        await self._edit_rich(call, self.strings["ookla_servers"].format(pager=pager), reply_markup=markup)
 
     async def _cb_ookla_list(self, call: InlineCall, page=0):
         try:
@@ -1137,7 +1156,7 @@ class NetTester(loader.Module):
             return
         markup, page, total_pages = self._ookla_servers_markup(page)
         pager = ("\n" + self.strings["pager"].format(n=page + 1, m=total_pages)) if total_pages > 1 else ""
-        await call.edit(self.strings["ookla_servers"].format(pager=pager), reply_markup=markup)
+        await self._edit_rich(call, self.strings["ookla_servers"].format(pager=pager), reply_markup=markup)
 
     async def _cb_ookla_run(self, call: InlineCall, server_id="auto", page=0):
         loop = asyncio.get_running_loop()
@@ -1147,7 +1166,8 @@ class NetTester(loader.Module):
         except (TypeError, ValueError):
             page = 0
         label = self.strings["btn_auto"] if sid is None else sid
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["ookla_stage_ping"].format(server=_escape(label)),
             reply_markup=[],
         )
@@ -1157,19 +1177,22 @@ class NetTester(loader.Module):
             )
             name = best.get("name") or best.get("sponsor") or label
             ping = float(best.get("latency") or 0)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ookla_stage_dl"].format(server=_escape(name), ping=f"{ping:.0f}"),
                 reply_markup=[],
             )
             dl = await asyncio.wait_for(loop.run_in_executor(None, self._ookla_download_sync), 180)
             dl_txt = self._format_mbps(dl)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ookla_stage_ul"].format(server=_escape(name), ping=f"{ping:.0f}", dl=dl_txt),
                 reply_markup=[],
             )
             ul = await asyncio.wait_for(loop.run_in_executor(None, self._ookla_upload_sync), 180)
             ul_txt = self._format_mbps(ul)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ookla_stage_share"].format(server=_escape(name), dl=dl_txt, ul=ul_txt),
                 reply_markup=[],
             )
@@ -1180,7 +1203,7 @@ class NetTester(loader.Module):
             d = srv.get("d")
             distance = f"{d:.1f} km" if isinstance(d, (int, float)) else "?"
             ts = (res.get("timestamp") or "").replace("T", " ").split(".")[0][:19] or "?"
-            link_line = f'\nLink: <a href="{share}">speedtest.net</a>' if share else ""
+            link_line = f'\nLink: <a href="{_escape(share)}">speedtest.net</a>' if share else ""
             rows = []
             if share:
                 rows.append([{"text": self.strings["btn_result"], "url": share}])
@@ -1204,15 +1227,10 @@ class NetTester(loader.Module):
                 timestamp=_escape(ts),
                 link_line=link_line,
             )
-            if share:
-                try:
-                    await call.edit(result_text, reply_markup=rows, photo=share)
-                except Exception:
-                    await call.edit(result_text, reply_markup=rows)
-            else:
-                await call.edit(result_text, reply_markup=rows)
+            await self._edit_rich(call, result_text, reply_markup=rows)
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ookla_fail"].format(error=_escape(str(e)[:300])),
                 reply_markup=[
                     [{"text": self.strings["btn_servers"], "callback": self._cb_ookla_list, "args": (page,)}],
@@ -1226,7 +1244,8 @@ class NetTester(loader.Module):
         interfaces, total_rx, total_tx, error = self._get_net_interfaces()
 
         if error or interfaces is None:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["net_fail"].format(error=_escape(error or "Unknown")),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
@@ -1257,7 +1276,8 @@ class NetTester(loader.Module):
 
         uptime = self._get_system_uptime()
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["net_stats"].format(
                 interfaces="\n".join(iface_lines),
                 total_rx=self._format_bytes(total_rx),
@@ -1271,7 +1291,7 @@ class NetTester(loader.Module):
         )
 
     async def _cb_ping(self, call: InlineCall):
-        await call.edit(self.strings["ping_progress"])
+        await self._edit_rich(call, self.strings["ping_progress"])
 
         try:
             services = [
@@ -1299,7 +1319,8 @@ class NetTester(loader.Module):
                 data = await self._ping_host(host)
                 tg_lines.append(self._format_ping_line(name, host, data))
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ping_result"].format(
                     services="\n".join(svc_lines),
                     telegram="\n".join(tg_lines),
@@ -1310,7 +1331,8 @@ class NetTester(loader.Module):
             )
 
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ping_fail"].format(error=_escape(str(e)[:300])),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
@@ -1318,13 +1340,14 @@ class NetTester(loader.Module):
             )
 
     async def _cb_dns(self, call: InlineCall):
-        await call.edit(self.strings["dns_progress"])
+        await self._edit_rich(call, self.strings["dns_progress"])
 
         try:
             results = await self._run_dns_test()
 
             if not results:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["dns_fail"].format(error="No results"),
                     reply_markup=[
                         [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
@@ -1364,7 +1387,8 @@ class NetTester(loader.Module):
                         f"   all {r['total']} queries failed"
                     )
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["dns_result"].format(results="\n".join(lines)),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
@@ -1372,7 +1396,8 @@ class NetTester(loader.Module):
             )
 
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["dns_fail"].format(error=_escape(str(e)[:300])),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
@@ -1380,12 +1405,13 @@ class NetTester(loader.Module):
             )
 
     async def _cb_ip(self, call: InlineCall):
-        await call.edit(self.strings["ip_progress"])
+        await self._edit_rich(call, self.strings["ip_progress"])
 
         try:
             ip = await self._get_external_ip()
             if not ip:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["ip_fail"].format(error="Cannot detect external IP"),
                     reply_markup=[
                         [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
@@ -1395,7 +1421,8 @@ class NetTester(loader.Module):
 
             info = await self._get_ip_info(ip)
             if not info:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["ip_result"].format(
                         ip=ip,
                         country="n/a",
@@ -1412,7 +1439,8 @@ class NetTester(loader.Module):
                 )
                 return
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ip_result"].format(
                     ip=_escape(info.get("query", ip)),
                     country=_escape(info.get("country", "n/a")),
@@ -1429,7 +1457,8 @@ class NetTester(loader.Module):
             )
 
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["ip_fail"].format(error=_escape(str(e)[:300])),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
@@ -1447,6 +1476,7 @@ class NetTester(loader.Module):
         """Network monitoring and speed tests"""
         await self.inline.form(
             text=self.strings["main_menu"],
+            rich_message=self._rich_message(self.strings["main_menu"]),
             message=message,
             reply_markup=self._get_main_markup(),
             silent=True,
