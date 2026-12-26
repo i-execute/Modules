@@ -2,17 +2,17 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 1)
+__version__ = (2, 10, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/MetaBanner.jpeg
 
+import secrets
 import asyncio
 import logging
 import os
 import random
 import re
 import shutil
-import tempfile
 import time
 from array import array
 from datetime import timedelta, timezone, datetime
@@ -53,7 +53,6 @@ SAYONARA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage
 RELOADING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/Reloading.jpeg"
 GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/Greetings.jpeg"
 
-WIPE_PREFIX = "deleter_wipe_"
 WIPE_CHUNK = 10000
 WIPE_BATCH = 100
 WIPE_PARALLEL = 8
@@ -70,11 +69,8 @@ def _rss_bytes():
 
 
 class _IdSpool:
-    def __init__(self, ram_limit, base_dir=None):
-        if not base_dir:
-            base_dir = tempfile.gettempdir()
-        os.makedirs(base_dir, exist_ok=True)
-        self.dir = tempfile.mkdtemp(prefix=WIPE_PREFIX, dir=base_dir)
+    def __init__(self, ram_limit, base_dir):
+        self.dir = _tmp_job(base_dir, "wipe")
         self.limit = ram_limit
         self.queue = asyncio.Queue()
         self.mem = 0
@@ -86,7 +82,7 @@ class _IdSpool:
         size = len(ids) * ids.itemsize
         if self.mem + size > self.limit or _rss_bytes() > self.limit:
             self.seq += 1
-            path = os.path.join(self.dir, f"{self.seq:07d}.bin")
+            path = _tmp_file(self.dir, f"{self.seq:07d}.bin")
             with open(path, "wb") as fh:
                 ids.tofile(fh)
             self.on_disk += 1
@@ -109,6 +105,55 @@ class _IdSpool:
 
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Deleter-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
 
 
 @loader.tds
@@ -448,20 +493,12 @@ class Deleter(loader.Module):
         self._purge_last_text = {}
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         self._owner = await client.get_me()
         self._tg_id = self._owner.id if self._owner else getattr(client, "tg_id", None)
-
-        uid = getattr(self, "_tg_id", None) or "common"
-        user_dir = os.path.join(tempfile.gettempdir(), f"Deleter-{uid}")
-        os.makedirs(user_dir, mode=0o700, exist_ok=True)
-        try:
-            for name in os.listdir(user_dir):
-                if name.startswith(WIPE_PREFIX):
-                    shutil.rmtree(os.path.join(user_dir, name), ignore_errors=True)
-        except Exception as e:
-            logger.error("[Deleter] Failed to clean stale wipe chunks: %s", e)
 
         for key in list(self.get("purger_chats", {}) or {}):
             try:
@@ -649,23 +686,29 @@ class Deleter(loader.Module):
         )
 
     async def on_unload(self):
-        for task in self._purger_tasks.values():
-            task.cancel()
-        self._purger_tasks.clear()
-        self._purger_chats.clear()
-        for task in self._purge_stats_tasks.values():
-            task.cancel()
-        self._purge_stats_tasks.clear()
-        for task in list(self._purge_del_tasks):
-            task.cancel()
-        self._purge_del_tasks.clear()
-        if self._report_task and not self._report_task.done():
-            self._report_task.cancel()
-        if self._purge_log_task and not self._purge_log_task.done():
-            self._purge_log_task.cancel()
-        for task in self._wipe_tasks.values():
-            task.cancel()
-        self._wipe_tasks.clear()
+        try:
+            for task in self._purger_tasks.values():
+                task.cancel()
+            self._purger_tasks.clear()
+            self._purger_chats.clear()
+            for task in self._purge_stats_tasks.values():
+                task.cancel()
+            self._purge_stats_tasks.clear()
+            for task in list(self._purge_del_tasks):
+                task.cancel()
+            self._purge_del_tasks.clear()
+            if self._report_task and not self._report_task.done():
+                self._report_task.cancel()
+            if self._purge_log_task and not self._purge_log_task.done():
+                self._purge_log_task.cancel()
+            wipes = list(self._wipe_tasks.values())
+            for task in wipes:
+                task.cancel()
+            await asyncio.gather(*wipes, return_exceptions=True)
+            self._wipe_tasks.clear()
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _purger_lock(self, chat_id: int) -> asyncio.Lock:
         lock = self._purger_locks.get(chat_id)
@@ -1257,10 +1300,7 @@ class Deleter(loader.Module):
             else:
                 state["chat_title"] = title
 
-            uid = getattr(self, "_tg_id", None) or (self._owner.id if getattr(self, "_owner", None) else "common")
-            user_dir = os.path.join(tempfile.gettempdir(), f"Deleter-{uid}")
-            os.makedirs(user_dir, mode=0o700, exist_ok=True)
-            spool = _IdSpool(int(self.config["WIPE_RAM_LIMIT_MB"]) * 1024 * 1024, base_dir=user_dir)
+            spool = _IdSpool(int(self.config["WIPE_RAM_LIMIT_MB"]) * 1024 * 1024, base_dir=self._tmp)
             ticker = asyncio.ensure_future(self._wipe_progress(call, chat_id, spool, state))
 
             await self._wipe_collect(peer, spool, protected, state, topic_id)

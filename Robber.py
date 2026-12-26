@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 2)
+__version__ = (3, 5, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
 
+import secrets
 import asyncio
 import base64
 import ipaddress
@@ -18,7 +19,6 @@ import sqlite3
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 import zipfile
 
@@ -145,6 +145,45 @@ def _fmt_elapsed(s):
     h, rem = divmod(s, 3600)
     m, sec = divmod(rem, 60)
     return f"{h}h {m}m {sec}s"
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Robber-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -478,32 +517,23 @@ class Robber(loader.Module):
         self._topic_id = None
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
-        me = None
-        try:
-            me = await client.get_me()
-        except Exception:
-            pass
-        uid = getattr(me, "id", None) or getattr(client, "tg_id", None) or "common"
-        self._temp_dir = os.path.join(tempfile.gettempdir(), f"Robber-{uid}")
-        os.makedirs(self._temp_dir, mode=0o700, exist_ok=True)
+        self._temp_dir = self._tmp
         asyncio.ensure_future(self._notify_ready())
 
     async def on_unload(self):
-        self._wipe_temp()
-        slots = self._load_slots()
-        for slot_data in slots.values():
-            cl = slot_data.get("_client")
-            if cl:
-                _safe_disconnect(cl)
-
-    def _wipe_temp(self):
-        if self._temp_dir and os.path.exists(self._temp_dir):
-            try:
-                shutil.rmtree(self._temp_dir)
-            except Exception:
-                pass
+        try:
+            slots = self._load_slots()
+            for slot_data in slots.values():
+                cl = slot_data.get("_client")
+                if cl:
+                    _safe_disconnect(cl)
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _msg_kind(self, msg):
         media = getattr(msg, "media", None)
@@ -544,9 +574,7 @@ class Robber(loader.Module):
         return guessed or ""
 
     def _tmp_path(self, name):
-        if self._temp_dir:
-            os.makedirs(self._temp_dir, mode=0o700, exist_ok=True)
-        return os.path.join(self._temp_dir, name)
+        return _tmp_file(self._tmp, name)
 
     def _asset_channel(self):
         cid = self._db.get("heroku.forums", "channel_id", None)

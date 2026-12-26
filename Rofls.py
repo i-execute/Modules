@@ -2,17 +2,17 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 3)
+__version__ = (1, 1, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Rofls/MetaBanner.jpeg
 
+import secrets
 import io
 import os
 import sys
 import asyncio
 import aiohttp
 import shutil
-import tempfile
 import subprocess
 import logging
 import importlib.resources
@@ -138,29 +138,28 @@ def _make_name_avatar(name, uid):
     return buf.read()
 
 
-def _resolve_avatar(data):
+def _resolve_avatar(data, folder):
     try:
         Image.open(io.BytesIO(data)).verify()
         return io.BytesIO(data)
     except Exception:
-        fi = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
-        fi.write(data)
-        fi.close()
-        fo = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
-        fo.close()
-        q = subprocess.run(
-            [
-                "ffmpeg", "-y", "-i", fi.name,
-                "-frames:v", "1", "-vf", "scale=512:512", fo.name,
-            ],
-            capture_output=True,
-        )
-        os.unlink(fi.name)
-        if q.returncode:
-            return None
-        src = io.BytesIO(open(fo.name, "rb").read())
-        os.unlink(fo.name)
-        return src
+        video = _tmp_file(folder, "avatar.mp4")
+        image = _tmp_file(folder, "avatar.png")
+        try:
+            with open(video, "xb") as f:
+                f.write(data)
+            result = subprocess.run(
+                ["ffmpeg", "-y", "-i", video, "-frames:v", "1", "-vf", "scale=512:512", image],
+                capture_output=True,
+            )
+            if result.returncode:
+                return None
+            with open(image, "rb") as f:
+                return io.BytesIO(f.read())
+        finally:
+            for path in (video, image):
+                if os.path.isfile(path):
+                    os.unlink(path)
 
 
 def _load_pet_hands():
@@ -172,7 +171,7 @@ def _load_pet_hands():
     return hands
 
 
-def _render_petpet_frames(src_buf, folder, circle=False):
+def _render_petpet_frames(src_buf, folder, tag, circle=False):
     base = Image.open(src_buf).convert("RGBA")
     size = PETPET_SIZE
     for i, hand in enumerate(_load_pet_hands()):
@@ -192,20 +191,21 @@ def _render_petpet_frames(src_buf, folder, circle=False):
             body.putalpha(mask)
         canvas.paste(body, (round(offset_x * size), round(offset_y * size)))
         canvas = Image.alpha_composite(canvas, hand)
-        canvas.save(os.path.join(folder, f"frame{i:02d}.png"))
+        canvas.save(os.path.join(folder, f"frame{i:02d}_{tag}.png"))
 
 
-def _make_petpet_webm(src_buf, circle=False):
-    folder = tempfile.mkdtemp(prefix="petpet_")
+def _make_petpet_webm(src_buf, root, circle=False):
+    folder = _tmp_job(root, "petpet")
     try:
-        _render_petpet_frames(src_buf, folder, circle)
-        with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as f:
+        tag = secrets.token_hex(3)
+        _render_petpet_frames(src_buf, folder, tag, circle)
+        with open(_tmp_file(root, "petpet.webm"), "xb") as f:
             w = f.name
         q = subprocess.run(
             [
                 "ffmpeg", "-y",
                 "-framerate", str(PETPET_FPS),
-                "-i", os.path.join(folder, "frame%02d.png"),
+                "-i", os.path.join(folder, f"frame%02d_{tag}.png"),
                 "-vf", "scale=512:512:flags=lanczos",
                 "-r", "30", "-t", "2.99", "-an",
                 "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p",
@@ -222,7 +222,7 @@ def _make_petpet_webm(src_buf, circle=False):
     return w
 
 
-def _make_down_mp4(base_bytes, avatar_bytes):
+def _make_down_mp4(base_bytes, avatar_bytes, folder):
     base = Image.open(io.BytesIO(base_bytes)).convert("RGB")
     avatar_img = Image.open(io.BytesIO(avatar_bytes)).convert("RGB")
     left, top, right, bottom = AVATAR_BOX
@@ -233,10 +233,10 @@ def _make_down_mp4(base_bytes, avatar_bytes):
     base.paste(avatar_img, (left, top))
     base = _jpeg_shakalize(base, quality=8)
     frame = base.quantize(colors=128, method=Image.Quantize.FASTOCTREE)
-    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as ff:
+    with open(_tmp_file(folder, "avatar.png"), "xb") as ff:
         frame.save(ff, format="PNG")
         frame_path = ff.name
-    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as vf:
+    with open(_tmp_file(folder, "avatar.mp4"), "xb") as vf:
         video_path = vf.name
     try:
         w, h = frame.size
@@ -262,6 +262,55 @@ def _make_down_mp4(base_bytes, avatar_bytes):
     buf.name = "downed.mp4"
     buf.seek(0)
     return buf
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Rofls-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
 
 
 @loader.tds
@@ -433,7 +482,7 @@ class Rofls(loader.Module):
 
             a.seek(0)
             data = a.read()
-            src = _resolve_avatar(data)
+            src = _resolve_avatar(data, self._tmp)
             if not src:
                 await message.client.send_message(
                     message.chat_id,
@@ -447,7 +496,7 @@ class Rofls(loader.Module):
                 legacy_config = self._db.get("RoflsMod", "__config__", {})
                 circle = bool(legacy_config.get("MAKE_CIRCLE_IN_PETPET", False))
             loop = asyncio.get_event_loop()
-            w = await loop.run_in_executor(None, _make_petpet_webm, src, circle)
+            w = await loop.run_in_executor(None, _make_petpet_webm, src, self._tmp, circle)
             if not w:
                 await message.client.send_message(
                     message.chat_id,
@@ -540,7 +589,7 @@ class Rofls(loader.Module):
 
             loop = asyncio.get_event_loop()
             mp4_buf = await loop.run_in_executor(
-                None, _make_down_mp4, base_bytes, avatar_bytes
+                None, _make_down_mp4, base_bytes, avatar_bytes, self._tmp
             )
 
             await message.client.send_file(
@@ -653,3 +702,11 @@ class Rofls(loader.Module):
             return data if data else None
         except Exception:
             return None
+
+    async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

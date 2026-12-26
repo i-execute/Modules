@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AutoAvka/MetaBanner.jpeg
 
@@ -98,6 +98,9 @@ try:
 except Exception:
     pass
 
+import os
+import secrets
+import shutil
 import logging
 import asyncio
 import aiohttp
@@ -110,6 +113,45 @@ from telethon.errors import FloodWaitError
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/AutoAvka-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -317,15 +359,22 @@ class AutoAvka(loader.Module):
         self._db = None
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         if self._get_enabled() and self._get_started():
             await self._start_monitor()
 
     async def on_unload(self):
-        if self._monitor_task:
-            self._monitor_task.cancel()
-            self._monitor_task = None
+        try:
+            if self._monitor_task:
+                self._monitor_task.cancel()
+                await asyncio.gather(self._monitor_task, return_exceptions=True)
+                self._monitor_task = None
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _get_session_hash(self):
         return self._db.get("AutoAvka", "selected_session_hash", 0)
@@ -356,15 +405,13 @@ class AutoAvka(loader.Module):
         return None
 
     async def _convert_video(self, data):
-        import tempfile
-        import os
         tmp_in = None
         tmp_out = None
         try:
-            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
+            with open(_tmp_file(self._tmp, "avatar.mp4"), "xb") as f:
                 f.write(data)
                 tmp_in = f.name
-            tmp_out = tmp_in + "_out.mp4"
+            tmp_out = _tmp_file(self._tmp, "cropped.mp4")
             proc = await asyncio.create_subprocess_exec(
                 "ffmpeg", "-y",
                 "-i", tmp_in,
@@ -536,6 +583,7 @@ class AutoAvka(loader.Module):
         elif not self._get_enabled():
             if self._monitor_task:
                 self._monitor_task.cancel()
+                await asyncio.gather(self._monitor_task, return_exceptions=True)
                 self._monitor_task = None
         await self._show_main_menu(call)
 

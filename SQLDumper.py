@@ -2,16 +2,17 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 1)
+__version__ = (1, 1, 2)
 # meta developer: Execute_forge.t.me
 
+import secrets
+import shutil
 import asyncio
 import csv
 import io
 import logging
 import os
 import sqlite3
-import tempfile
 import time
 
 from .. import loader, utils
@@ -66,8 +67,8 @@ def _tables_to_csvs(conn: sqlite3.Connection):
     return result
 
 
-def _dump_sqlite(data: bytes):
-    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
+def _dump_sqlite(data: bytes, folder):
+    with open(_tmp_file(folder, "dump.db"), "xb") as f:
         f.write(data)
         tmp = f.name
     try:
@@ -94,6 +95,45 @@ def _dump_sql_text(data: bytes):
         return result
     finally:
         conn.close()
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/SQLDumper-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -210,6 +250,8 @@ class SQLDumper(loader.Module):
     }
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._dl_state = {}
         self._ul_state = {}
@@ -346,7 +388,7 @@ class SQLDumper(loader.Module):
 
         try:
             tables_csv = (
-                _dump_sqlite(data)
+                _dump_sqlite(data, self._tmp)
                 if sql_type == "sqlite_binary"
                 else _dump_sql_text(data)
             )
@@ -370,15 +412,7 @@ class SQLDumper(loader.Module):
         try:
             for tname, csv_bytes in tables_csv.items():
                 total_rows += max(csv_bytes.count(b"\n") - 1, 0)
-                csv_path = os.path.join(
-                    tempfile.gettempdir(),
-                    f"{base}_{tname}.csv",
-                )
-                if os.path.exists(csv_path):
-                    try:
-                        os.unlink(csv_path)
-                    except Exception:
-                        pass
+                csv_path = _tmp_file(self._tmp, f"{base}_{tname}.csv")
                 with open(csv_path, "wb") as f:
                     f.write(csv_bytes)
                 tmp_files.append(csv_path)
@@ -426,3 +460,7 @@ class SQLDumper(loader.Module):
             tables=len(tables_csv),
             rows=total_rows,
         ))
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

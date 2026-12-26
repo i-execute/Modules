@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 4, 0)
+__version__ = (1, 5, 0)
 # meta developer: Execute_forge.t.me
 
 import random
@@ -100,8 +100,14 @@ class FA(loader.Module):
         "promoting": "Promote",
         "permissions": "Delete messages|Ban users|Pin|Invite|Calls|Topics|Chat info|Add admins",
         "ranks": "Helper|Moderator|Manager",
-        "custom": "Custom permissions",
-        "choose_rights": "Enabled rights (+)",
+        "custom": "Custom",
+        "choose_rights": "Permissions",
+        "allow": "true",
+        "deny": "false",
+        "title": "Admin title",
+        "title_prompt": "Enter a title (up to 16 characters, no emoji)",
+        "title_clear": "Clear title",
+        "title_error": "Use 1 to 16 characters without emoji or line breaks.",
         "grant": "Promote",
         "levels": "Ranks",
         "granted": "<b>Administrator</b> · {user}",
@@ -213,7 +219,6 @@ class FA(loader.Module):
         "role_creator": "Creator",
         "role_admin": "Admin",
         "role_member": "Member",
-        "rights_no_admin": "<b>You have no admin rights in this chat</b>",
         "no_admin_chats": "<b>No chats where you are admin</b>",
         "r_change_info": "Change info",
         "r_post_messages": "Post messages",
@@ -236,7 +241,13 @@ class FA(loader.Module):
         "permissions": "Удалять сообщения|Блокировки|Закрепление|Приглашения|Звонки|Темы|Инфо чата|Назначение админов",
         "ranks": "Помощник|Модератор|Управляющий",
         "custom": "Выбрать права",
-        "choose_rights": "Включённые права (+)",
+        "choose_rights": "Права",
+        "allow": "можно",
+        "deny": "нельзя",
+        "title": "Должность",
+        "title_prompt": "Введи должность до 16 символов без эмодзи",
+        "title_clear": "Убрать должность",
+        "title_error": "Введи от 1 до 16 символов без эмодзи и переносов строк.",
         "grant": "Назначить",
         "levels": "Ранги",
         "granted": "<b>Администратор</b> · {user}",
@@ -346,7 +357,6 @@ class FA(loader.Module):
         "role_creator": "Создатель",
         "role_admin": "Админ",
         "role_member": "Участник",
-        "rights_no_admin": "<b>У тебя нет прав администратора в этом чате</b>",
         "no_admin_chats": "<b>Нет чатов, где ты админ</b>",
         "r_change_info": "Смена инфо",
         "r_post_messages": "Публикация постов",
@@ -785,13 +795,15 @@ class FA(loader.Module):
         )
         return allowed, None if allowed else "no_rights"
 
-    def _promotion(self, chat_id, uid, label, allowed, selected):
+    def _promotion(self, chat_id, uid, label, allowed, selected, rank=""):
         t = self.strings
         labels = dict(zip(PROMOTE_RIGHTS, t["permissions"].split("|")))
         ranks = t["ranks"].split("|")
         args = (chat_id, uid, label, allowed)
         rows = []
         text = f"<b>{t['promoting']}</b> · {label}"
+        if rank:
+            text += f"\n<b>{t['title']}</b> · <code>{_escape(rank)}</code>"
         if selected is None:
             seen = set()
             for title, limit in zip(ranks, (1, 3, 5)):
@@ -799,9 +811,9 @@ class FA(loader.Module):
                 if not grants or grants in seen:
                     continue
                 seen.add(grants)
-                rows.append([{"text": title, "callback": self._promote_menu, "args": (*args, grants)}])
+                rows.append([{"text": title, "callback": self._promote_menu, "args": (*args, grants, rank)}])
                 text += f"\n<blockquote><b>{title}</b> · {', '.join(labels[k] for k in grants)}</blockquote>"
-            rows.append([{"text": t["custom"], "callback": self._promote_menu, "args": (*args, ())}])
+            rows.append([{"text": t["custom"], "callback": self._promote_menu, "args": (*args, (), rank)}])
         else:
             text += f"\n<blockquote>{t['choose_rights']} · <b>{len(selected)}/{len(allowed)}</b></blockquote>"
             buttons = []
@@ -809,25 +821,42 @@ class FA(loader.Module):
                 active = key in selected
                 updated = tuple(k for k in allowed if (k in selected) != (k == key))
                 buttons.append({
-                    "text": ("+ " if active else "- ") + labels[key],
-                    "style": "success" if active else "primary",
-                    "callback": self._promote_menu, "args": (*args, updated),
+                    "text": f"{labels[key]} · {t['allow' if active else 'deny']}",
+                    "style": "success" if active else "danger",
+                    "callback": self._promote_menu, "args": (*args, updated, rank),
                 })
             rows.extend(buttons[i:i + 2] for i in range(0, len(buttons), 2))
+            title_row = [{"text": t["title"], "input": t["title_prompt"], "handler": self._admin_title,
+                          "args": (*args, selected, rank)}]
+            if rank:
+                title_row.append({"text": t["title_clear"], "callback": self._promote_menu,
+                                  "args": (*args, selected, "")})
+            rows.append(title_row)
             if selected:
                 rows.append([{"text": t["grant"], "style": "success", "callback": self._grant,
-                              "args": (chat_id, uid, selected)}])
-            rows.append([{"text": t["levels"], "callback": self._promote_menu, "args": (*args, None)}])
+                              "args": (chat_id, uid, selected, rank)}])
+            rows.append([{"text": t["levels"], "callback": self._promote_menu, "args": (*args, None, rank)}])
         rows.append([{"text": t["btn_close"], "action": "close"}])
         return text, rows
 
-    async def _promote_menu(self, call, chat_id, uid, label, allowed, selected):
+    async def _promote_menu(self, call, chat_id, uid, label, allowed, selected, rank=""):
         if call.sender_id != self._tg_id:
             return
-        text, rows = self._promotion(chat_id, uid, label, allowed, selected)
+        text, rows = self._promotion(chat_id, uid, label, allowed, selected, rank)
         await call.edit(text, reply_markup=rows)
 
-    async def _grant(self, call, chat_id, uid, selected):
+    async def _admin_title(self, call, value, chat_id, uid, label, allowed, selected, rank):
+        if call.sender_id != self._tg_id:
+            return
+        value = value.strip()
+        if not value or len(value.encode("utf-16-le")) > 32 or not value.isprintable() or re.search(
+            r"[\U0001F000-\U0001FAFF\u2600-\u27bf\ufe0f\u20e3]", value
+        ):
+            text, rows = self._promotion(chat_id, uid, label, allowed, selected, rank)
+            return await call.edit(f"{text}\n<b>{self.strings['title_error']}</b>", reply_markup=rows)
+        await self._promote_menu(call, chat_id, uid, label, allowed, selected, value)
+
+    async def _grant(self, call, chat_id, uid, selected, rank=""):
         if call.sender_id != self._tg_id or uid == self._tg_id or not selected:
             return
         await call.edit(f"<b>{self.strings['rights_loading']}</b>", reply_markup=[])
@@ -838,7 +867,7 @@ class FA(loader.Module):
                     return await call.edit(self.strings[error or "no_rights"], reply_markup=[])
                 user = await self._client.get_entity(uid)
                 rights = ChatAdminRights(**dict.fromkeys(selected, True))
-                await self._client(EditAdminRequest(chat_id, user, rights, ""))
+                await self._client(EditAdminRequest(chat_id, user, rights, rank))
         except Exception as exc:
             return await call.edit(self.strings["fail"].format(error=_escape(type(exc).__name__)), reply_markup=[])
         await call.edit(self.strings["granted"].format(user=self._ulink(user)), reply_markup=[])
@@ -1048,15 +1077,12 @@ class FA(loader.Module):
         for key, skey in RIGHTS_KEYS:
             granted = creator or bool(ar and getattr(ar, key, False))
             lines.append(f"{self.strings[skey]}: [{'+' if granted else '-'}]")
-        return (
-            self.strings["rights_detail"].format(
-                title=_escape(getattr(ent, "title", None) or "?"),
-                kind=self._rights_kind(ent),
-                cid=getattr(ent, "id", "?"),
-                role=role,
-                rights="\n".join(lines),
-            ),
-            creator or ar is not None,
+        return self.strings["rights_detail"].format(
+            title=_escape(getattr(ent, "title", None) or "?"),
+            kind=self._rights_kind(ent),
+            cid=getattr(ent, "id", "?"),
+            role=role,
+            rights="\n".join(lines),
         )
 
     def _rights_mode_filter(self, ent, mode):
@@ -1165,7 +1191,7 @@ class FA(loader.Module):
         if not 0 <= idx < len(chats):
             await self._cb_rights_menu(call)
             return
-        text, _ = self._rights_detail_text(chats[idx])
+        text = self._rights_detail_text(chats[idx])
         await call.edit(
             text,
             reply_markup=[
@@ -1188,39 +1214,6 @@ class FA(loader.Module):
             reply_markup=self._mode_select_markup(),
             silent=True,
         )
-
-    @loader.command(
-        ru_doc="Браузер твоих админ-прав (.rights now - текущий чат, -f обновить кэш)",
-        en_doc="Your admin rights browser (.rights now - this chat, -f refresh cache)",
-    )
-    async def rights(self, message: Message):
-        """Your admin rights browser (.rights now - this chat, -f refresh cache)"""
-        args = utils.get_args_raw(message).split()
-        force = "-f" in args
-        plain = [a for a in args if a != "-f"]
-        if plain and plain[0].lower() == "now":
-            if not self._group_check(message):
-                await utils.answer(message, self.strings["not_group"])
-                return
-            try:
-                ent = await self._client.get_entity(message.chat_id)
-            except Exception as e:
-                await utils.answer(message, self.strings["fail"].format(error=_escape(str(e)[:200])))
-                return
-            text, has_rights = self._rights_detail_text(ent)
-            if not has_rights:
-                await utils.answer(message, self.strings["rights_no_admin"])
-                return
-            await self.inline.form(
-                text=text,
-                message=message,
-                reply_markup=[[
-                    {"text": self.strings["btn_close"], "callback": self._cb_rights_close, "style": "danger"}
-                ]],
-                silent=True,
-            )
-            return
-        await self._open_rights_menu(message, force=force)
 
     @loader.command(
         ru_doc="Чаты, где ты админ (инлайн-браузер прав)",

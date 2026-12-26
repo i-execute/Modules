@@ -3,10 +3,11 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from PIL import Image
@@ -47,7 +48,8 @@ def run(test):
             assert not manager._activity_listeners
             assert module._worker.done()
 
-    asyncio.run(scenario())
+    with tempfile.TemporaryDirectory() as work, patch.object(stats, "_reset_tmp", return_value=work):
+        asyncio.run(scenario())
 
 
 def message(number=1, **kwargs):
@@ -425,7 +427,6 @@ def test_telegram_check_never_edits_settings_or_deploys(inactive, target, result
         m._healthy = AsyncMock(return_value=True)
         m._publish = AsyncMock()
         m._edit = AsyncMock()
-        call = stats._Panel(1, 77)
         assert await m._check_url(refresh=True) == result
         assert "private" not in repr(m._url_status)
         m._publish.assert_not_called()

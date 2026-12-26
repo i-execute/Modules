@@ -43,7 +43,7 @@ def test_promote_flow(monkeypatch, arg):
         assert "A &amp; B" in form.edit.await_args.args[0]
         rows = form.edit.await_args.kwargs["reply_markup"]
         if not arg:
-            assert [len(row[0]["args"][-1]) for row in rows[:3]] == [1, 3, 5]
+            assert [len(row[0]["args"][4]) for row in rows[:3]] == [1, 3, 5]
             button = rows[1][0]
         else:
             assert all(b.get("callback") != m._grant for row in rows for b in row)
@@ -71,5 +71,48 @@ def test_promote_flow(monkeypatch, arg):
         m._client.get_permissions.return_value.is_admin = True
         await m._grant(form, *grant["args"])
         m._client.assert_not_awaited()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("language", ["en", "ru"])
+def test_promote_custom_title(language):
+    async def scenario():
+        m, chat = await setup()
+        assert not hasattr(m, "rights")
+        if language == "ru":
+            m.strings = m.strings_ru
+        call = AsyncMock()
+        call.sender_id = 1
+        allowed, error = await m._grantable(-1000000000042, 77)
+        assert not error
+        _, rows = m._promotion(-1000000000042, 77, "User", allowed, None)
+        custom = rows[-2][0]
+        await custom["callback"](call, *custom["args"])
+
+        def buttons():
+            return [b for row in call.edit.await_args.kwargs["reply_markup"] for b in row]
+
+        first = buttons()[0]
+        assert first["style"] == "danger" and first["text"].endswith("нельзя" if language == "ru" else "false")
+        await first["callback"](call, *first["args"])
+        assert buttons()[0]["style"] == "success"
+        assert buttons()[0]["text"].endswith("можно" if language == "ru" else "true")
+        edit = next(b for b in buttons() if "input" in b)
+        call.sender_id = 5
+        call.edit.reset_mock()
+        await edit["handler"](call, "Unauthorized", *edit["args"])
+        call.edit.assert_not_awaited()
+        call.sender_id = 1
+        await edit["handler"](call, "x" * 17, *edit["args"])
+        assert m.strings["title_error"] in call.edit.await_args.args[0]
+        await edit["handler"](call, "A & B", *edit["args"])
+        assert "A &amp; B" in call.edit.await_args.args[0]
+        toggle = buttons()[1]
+        await toggle["callback"](call, *toggle["args"])
+        grant = next(b for b in buttons() if b.get("callback") == m._grant)
+        await grant["callback"](call, *grant["args"])
+        request = m._client.await_args.args[0]
+        assert request.rank == "A & B" and request.admin_rights.delete_messages and request.admin_rights.ban_users
 
     asyncio.run(scenario())

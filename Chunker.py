@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 1)
+__version__ = (1, 2, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Chunker/MetaBanner.jpeg
 
+import secrets
 import os
 import re
 import asyncio
@@ -49,6 +50,55 @@ def _format_time(seconds):
     if m > 0:
         return f"{m}:{s:02d}.{ms:02d}"
     return f"{s}.{ms:02d}s"
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Chunker-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
 
 
 @loader.tds
@@ -261,6 +311,8 @@ class Chunker(loader.Module):
         os.makedirs(self._root, mode=0o700, exist_ok=True)
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         self._me = await client.get_me()
@@ -308,7 +360,7 @@ class Chunker(loader.Module):
             return None, "Chunker not installed. Install it .chunk -> Setup."
 
         java_bin = shutil.which("java") or "java"
-        cmd = [java_bin, "-jar", self._chunker_path, "-f", "INVALID_FORMAT_LIST_TRIGGER", "-i", "/tmp", "-o", "/tmp"]
+        cmd = [java_bin, "-jar", self._chunker_path, "-f", "INVALID_FORMAT_LIST_TRIGGER", "-i", self._tmp, "-o", self._tmp]
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
@@ -604,9 +656,8 @@ class Chunker(loader.Module):
             self._timer_loop(m, "downloading", dl_start, stop_dl, is_call=False)
         )
 
-        tmp_dir = os.path.join(self._root, f"tmp_{chat_id}_{int(time.time())}")
-        os.makedirs(tmp_dir, exist_ok=True)
-        world_path = os.path.join(tmp_dir, filename)
+        tmp_dir = _tmp_job(self._tmp, "world")
+        world_path = _tmp_file(tmp_dir, filename)
 
         try:
             await reply.download_media(file=world_path)
@@ -799,7 +850,7 @@ class Chunker(loader.Module):
             logger.info("Chunker exit=%d stdout=%s stderr=%s", proc.returncode, stdout_text, stderr_text)
 
             async def _send_log_and_fail(reason: str):
-                log_path = os.path.join(tmp_dir, "chunker_debug.txt")
+                log_path = _tmp_file(tmp_dir, "chunker_debug.txt")
                 with open(log_path, "w") as lf:
                     lf.write(f"CMD: {' '.join(cmd)}\n")
                     lf.write(f"EXIT: {proc.returncode}\n\n")
@@ -836,7 +887,7 @@ class Chunker(loader.Module):
                 result_path = out_files[0]
             else:
                 base = filename.rsplit(".", 1)[0] if "." in filename else filename
-                result_path = os.path.join(tmp_dir, f"{base}_{ver_key}.zip")
+                result_path = _tmp_file(tmp_dir, f"{base}_{ver_key}.zip")
                 proc2 = await asyncio.create_subprocess_exec(
                     "python3", "-m", "zipfile", "-c", result_path, out_dir,
                     stdout=asyncio.subprocess.PIPE,
@@ -920,3 +971,7 @@ class Chunker(loader.Module):
             )
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

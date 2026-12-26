@@ -2,9 +2,10 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 6, 2)
+__version__ = (3, 6, 3)
 # meta developer: Execute_forge.t.me
 
+import shutil
 import asyncio
 import base64
 import hashlib
@@ -98,6 +99,31 @@ class _Panel:
         self.ready = asyncio.Event()
         self.lock = asyncio.Lock()
         self.expires = time.monotonic() + 86400
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Statistics-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
 
 
 @loader.tds
@@ -595,6 +621,8 @@ class Statistics(loader.Module):
                 legacy[period] = [start.isoformat(), counts]
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client, self._db = client, db
         self._owner = client.tg_id
         self._rich_bot = None
@@ -692,17 +720,21 @@ class Statistics(loader.Module):
             logger.warning("Statistics setup notice: %s", type(exc).__name__)
 
     async def on_unload(self):
-        self._detach()
-        if startup := getattr(self, "_startup", None):
-            startup.cancel()
-            await asyncio.gather(startup, return_exceptions=True)
-        if getattr(self, "_hooks", False):
-            self.allmodules.unsubscribe_activity(self._event)
-        if worker := getattr(self, "_worker", None):
-            worker.cancel()
-            await asyncio.gather(worker, return_exceptions=True)
-            self._tick()
-            self._flush()
+        try:
+            self._detach()
+            if startup := getattr(self, "_startup", None):
+                startup.cancel()
+                await asyncio.gather(startup, return_exceptions=True)
+            if getattr(self, "_hooks", False):
+                self.allmodules.unsubscribe_activity(self._event)
+            if worker := getattr(self, "_worker", None):
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
+                self._tick()
+                self._flush()
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _tick(self):
         now = time.monotonic()
@@ -2095,7 +2127,7 @@ class Statistics(loader.Module):
         return healthy
 
     async def _cli(self, root, *args):
-        env = {**os.environ, "TGCLOUD_TOKEN": self.config["TGCLOUD_TOKEN"], "CI": "1"}
+        env = {**os.environ, "TMPDIR": str(root), "TGCLOUD_TOKEN": self.config["TGCLOUD_TOKEN"], "CI": "1"}
         proc = await asyncio.create_subprocess_exec(
             "npx",
             "--yes",
@@ -2330,7 +2362,7 @@ class Statistics(loader.Module):
         sync_key = self._sync_key(self._now())
         web = await self._web()
         payload = self._payload()
-        with tempfile.TemporaryDirectory(prefix="feroku-stats-") as tmp:
+        with tempfile.TemporaryDirectory(dir=self._tmp, prefix="project_") as tmp:
             root = Path(tmp)
             await asyncio.to_thread(self._write_project, root, payload, web)
             await self._cli(root, "fetch")

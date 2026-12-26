@@ -2,16 +2,17 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 2)
+__version__ = (1, 2, 3)
 # meta developer: Execute_forge.t.me
 
+import secrets
+import shutil
 import asyncio
 import io
 import os
 import re
 import random
 import logging
-import tempfile
 import sys
 
 from .. import loader, utils
@@ -57,6 +58,45 @@ def _install_deps():
 
 
 logger = logging.getLogger(__name__)
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/StickerClone-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -434,6 +474,8 @@ class StickerClone(loader.Module):
         }
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         try:
             lines = _install_deps()
@@ -526,8 +568,7 @@ class StickerClone(loader.Module):
     async def _to_webm(self, raw: bytes, mime: str, size: int = 512):
         return await asyncio.to_thread(self._encode_webm, raw, mime, size)
 
-    @staticmethod
-    def _encode_webm(raw: bytes, mime: str, size: int):
+    def _encode_webm(self, raw: bytes, mime: str, size: int):
         import subprocess
         ext_map = {
             "video/webm": ".webm",
@@ -539,10 +580,10 @@ class StickerClone(loader.Module):
             return None
         fin = fout = None
         try:
-            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
+            with open(_tmp_file(self._tmp, "source" + suffix), "xb") as f:
                 f.write(raw)
                 fin = f.name
-            fout = fin + "_out.webm"
+            fout = _tmp_file(self._tmp, "encoded.webm")
             r = subprocess.run(
                 [
                     "ffmpeg", "-y", "-i", fin,
@@ -1266,3 +1307,7 @@ class StickerClone(loader.Module):
             reply_markup=self._get_sadd_list_markup(),
             silent=True,
         )
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

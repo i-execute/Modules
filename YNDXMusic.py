@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 2)
+__version__ = (3, 2, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 
+import secrets
 import os
 import io
 import re
@@ -15,7 +16,6 @@ import random
 import string
 import hashlib
 import logging
-import tempfile
 import shutil
 import asyncio
 import subprocess
@@ -275,13 +275,14 @@ async def _download_cover_best(cover_uri, covers_dir=None):
         return None
     cache_key = hashlib.md5(cover_uri.encode()).hexdigest()
     if covers_dir:
-        cache_path = os.path.join(covers_dir, f"{cache_key}.jpg")
-        if os.path.exists(cache_path):
-            try:
-                with open(cache_path, "rb") as f:
-                    return f.read()
-            except Exception:
-                pass
+        try:
+            with os.scandir(covers_dir) as entries:
+                for entry in entries:
+                    if entry.name.startswith(cache_key + "_") and entry.is_file(follow_symlinks=False):
+                        with open(entry.path, "rb") as f:
+                            return f.read()
+        except OSError:
+            pass
     url = await _get_best_cover_url(cover_uri)
     if not url:
         return None
@@ -294,7 +295,8 @@ async def _download_cover_best(cover_uri, covers_dir=None):
             return None
         if covers_dir:
             try:
-                with open(cache_path, "wb") as f:
+                path = _tmp_file(covers_dir, cache_key + ".jpg")
+                with open(path, "xb") as f:
                     f.write(data)
             except Exception:
                 pass
@@ -687,6 +689,55 @@ class YMApiClient:
         return f"https://{cover_uri.replace('%%', size)}"
 
 
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/YNDXMusic-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
+
+
 @loader.tds
 class YNDXMusic(loader.Module):
     """Yandex Music audio downloader and search"""
@@ -941,8 +992,6 @@ class YNDXMusic(loader.Module):
         self._yma_my_sessions = {}
 
     def _init_dirs(self):
-        if self._tmp and os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
         os.makedirs(self._tmp, exist_ok=True)
         self._covers_dir = os.path.join(self._tmp, "covers")
         os.makedirs(self._covers_dir, exist_ok=True)
@@ -954,12 +1003,13 @@ class YNDXMusic(loader.Module):
         return self._tmp
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         self._upload_lock = asyncio.Lock()
         me = await client.get_me()
         self._me_id = me.id
-        self._tmp = os.path.join(tempfile.gettempdir(), f"YNDXMusic_{me.id}")
         self._init_dirs()
         self._ym = YMApiClient()
         await self._ensure_ym()
@@ -1194,7 +1244,7 @@ class YNDXMusic(loader.Module):
         title = YMApiClient.track_title(track)
         album_title = track.albums[0].title if track.albums else ""
         dur_s = (track.duration_ms or 0) // 1000
-        raw_path = os.path.join(ddir, "raw_track")
+        raw_path = _tmp_file(ddir, "raw_track.bin")
         
         dl_ok = await self._ym.download_track_file(track, raw_path)
         if not dl_ok:
@@ -1212,7 +1262,7 @@ class YNDXMusic(loader.Module):
                 thumb_data = normalize_cover(raw_cover, max_size=320, force_jpeg=True)
         
         clean_name = sanitize_fn(f"{artist} - {title}")
-        final_mp3 = os.path.join(ddir, f"{clean_name}.mp3")
+        final_mp3 = _tmp_file(ddir, f"{clean_name}.mp3")
         try:
             with open(raw_path, "rb") as rf:
                 header = rf.read(4)
@@ -1236,10 +1286,10 @@ class YNDXMusic(loader.Module):
                 final_mp3 = raw_path
         
         if with_cover and cover_data and final_mp3.endswith(".mp3"):
-            cover_path = os.path.join(ddir, "cover.jpg")
+            cover_path = _tmp_file(ddir, "cover.jpg")
             with open(cover_path, "wb") as cf:
                 cf.write(normalize_cover(cover_data, force_jpeg=True) or cover_data)
-            covered_mp3 = os.path.join(ddir, f"{clean_name}_cover.mp3")
+            covered_mp3 = _tmp_file(ddir, f"{clean_name}_cover.mp3")
             embed_ok = await _embed_cover(final_mp3, cover_path, covered_mp3)
             if embed_ok:
                 try:
@@ -1266,7 +1316,7 @@ class YNDXMusic(loader.Module):
         title = YMApiClient.track_title(track)
         artist = YMApiClient.track_artist(track)
         dur_s = (track.duration_ms or 0) // 1000
-        raw_path = os.path.join(ddir, "raw_track")
+        raw_path = _tmp_file(ddir, "raw_track.bin")
         
         dl_ok = await self._ym.download_book_part_file(track, raw_path)
         if not dl_ok:
@@ -1276,7 +1326,7 @@ class YNDXMusic(loader.Module):
             return None, "download_fail"
         
         clean_name = sanitize_fn(f"{title}")
-        final_mp3 = os.path.join(ddir, f"{clean_name}.mp3")
+        final_mp3 = _tmp_file(ddir, f"{clean_name}.mp3")
         try:
             with open(raw_path, "rb") as rf:
                 header = rf.read(4)
@@ -1301,11 +1351,11 @@ class YNDXMusic(loader.Module):
         
         thumb_data = None
         if cover_data and final_mp3.endswith(".mp3"):
-            cover_path = os.path.join(ddir, "cover.jpg")
+            cover_path = _tmp_file(ddir, "cover.jpg")
             norm = normalize_cover(cover_data, force_jpeg=True) or cover_data
             with open(cover_path, "wb") as cf:
                 cf.write(norm)
-            covered_mp3 = os.path.join(ddir, f"{clean_name}_cover.mp3")
+            covered_mp3 = _tmp_file(ddir, f"{clean_name}_cover.mp3")
             embed_ok = await _embed_cover(final_mp3, cover_path, covered_mp3)
             if embed_ok:
                 try:
@@ -1452,14 +1502,14 @@ class YNDXMusic(loader.Module):
         await call.delete()
 
     @loader.command(
-        ru_doc="Текущий трек. Флаг -f отправить файл",
-        en_doc="Current track. Flag -f to send file",
+        ru_doc="Текущий трек. Флаг f отправить файл",
+        en_doc="Current track. Flag f to send file",
     )
     async def ymt(self, message: Message):
-        """Current track. Flag -f to send file"""
+        """Current track. Flag f to send file"""
         prefix = self.get_prefix()
         args = utils.get_args_raw(message).strip()
-        send_file_only = "-f" in args.split()
+        send_file_only = "f" in args.split()
         if not await self._ensure_ym():
             await utils.answer(message, self.strings["no_token"].format(prefix=prefix))
             return
@@ -1476,7 +1526,7 @@ class YNDXMusic(loader.Module):
             self._now_track_id = now["playable_id"]
             self._now_mp3_url = None
         if send_file_only:
-            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+            ddir = _tmp_job(self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                 if err:
@@ -1501,7 +1551,7 @@ class YNDXMusic(loader.Module):
             mp3_url = self._now_mp3_url
             await utils.answer(msg, self.strings["uploading"])
         else:
-            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+            ddir = _tmp_job(self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track_file(track, ddir, with_cover=False)
                 if err:
@@ -1630,7 +1680,7 @@ class YNDXMusic(loader.Module):
         is_forum = sess.get("is_forum", False)
         topic_id = sess.get("topic_id")
         self._yms_sessions.pop(session_id, None)
-        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+        ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track_file(track, ddir, with_cover=True)
             if err:
@@ -1693,7 +1743,7 @@ class YNDXMusic(loader.Module):
         if not track:
             await utils.answer(msg, self.strings["yms_no_results"])
             return
-        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+        ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track_file(track, ddir, with_cover=True)
             if err:
@@ -1913,7 +1963,7 @@ class YNDXMusic(loader.Module):
                 )
             except Exception:
                 pass
-            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+            ddir = _tmp_job(self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                 if err:
@@ -2312,7 +2362,7 @@ class YNDXMusic(loader.Module):
                         track = await self._ym.fetch_track(tid)
                 if not track:
                     continue
-                ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+                ddir = _tmp_job(self._mk_tmp_dir())
                 try:
                     info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                     if err:
@@ -2597,7 +2647,7 @@ class YNDXMusic(loader.Module):
                 break
             part_title = YMApiClient.track_title(track)
             try:
-                ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+                ddir = _tmp_job(self._mk_tmp_dir())
                 try:
                     info, err = await self._prepare_book_part(track, ddir, cover_data, book_title)
                     if err:
@@ -2904,7 +2954,7 @@ class YNDXMusic(loader.Module):
                 break
             part_title = YMApiClient.track_title(track)
             try:
-                ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+                ddir = _tmp_job(self._mk_tmp_dir())
                 try:
                     info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                     if err:
@@ -2963,14 +3013,16 @@ class YNDXMusic(loader.Module):
         await call.delete()
 
     async def on_unload(self):
-        self._ymauth_sessions.clear()
-        self._yms_sessions.clear()
-        self._yms_locks.clear()
-        self._ymp_sessions.clear()
-        self._ymp_my_sessions.clear()
-        self._ymb_sessions.clear()
-        self._ymb_my_sessions.clear()
-        self._yma_sessions.clear()
-        self._yma_my_sessions.clear()
-        if self._tmp and os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
+        try:
+            self._ymauth_sessions.clear()
+            self._yms_sessions.clear()
+            self._yms_locks.clear()
+            self._ymp_sessions.clear()
+            self._ymp_my_sessions.clear()
+            self._ymb_sessions.clear()
+            self._ymb_my_sessions.clear()
+            self._yma_sessions.clear()
+            self._yma_my_sessions.clear()
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)

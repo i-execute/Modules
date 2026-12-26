@@ -2,10 +2,12 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 4)
+__version__ = (1, 3, 5)
 # meta developer: Execute_forge.t.me
 
+import secrets
 import asyncio
+import contextlib
 import html
 import io
 import json
@@ -13,15 +15,12 @@ import logging
 import math
 import mimetypes
 import os
-import stat
 import plistlib
 import re
 import shutil
 import struct
 import tarfile
-import tempfile
 import time
-import contextlib
 import hashlib
 import urllib.parse
 import urllib.request
@@ -52,13 +51,12 @@ PAGE_LIMIT = 3300
 ET_GROUP_CAP = 120
 MOOV_CAP = 96 * 1024 * 1024
 EXIFTOOL_URLS = (
-    "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-{v}.tar.gz/download",
+    "https://codeload.github.com/exiftool/exiftool/tar.gz/refs/tags/{v}",
     "https://github.com/exiftool/exiftool/archive/refs/tags/{v}.tar.gz",
 )
-EXIFTOOL_VER_URL = "https://exiftool.org/ver.txt"
-EXIFTOOL_FALLBACK_VER = "13.59"
-EXIFTOOL_HOSTS = ("sourceforge.net", "github.com", "codeload.github.com", "exiftool.org")
-EXIFTOOL_SHA256 = ""
+EXIFTOOL_VERSION = "13.71"
+EXIFTOOL_HOSTS = ("github.com", "codeload.github.com")
+EXIFTOOL_SHA256 = "271030b6882de268b7a6b45d62289b549b1560bb2803df135c421b78f62856c7"
 MP4_EPOCH = datetime(1904, 1, 1, tzinfo=timezone.utc)
 WAVE_BARS = "\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588"
 
@@ -1847,6 +1845,55 @@ def _render_pages(blocks, header):
     return pages
 
 
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/MetaDataDumper-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
+
+
 @loader.tds
 class MetaDataDumper(loader.Module):
     """Deep metadata dumper for files, photos, videos and video notes with source fingerprinting"""
@@ -1879,7 +1926,7 @@ class MetaDataDumper(loader.Module):
         "no_data_dir": (
             "<b>No working directory</b>\n"
             "<blockquote>The module could not get a writable directory: <code>{reason}</code>\n"
-            "Set TMPDIR to a writable path and try again</blockquote>"
+            "Check the permissions of the module directory in /tmp</blockquote>"
         ),
         "header": "<b>MetaDataDumper</b> | <code>{title}</code>\n",
         "page_info": "<i>{page}</i>\n",
@@ -1978,7 +2025,7 @@ class MetaDataDumper(loader.Module):
         "no_data_dir": (
             "<b>Нет рабочего каталога</b>\n"
             "<blockquote>Модуль не смог получить каталог для записи: <code>{reason}</code>\n"
-            "Укажите TMPDIR в доступное место и повторите</blockquote>"
+            "Проверьте права на каталог модуля в /tmp</blockquote>"
         ),
         "header": "<b>MetaDataDumper</b> | <code>{title}</code>\n",
         "page_info": "<i>{page}</i>\n",
@@ -2091,111 +2138,38 @@ class MetaDataDumper(loader.Module):
         self._et_lock = asyncio.Lock()
         self._et_task = None
 
-    DATA_DIR_NAME = "MetaDataDumper"
-
-    def _data_uid(self):
-        uid = getattr(self, "_tg_id", None)
-        if not uid and getattr(self, "_client", None):
-            uid = getattr(self._client, "tg_id", None)
-        return str(uid) if uid else "common"
-
-    def _data_dir_candidates(self, uid):
-        base = tempfile.gettempdir()
-        yield os.path.join(base, f"{self.DATA_DIR_NAME}-{uid}")
-        runtime = os.environ.get("XDG_RUNTIME_DIR") or ""
-        if runtime:
-            yield os.path.join(runtime, f"{self.DATA_DIR_NAME}-{uid}")
-        home = os.path.expanduser("~")
-        if home and home != "~":
-            cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
-            yield os.path.join(cache, self.DATA_DIR_NAME, uid)
-            yield os.path.join(home, f".{self.DATA_DIR_NAME}", uid)
-
-    @staticmethod
-    def _prepare_dir(path):
-        try:
-            os.makedirs(path, mode=0o700, exist_ok=True)
-        except OSError:
-            return ""
-        try:
-            info = os.stat(path)
-        except OSError:
-            return ""
-        if not stat.S_ISDIR(info.st_mode):
-            return ""
-        if info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) != 0o700:
-            try:
-                os.chmod(path, 0o700)
-            except OSError:
-                pass
-        if not os.access(path, os.W_OK | os.X_OK):
-            return ""
-        probe = os.path.join(path, ".probe")
-        try:
-            with open(probe, "w", encoding="utf-8") as handle:
-                handle.write("ok")
-            os.remove(probe)
-        except OSError:
-            return ""
-        return path
-
-    def _resolve_data_dir(self):
-        uid = self._data_uid()
-        for candidate in self._data_dir_candidates(uid):
-            path = self._prepare_dir(candidate)
-            if path:
-                return path, ""
-        try:
-            return tempfile.mkdtemp(prefix=f"{self.DATA_DIR_NAME}-{uid}-"), "temporary directory"
-        except OSError as error:
-            return "", str(error)
-
-    @property
-    def _data_dir(self):
-        cached = getattr(self, "_data_dir_path", "")
-        if cached:
-            return cached
-        try:
-            path, reason = self._resolve_data_dir()
-        except Exception as error:
-            path, reason = "", f"{type(error).__name__}: {error}"
-        self._data_dir_path = path
-        self._data_dir_reason = reason
-        return path
-
     def _workdir(self):
-        path = self._data_dir
-        if path and not os.path.isdir(path):
-            try:
-                os.makedirs(path, mode=0o700, exist_ok=True)
-            except OSError:
-                return ""
-        return path if path and os.path.isdir(path) else ""
+        return getattr(self, "_tmp", None)
 
     def _no_data_dir_text(self):
         return self._s("no_data_dir", reason=_esc(self._data_dir_reason or "unknown"))
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = None
+        try:
+            self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+        except OSError as exc:
+            self._data_dir_reason = type(exc).__name__
+            logger.warning("[MDD] Cannot prepare temporary directory: %s", self._data_dir_reason)
+            return
         self._client = client
         self._owner = await client.get_me()
         self._tg_id = self._owner.id if self._owner else getattr(client, "tg_id", None)
-        workdir = self._workdir()
-        try:
-            for name in (os.listdir(workdir) if workdir else []):
-                if name.startswith(("dl_", "tmp", "blob")):
-                    p = os.path.join(workdir, name)
-                    if os.path.isdir(p):
-                        shutil.rmtree(p, ignore_errors=True)
-                    else:
-                        with contextlib.suppress(Exception):
-                            os.remove(p)
-        except Exception:
-            pass
-        self._et_task = asyncio.ensure_future(self._ensure_exiftool())
+        self._data_dir_reason = ""
+        self._et_cmd = self._et_src = self._et_ver = None
+        self._et_reason = "not checked"
+        self._et_task = asyncio.create_task(self._ensure_exiftool())
+        await asyncio.shield(self._et_task)
 
     async def on_unload(self):
-        if self._et_task and not self._et_task.done():
-            self._et_task.cancel()
+        try:
+            if self._et_task:
+                await asyncio.gather(self._et_task, return_exceptions=True)
+            self._et_cmd = None
+        finally:
+            if getattr(self, "_tmp", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _s(self, key, **kwargs):
         text = self.strings[key]
@@ -2212,11 +2186,10 @@ class MetaDataDumper(loader.Module):
         )
         try:
             out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-        except asyncio.TimeoutError:
-            try:
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            with contextlib.suppress(ProcessLookupError):
                 proc.kill()
-            except Exception:
-                pass
+            await proc.communicate()
             raise
         return proc.returncode, out, err
 
@@ -2242,15 +2215,17 @@ class MetaDataDumper(loader.Module):
             if parts.scheme != "https" or (parts.hostname or "").lower() not in EXIFTOOL_HOSTS:
                 last_error = "the archive host is not allowed"
                 continue
+            tmp = None
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "curl/8.5.0"})
-                data = urllib.request.urlopen(req, timeout=90).read()
-                if EXIFTOOL_SHA256 and hashlib.sha256(data).hexdigest() != EXIFTOOL_SHA256:
+                with urllib.request.urlopen(req, timeout=30) as response:
+                    data = response.read(16 * 1024 * 1024)
+                if hashlib.sha256(data).hexdigest() != EXIFTOOL_SHA256:
                     last_error = "the archive digest does not match the pin"
                     continue
                 tf = tarfile.open(fileobj=io.BytesIO(data))
                 os.makedirs(workdir, exist_ok=True)
-                tmp = tempfile.mkdtemp(dir=workdir)
+                tmp = _tmp_job(workdir, "install")
                 for member in tf.getmembers():
                     parts = member.name.split("/", 1)
                     if len(parts) < 2:
@@ -2280,22 +2255,16 @@ class MetaDataDumper(loader.Module):
                 return os.path.join(target, "exiftool")
             except Exception as e:
                 last_error = str(e)
+            finally:
+                if tmp and os.path.isdir(tmp):
+                    shutil.rmtree(tmp, ignore_errors=True)
         raise RuntimeError(last_error or "download failed")
-
-    def _latest_version(self):
-        try:
-            req = urllib.request.Request(EXIFTOOL_VER_URL, headers={"User-Agent": "curl/8.5.0"})
-            ver = urllib.request.urlopen(req, timeout=20).read().decode().strip()
-            if re.match(r"^\d+\.\d+$", ver):
-                return ver
-        except Exception:
-            pass
-        return EXIFTOOL_FALLBACK_VER
 
     async def _ensure_exiftool(self):
         async with self._et_lock:
-            if self._et_cmd:
+            if self._et_cmd and os.path.isfile(self._et_cmd[-1]):
                 return True
+            self._et_cmd = None
             perl = shutil.which("perl")
             custom = (self.config["EXIFTOOL_PATH"] or "").strip()
             candidates = []
@@ -2307,7 +2276,7 @@ class MetaDataDumper(loader.Module):
             system = shutil.which("exiftool")
             if system:
                 candidates.append(([system], "system"))
-            portable = os.path.join(self._workdir() or tempfile.gettempdir(), "exiftool", "exiftool")
+            portable = os.path.join(self._workdir(), "exiftool", "exiftool")
             if perl and os.path.isfile(portable):
                 candidates.append(([perl, portable], "portable"))
             for cmd, src in candidates:
@@ -2322,8 +2291,7 @@ class MetaDataDumper(loader.Module):
                 self._et_reason = "auto install disabled"
                 return False
             try:
-                version = await asyncio.to_thread(self._latest_version)
-                script = await asyncio.to_thread(self._download_exiftool, version)
+                script = await asyncio.to_thread(self._download_exiftool, EXIFTOOL_VERSION)
                 ver = await self._probe_et([perl, script])
                 if ver:
                     self._et_cmd, self._et_ver, self._et_src = [perl, script], ver, "portable"
@@ -2335,6 +2303,8 @@ class MetaDataDumper(loader.Module):
             return False
 
     async def _exiftool(self, path):
+        if self._et_cmd and not os.path.isfile(self._et_cmd[-1]):
+            self._et_cmd = None
         if not self._et_cmd:
             if self._et_task and not self._et_task.done():
                 try:
@@ -2428,8 +2398,8 @@ class MetaDataDumper(loader.Module):
         workdir = self._workdir()
         if not workdir:
             raise RuntimeError(self._data_dir_reason or "no writable data directory")
-        tmpdir = tempfile.mkdtemp(prefix="dl_", dir=workdir)
-        path = os.path.join(tmpdir, "blob" + ext)
+        tmpdir = _tmp_job(workdir, "dl")
+        path = _tmp_file(tmpdir, "blob" + ext)
         with open(path, "wb"):
             pass
         limit = int(self.config["FULL_DOWNLOAD_LIMIT_MB"]) * 1024 * 1024

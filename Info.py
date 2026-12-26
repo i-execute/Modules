@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 0)
+__version__ = (2, 2, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Info/MetaBanner.jpeg
 
@@ -12,12 +12,13 @@ from telethon.tl.functions.channels import GetFullChannelRequest
 from telethon.tl.functions.messages import GetFullChatRequest
 from telethon import functions
 from .. import loader, utils
+import secrets
+import shutil
 import os
 import io
 import json
 import logging
 import asyncio
-import tempfile
 
 import aiohttp
 from PIL import Image
@@ -103,6 +104,45 @@ def _normalize_to_jpeg(raw: bytes, max_size: int = 1200) -> bytes:
         return buf.getvalue()
     except Exception:
         return raw
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Info-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -310,7 +350,7 @@ class Info(loader.Module):
             file_reference=photo_obj.file_reference,
             thumb_size=best.type,
         )
-        path = tempfile.mktemp(suffix=".mp4")
+        path = _tmp_file(self._tmp, "video.mp4")
         try:
             await client.download_file(location, path)
             if os.path.exists(path) and os.path.getsize(path) > 0:
@@ -552,3 +592,11 @@ class Info(loader.Module):
             await self._send_preview(msg, text, avatar, is_video)
         finally:
             await self._cleanup_file(avatar)
+
+    async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

@@ -2,16 +2,16 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 0, 0)
+__version__ = (4, 0, 1)
 # meta developer: Execute_forge.t.me
 
+import secrets
 import json
 import logging
 import os
 import re
 import shutil
 import asyncio
-import tempfile
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
 
@@ -198,6 +198,45 @@ async def _validate_key(base_url: str, api_key: str, model: str, timeout: int) -
         return {"status": "rate-limited", "message": (msg or "provider unavailable")[:200], "raw": r}
 
     return {"status": "invalid", "message": (msg or str(data))[:200], "raw": r}
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/KeyKeeper-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -572,6 +611,8 @@ class KeyKeeper(loader.Module):
         self._pending: dict = {}
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         self._owner = await client.get_me()
@@ -635,20 +676,17 @@ class KeyKeeper(loader.Module):
         return n
 
     async def _send_json(self, chat_id, data: dict | list, filename: str):
-        uid = getattr(self, "_tg_id", None) or (self._owner.id if getattr(self, "_owner", None) else "common")
-        base_dir = os.path.join(tempfile.gettempdir(), "KeyKeeper", str(uid))
-        os.makedirs(base_dir, exist_ok=True)
-        work_dir = tempfile.mkdtemp(dir=base_dir)
         safe = re.sub(r"[^\w.\-]+", "_", filename).strip("._") or "export.json"
         if not safe.endswith(".json"):
             safe += ".json"
-        path = os.path.join(work_dir, safe)
+        path = _tmp_file(self._tmp, safe)
         try:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2, ensure_ascii=False)
             await self._client.send_file(chat_id, path, force_document=True)
         finally:
-            shutil.rmtree(work_dir, ignore_errors=True)
+            if os.path.isfile(path):
+                os.remove(path)
 
     def _provider_key(self, provider: dict) -> str:
         for k in provider.get("keys", []):
@@ -1293,3 +1331,7 @@ class KeyKeeper(loader.Module):
             reply_markup=self._markup_main(),
             silent=True,
         )
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

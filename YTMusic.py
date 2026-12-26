@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 3)
+__version__ = (2, 2, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
+import secrets
 import asyncio
 import io
 import logging
@@ -13,7 +14,6 @@ import os
 import re
 import shutil
 import sys
-import tempfile
 import time
 import typing
 
@@ -317,6 +317,55 @@ def _embed_id3(filepath: str, title: str, artist: str, cover_data: typing.Option
 COVER_CACHE_MAX = 64
 
 
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/YTMusic-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
+
+
 @loader.tds
 class YTMusic(loader.Module):
     """YouTube Music audio downloader and search"""
@@ -432,22 +481,23 @@ class YTMusic(loader.Module):
         return self._tmp
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         self._upload_lock = asyncio.Lock()
         me = await client.get_me()
         self._me_id = me.id
-        self._tmp = os.path.join(tempfile.gettempdir(), f"YTMusic_{me.id}")
-        if os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
-        os.makedirs(self._tmp, exist_ok=True)
+        self._cookie_path = _tmp_file(self._tmp, "cookies.txt")
 
     async def on_unload(self):
-        self._yts_sessions.clear()
-        self._yts_locks.clear()
-        self._cover_cache.clear()
-        if self._tmp and os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
+        try:
+            self._yts_sessions.clear()
+            self._yts_locks.clear()
+            self._cover_cache.clear()
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _get_limit(self):
         try:
@@ -462,7 +512,7 @@ class YTMusic(loader.Module):
         base = self._mk_tmp_dir()
         if not base:
             return None
-        path = os.path.join(base, "cookies.txt")
+        path = self._cookie_path
         with open(path, "w", encoding="utf-8") as f:
             f.write(cookies_txt)
         return path
@@ -606,7 +656,7 @@ class YTMusic(loader.Module):
         thumbnail_url = info.get("thumbnail", "")
 
         safe_name = sanitize_fn(f"{artist} - {title}")
-        out_tmpl = os.path.join(ddir, f"{safe_name}.%(ext)s")
+        out_tmpl = _tmp_file(ddir, f"{safe_name}.%(ext)s")
 
         def _download():
             opts = {
@@ -641,7 +691,7 @@ class YTMusic(loader.Module):
         if not found or not os.path.exists(found):
             return None, "audio file not found after download"
 
-        final_mp3 = os.path.join(ddir, f"{safe_name}.mp3")
+        final_mp3 = _tmp_file(ddir, f"{safe_name}.mp3")
         if not found.endswith(".mp3"):
             proc = await asyncio.create_subprocess_exec(
                 "ffmpeg", "-hide_banner", "-loglevel", "error",
@@ -675,8 +725,8 @@ class YTMusic(loader.Module):
         thumb_data = normalize_cover(raw_cover, max_size=320) if raw_cover else None
 
         if cover_data and final_mp3.endswith(".mp3"):
-            cover_path = os.path.join(ddir, "cover.jpg")
-            covered_mp3 = os.path.join(ddir, f"{safe_name}_cover.mp3")
+            cover_path = _tmp_file(ddir, "cover.jpg")
+            covered_mp3 = _tmp_file(ddir, f"{safe_name}_cover.mp3")
             with open(cover_path, "wb") as cf:
                 cf.write(cover_data)
             proc = await asyncio.create_subprocess_exec(
@@ -810,7 +860,7 @@ class YTMusic(loader.Module):
         is_forum = sess.get("is_forum", False)
         topic_id = sess.get("topic_id")
         self._yts_sessions.pop(session_id, None)
-        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+        ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(vid, ddir)
             if err:
@@ -862,7 +912,7 @@ class YTMusic(loader.Module):
 
     async def _yts_download_by_id(self, message, vid: str, is_forum: bool, topic_id):
         msg = await utils.answer(message, self.strings["uploading"])
-        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+        ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(vid, ddir)
             if err:
@@ -1062,7 +1112,7 @@ class YTMusic(loader.Module):
                 )
             except Exception:
                 pass
-            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+            ddir = _tmp_job(self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track(vid, ddir)
                 if err:

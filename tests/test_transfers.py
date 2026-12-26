@@ -2,10 +2,12 @@ import ast
 import asyncio
 import importlib.util
 import os
+import secrets
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -64,9 +66,10 @@ def test_kill_during_spawn(tmp_path, monkeypatch):
     asyncio.run(scenario())
 
 
-def test_unload_during_download():
+def test_unload_during_download(tmp_path):
     async def scenario():
         module, _ = uploader()
+        module._tmp = str(tmp_path)
         ready = asyncio.Event()
         paths = []
 
@@ -79,7 +82,7 @@ def test_unload_during_download():
         module._launch("a", module._download_flow, AsyncMock(), "file", "file", fetch, "a")
         await asyncio.wait_for(ready.wait(), 2)
         await module.on_unload()
-        assert not paths[0].parent.exists()
+        assert paths[0].parent == tmp_path and not paths[0].exists()
         assert not module._jobs and not module._pending_files
 
     asyncio.run(scenario())
@@ -112,3 +115,40 @@ def test_grabber_audio(tmp_path):
     result = module._check_video_audio(combined)
     assert module._get_audio_info_ffprobe(result)["codec"] == "aac"
     assert module._get_audio_info_ffprobe(result)["duration"] > 0.9
+
+
+def test_ymt_file_flag(tmp_path):
+    tree = ast.parse((ROOT / "YNDXMusic.py").read_text())
+    body = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "_tmp_job":
+            body.append(node)
+        if isinstance(node, ast.ClassDef) and node.name in ("YNDXMusic", "YMApiClient"):
+            node.bases = []
+            node.decorator_list = []
+            node.body = [f for f in node.body if getattr(f, "name", "") in {"_mk_tmp_dir", "ymt", "track_artist", "track_title"}]
+            for f in node.body:
+                if f.name == "ymt":
+                    f.decorator_list = []
+            body.append(node)
+    tree.body = body
+    utils = SimpleNamespace(get_args_raw=lambda msg: msg.message.split()[1], answer=AsyncMock())
+    scope = dict(os=os, shutil=shutil, secrets=secrets, Message=object, utils=utils)
+    exec(compile(tree, "YNDXMusic.py", "exec"), scope)
+    module = scope["YNDXMusic"]()
+    module.strings = {"fetching": "fetch", "downloading": "download", "uploading": "upload"}
+    module._now_track_id = None
+    module.get_prefix = lambda: "."
+    module._tmp = str(tmp_path)
+    module._ensure_ym = AsyncMock(return_value=True)
+    module._get_now_playing_track = AsyncMock(return_value={"playable_id": "1", "track": SimpleNamespace(title="test", artists=[])})
+    module._prepare_track_file = AsyncMock(return_value=({}, None))
+    module._send_audio = AsyncMock(return_value=True)
+    module._is_forum_chat = AsyncMock(return_value=False)
+    message = AsyncMock()
+    message.chat_id = 5
+    message.message = ".ymt f"
+    asyncio.run(module.ymt(message))
+    assert module._prepare_track_file.await_args.kwargs["with_cover"]
+    module._send_audio.assert_awaited_once_with(5, {}, reply_to=None)
+    assert not list(tmp_path.iterdir())

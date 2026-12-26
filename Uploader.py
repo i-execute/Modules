@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 2)
+__version__ = (1, 5, 3)
 # meta developer: I_execute.t.me
 
 import os
@@ -10,12 +10,9 @@ import json
 import asyncio
 import logging
 import time
-import tempfile
 import tarfile
 import shutil
 import re
-import random
-import string
 import secrets
 import threading
 
@@ -82,22 +79,6 @@ def _remove_file(path):
         os.remove(path)
     except Exception:
         pass
-    parent = os.path.dirname(path)
-    if os.path.basename(parent).startswith("upl_"):
-        try:
-            os.rmdir(parent)
-        except Exception:
-            pass
-
-
-def _hashed_name(filename):
-    filename = os.path.basename(filename or "") or "file"
-    tag = "".join(random.choices(string.ascii_lowercase + string.digits, k=5))
-    if filename.lower().endswith(".tar.gz"):
-        stem, ext = filename[:-7], filename[-7:]
-    else:
-        stem, ext = os.path.splitext(filename)
-    return f"{stem or 'file'}_{tag}{ext}"
 
 
 def _safe_name(filename):
@@ -224,6 +205,55 @@ ALLOWED_EXTENSIONS = {
     "apk", "ipa", "pdf", "doc", "docx", "xls", "xlsx", "pptx",
     "tgs", "gia", "gil",
 }
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Uploader-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
 
 
 @loader.tds
@@ -595,8 +625,12 @@ class Uploader(loader.Module):
         self._discard(uid)
 
     async def on_unload(self):
-        await asyncio.gather(*(self._stop(uid) for uid in set(self._jobs) | set(self._pending_files)))
-        self._albums.clear()
+        try:
+            await asyncio.gather(*(self._stop(uid) for uid in set(self._jobs) | set(self._pending_files)))
+            self._albums.clear()
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     async def _cb_close(self, call: InlineCall, uid=None):
         if uid is not None:
@@ -770,7 +804,7 @@ class Uploader(loader.Module):
         )
 
     async def _build_archive(self, album, tmp_path):
-        work = tempfile.mkdtemp()
+        work = _tmp_job(self._tmp, "album")
         try:
             names = []
             for i, m in enumerate(album, 1):
@@ -780,8 +814,9 @@ class Uploader(loader.Module):
                     media = m.media
                     name = self._get_filename(getattr(media, "document", None) or media)
                 name = f"{i:02d}_{os.path.basename(name)}"
-                await m.download_media(file=os.path.join(work, name))
-                names.append(name)
+                path = _tmp_file(work, name)
+                await m.download_media(file=path)
+                names.append((name, path))
 
             stop = threading.Event()
 
@@ -796,8 +831,8 @@ class Uploader(loader.Module):
 
             def _pack():
                 with tarfile.open(tmp_path, "w:gz") as tar:
-                    for n in names:
-                        with open(os.path.join(work, n), "rb") as source:
+                    for n, path in names:
+                        with open(path, "rb") as source:
                             tar.addfile(tar.gettarinfo(fileobj=source, arcname=n), Reader(source))
 
             worker = asyncio.create_task(asyncio.to_thread(_pack))
@@ -811,8 +846,8 @@ class Uploader(loader.Module):
             shutil.rmtree(work, ignore_errors=True)
 
     async def _download_flow(self, form, filename, file_type, fetch, uid):
-        filename = _hashed_name(filename)
-        tmp_path = os.path.join(tempfile.mkdtemp(prefix="upl_"), _safe_name(filename))
+        tmp_path = _tmp_file(self._tmp, _safe_name(filename))
+        filename = os.path.basename(tmp_path)
         try:
             _, elapsed = await self._transfer(form, uid, lambda: fetch(tmp_path))
             size = os.path.getsize(tmp_path)
@@ -940,3 +975,7 @@ class Uploader(loader.Module):
                 return
 
         await self._process_single(reply, message=message)
+
+    async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)

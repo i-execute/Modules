@@ -2,9 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 1)
+__version__ = (2, 0, 2)
 # meta developer: Execute_forge.t.me
 
+import secrets
+import shutil
 import asyncio
 import contextlib
 import json
@@ -13,7 +15,6 @@ import os
 import random
 import re
 import struct
-import tempfile
 from typing import Dict, Optional, Tuple
 
 import aiohttp
@@ -204,6 +205,45 @@ async def _test_proxy(proxy_type: str, host: str, port: int, username: str = Non
         return False
 
 
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/ProxyScanner-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
 @loader.tds
 class ProxyScanner(loader.Module):
     """Proxy manager and tester with auto-detection and public fetch"""
@@ -390,6 +430,8 @@ class ProxyScanner(loader.Module):
         self._temp_data = {}
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         self._owner = await client.get_me()
@@ -398,12 +440,6 @@ class ProxyScanner(loader.Module):
 
     def _save_proxies(self):
         self._db.set("ProxyScanner", "proxies", self._proxies)
-
-    def _get_tmp_dir(self):
-        uid = getattr(self, "_tg_id", None) or (self._owner.id if getattr(self, "_owner", None) else "common")
-        path = os.path.join(tempfile.gettempdir(), "ProxyScanner", str(uid))
-        os.makedirs(path, exist_ok=True)
-        return path
 
     def _fmt_main(self):
         return self.strings["main_menu"].format(total=len(self._proxies))
@@ -629,12 +665,8 @@ class ProxyScanner(loader.Module):
         if not self._proxies:
             await call.answer(self.strings["no_proxies"], show_alert=True)
             return
-        tmp_dir = self._get_tmp_dir()
-        tmp = tempfile.NamedTemporaryFile(
-            mode="w", suffix=".json", prefix="proxies_", dir=tmp_dir, delete=False, encoding="utf-8"
-        )
-        json.dump(self._proxies, tmp, indent=2, ensure_ascii=False)
-        tmp.close()
+        with open(_tmp_file(self._tmp, "proxies.json"), "x", encoding="utf-8") as tmp:
+            json.dump(self._proxies, tmp, indent=2, ensure_ascii=False)
         try:
             await self._client.send_file(
                 call.form["chat"],
@@ -785,3 +817,7 @@ class ProxyScanner(loader.Module):
             reply_markup=self._markup_main(),
             silent=True,
         )
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

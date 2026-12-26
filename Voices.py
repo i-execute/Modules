@@ -2,14 +2,14 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 4)
+__version__ = (1, 0, 5)
 # meta developer: Execute_forge.t.me
 
+import secrets
 import os
 import io
 import logging
 import asyncio
-import tempfile
 import shutil
 import mimetypes
 
@@ -43,6 +43,55 @@ def _get_ext(reply) -> str:
     if reply.voice:
         return "ogg"
     return "bin"
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Voices-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
 
 
 @loader.tds
@@ -96,19 +145,17 @@ class Voices(loader.Module):
         return self._tmp
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         me = await client.get_me()
         self._me_id = me.id
         self._premium = getattr(me, "premium", False)
-        self._tmp = os.path.join(tempfile.gettempdir(), f"Voices_{me.id}")
-        if os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
-        os.makedirs(self._tmp, exist_ok=True)
 
     async def on_unload(self):
-        if self._tmp and os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _s(self, key, **kwargs):
         if self._premium:
@@ -216,10 +263,10 @@ class Voices(loader.Module):
 
         status = await utils.answer(message, self._s("processing"))
 
-        work_dir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+        work_dir = _tmp_job(self._mk_tmp_dir())
         ext = _get_ext(reply)
-        input_file = os.path.join(work_dir, f"input.{ext}")
-        output_file = os.path.join(work_dir, "voice.ogg")
+        input_file = _tmp_file(work_dir, f"input.{ext}")
+        output_file = _tmp_file(work_dir, "voice.ogg")
 
         try:
             try:

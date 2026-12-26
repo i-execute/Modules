@@ -8,7 +8,7 @@ import os
 import re
 import stat
 import sys
-import tempfile
+import secrets
 import textwrap
 import urllib.parse
 from pathlib import Path
@@ -60,7 +60,7 @@ def _base_namespace() -> dict[str, object]:
         "json": json,
         "asyncio": asyncio,
         "hashlib": hashlib,
-        "tempfile": tempfile,
+        "secrets": secrets,
         "urllib": urllib,
         "Tuple": Tuple,
         "Dict": Dict,
@@ -178,13 +178,13 @@ def test_refusal_is_explained_in_both_languages() -> None:
 
 
 def test_curl_headers_are_private_and_reject_directives(tmp_path) -> None:
-    namespace = _helpers("_curl_header_config", "_drop_curl_config")
-    injected, injected_path = namespace["_curl_header_config"]('abc" \n header = "X-Evil: 1')
+    namespace = _helpers("_tmp_file", "_curl_header_config", "_drop_curl_config")
+    injected, injected_path = namespace["_curl_header_config"]('abc" \n header = "X-Evil: 1', tmp_path)
     assert injected == [] and injected_path == ""
-    assert namespace["_curl_header_config"]("") == ([], "")
-    assert namespace["_curl_header_config"]("a" * 4096) == ([], "")
-    assert namespace["_curl_header_config"]("bad token\n") == ([], "")
-    args, path = namespace["_curl_header_config"]("gho_16CharsTokenValue")
+    assert namespace["_curl_header_config"]("", tmp_path) == ([], "")
+    assert namespace["_curl_header_config"]("a" * 4096, tmp_path) == ([], "")
+    assert namespace["_curl_header_config"]("bad token\n", tmp_path) == ([], "")
+    args, path = namespace["_curl_header_config"]("gho_16CharsTokenValue", tmp_path)
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     text = Path(path).read_text(encoding="utf-8").strip()
     assert text.count("header =") == 1

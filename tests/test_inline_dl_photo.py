@@ -1,6 +1,7 @@
 import ast
 import asyncio
-import hashlib
+import re
+import secrets
 import mimetypes
 import os
 import time
@@ -24,7 +25,7 @@ def _namespace():
     cls.bases = []
     cls.decorator_list = []
     scope = {
-        "asyncio": asyncio, "hashlib": hashlib, "mimetypes": mimetypes, "os": os, "time": time,
+        "asyncio": asyncio, "secrets": secrets, "mimetypes": mimetypes, "os": os, "time": time,
         "Image": Image, "ImageOps": ImageOps, "BytesIO": BytesIO, "MB": 1024**2, "BOT_LIMIT": 2000 * 1024**2,
         "_pick_thumb": lambda entry: None,
         "utils": SimpleNamespace(escape_html=lambda value: value),
@@ -68,8 +69,8 @@ def test_download_naming_and_inline_media_type(tmp_path, fmt, raw_ext, raw):
     assert job["title"] in caption
     assert media == "media"
     path = Path(bot.upload_file.await_args.args[0])
-    stem = hashlib.sha256(data).hexdigest()[:24]
-    assert path.name == stem + (raw_ext if raw else ".jpg")
+    assert re.fullmatch(r"photo_[0-9a-f]{6}", path.stem)
+    assert path.suffix == (raw_ext if raw else ".jpg")
     assert path.parent == tmp_path
     upload = bot.await_args.args[0].media
     if raw:

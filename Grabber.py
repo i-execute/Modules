@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 2)
+__version__ = (4, 2, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
+import secrets
 import os
 import io
 import re
@@ -14,7 +15,6 @@ import json
 import asyncio
 import logging
 import shutil
-import tempfile
 import sys
 import concurrent.futures
 import threading
@@ -407,6 +407,55 @@ def _install_deps():
             lines.append(f"{pkg}: FAIL ({e})")
     return lines
 
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Grabber-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
 
 
 @loader.tds
@@ -1058,7 +1107,7 @@ class Grabber(loader.Module):
 
     def _make_workdir(self):
         self._ensure_cache()
-        return tempfile.mkdtemp(prefix="job_", dir=self._cache_dir)
+        return _tmp_job(self._cache_dir, "job")
 
     def _clean_workdir(self, path):
         if path and os.path.exists(path):
@@ -1185,16 +1234,17 @@ class Grabber(loader.Module):
             pass
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
 
-        me = await client.get_me()
-        tg_id = me.id
-        self._root = os.path.join(tempfile.gettempdir(), f"grabber_{tg_id}")
+        self._root = self._tmp
         self._cache_dir = os.path.join(self._root, "cache")
         self._session_dir = os.path.join(self._root, "session")
         self._cookie_dir = os.path.join(self._root, "cookies")
-        self._cookie_path = os.path.join(self._cookie_dir, "cookies.txt")
+        self._session_file = _tmp_file(self._session_dir, "grabber_bot.session")
+        self._cookie_path = _tmp_file(self._cookie_dir, "cookies.txt")
 
         self._clean_cache()
         os.makedirs(self._cache_dir, exist_ok=True)
@@ -1349,7 +1399,7 @@ class Grabber(loader.Module):
                 "active_topics": {str(k): list(v) for k, v in self._active_topics.items()},
             },
         }
-        backup_path = os.path.join(self._cache_dir, "Grabber_backup.json")
+        backup_path = _tmp_file(self._cache_dir, "Grabber_backup.json")
         self._ensure_cache()
         with open(backup_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
@@ -1454,7 +1504,7 @@ class Grabber(loader.Module):
             return
         try:
             self._ensure_root()
-            temp_path = os.path.join(self._root, "temp_cookies.txt")
+            temp_path = _tmp_file(self._root, "temp_cookies.txt")
             dl = await reply.download_media(file=temp_path)
             with open(dl, "r", encoding="utf-8") as f:
                 cookie_content = f.read()
@@ -1808,8 +1858,8 @@ class Grabber(loader.Module):
             pass
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=num_workers)
         self._ensure_session()
-        sess_file = os.path.join(self._session_dir, "grabber_bot")
-        for ext in ["", ".session", ".session-journal"]:
+        sess_file = self._session_file
+        for ext in ["", "-journal", "-wal", "-shm"]:
             path = sess_file + ext
             if os.path.exists(path):
                 try:
@@ -2439,8 +2489,7 @@ class Grabber(loader.Module):
                     except Exception:
                         pass
                     dl_msg = await ev.respond(self.strings["downloading_image"], parse_mode="html")
-                    temp_dir = os.path.join(self._cache_dir, f"thumb_{user_id}_{int(time.time())}")
-                    os.makedirs(temp_dir, exist_ok=True)
+                    temp_dir = _tmp_job(self._cache_dir, "thumb")
                     try:
                         downloaded = await ev.download_media(file=temp_dir)
                         if downloaded and os.path.exists(downloaded):
@@ -2827,7 +2876,7 @@ class Grabber(loader.Module):
             base_opts["cookiefile"] = self._cookie_path
 
         base_opts.update(
-            outtmpl=os.path.join(workdir, "media.%(ext)s"),
+            outtmpl=_tmp_file(workdir, "media.%(ext)s"),
             progress_hooks=[self._make_progress_hook(task_id)],
             postprocessor_hooks=[self._make_pp_hook(task_id)],
         )
@@ -2865,13 +2914,13 @@ class Grabber(loader.Module):
                         raw_thumb = f.read()
                     norm = normalize_cover(raw_thumb, force_jpeg=True)
                     if norm:
-                        norm_path = os.path.join(workdir, "norm_cover.jpg")
+                        norm_path = _tmp_file(workdir, "norm_cover.jpg")
                         with open(norm_path, "wb") as f:
                             f.write(norm)
                         thumb_path = norm_path
                 except Exception:
                     pass
-                temp_out = os.path.join(workdir, "with_cover.mp3")
+                temp_out = _tmp_file(workdir, "with_cover.mp3")
                 ok = await _embed_cover_ffmpeg(filepath, thumb_path, temp_out)
                 if ok and os.path.exists(temp_out):
                     os.remove(filepath)
@@ -2885,10 +2934,10 @@ class Grabber(loader.Module):
                     if raw:
                         cover_data = normalize_cover(raw, force_jpeg=True)
                         if cover_data:
-                            thumb_path = os.path.join(workdir, "yt_cover.jpg")
+                            thumb_path = _tmp_file(workdir, "yt_cover.jpg")
                             with open(thumb_path, "wb") as f:
                                 f.write(cover_data)
-                            temp_out = os.path.join(workdir, "with_yt_cover.mp3")
+                            temp_out = _tmp_file(workdir, "with_yt_cover.mp3")
                             ok = await _embed_cover_ffmpeg(filepath, thumb_path, temp_out)
                             if ok and os.path.exists(temp_out):
                                 os.remove(filepath)
@@ -3014,19 +3063,23 @@ class Grabber(loader.Module):
         return None
 
     async def on_unload(self):
-        logger.info("[GRABBER] Unloading...")
-        task = self._watchdog_task
-        if task and not task.done():
-            task.cancel()
-            try:
-                await task
-            except BaseException:
-                pass
-        await self._shutdown()
-        await asyncio.sleep(0.5)
-        self._clean_cache()
         try:
-            self._executor.shutdown(wait=False)
-        except Exception:
-            pass
-        logger.info("[GRABBER] Unloaded")
+            logger.info("[GRABBER] Unloading...")
+            task = self._watchdog_task
+            if task and not task.done():
+                task.cancel()
+                try:
+                    await task
+                except BaseException:
+                    pass
+            await self._shutdown()
+            await asyncio.sleep(0.5)
+            self._clean_cache()
+            try:
+                await asyncio.to_thread(self._executor.shutdown, wait=True, cancel_futures=True)
+            except Exception:
+                pass
+            logger.info("[GRABBER] Unloaded")
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)

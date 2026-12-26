@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 1)
+__version__ = (3, 0, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ChatRecovery/MetaBanner.jpeg
 
+import secrets
 import logging
 import asyncio
 import time
@@ -13,7 +14,6 @@ import re
 import random
 import os
 import shutil
-import tempfile
 from datetime import datetime, timezone, timedelta
 from telethon import TelegramClient
 from telethon.sessions import StringSession
@@ -99,6 +99,45 @@ def _parse_time(s):
     except ValueError:
         pass
     return None
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/ChatRecovery-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -379,21 +418,24 @@ class ChatRecovery(loader.Module):
         self._temp_dir = None
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
-        self._temp_dir = os.path.join(tempfile.gettempdir(), "chat_recovery")
-        os.makedirs(self._temp_dir, exist_ok=True)
+        self._temp_dir = self._tmp
+        self._chunks = {}
 
     async def on_unload(self):
-        await self._full_cleanup()
-        self._wipe_temp()
+        try:
+            await self._full_cleanup()
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _wipe_temp(self):
-        if self._temp_dir and os.path.exists(self._temp_dir):
-            try:
-                shutil.rmtree(self._temp_dir)
-            except Exception:
-                pass
+        if self._temp_dir:
+            _reset_tmp(self._tmp_uid)
+            self._chunks.clear()
 
     def _wipe_all(self):
         self._wipe_temp()
@@ -402,7 +444,9 @@ class ChatRecovery(loader.Module):
         self._db.set("ChatRecovery", "work_hours", None)
 
     def _get_chunk_path(self, idx):
-        return os.path.join(self._temp_dir, f"chunk_{idx:04d}.dat")
+        if idx not in self._chunks:
+            self._chunks[idx] = _tmp_file(self._tmp, f"chunk_{idx:04d}.dat")
+        return self._chunks[idx]
 
     def _write_chunk(self, idx, entries):
         os.makedirs(self._temp_dir, exist_ok=True)

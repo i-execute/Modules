@@ -2,9 +2,10 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 8, 2)
+__version__ = (1, 8, 3)
 # meta developer: Execute_forge.t.me
 
+import secrets
 import os
 import re
 import sys
@@ -12,7 +13,6 @@ import time
 import shutil
 import asyncio
 import logging
-import tempfile
 import importlib
 import subprocess
 
@@ -36,6 +36,45 @@ def _escape(text):
     if not text:
         return ""
     return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/NetTester-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -340,40 +379,40 @@ class NetTester(loader.Module):
         self._tmp = None
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
-        try:
-            me = await client.get_me()
-            uid = me.id if me else "x"
-        except Exception:
-            uid = "x"
-        self._tmp = os.path.join(tempfile.gettempdir(), f"NetTester_{uid}")
         self._init_dirs()
         await asyncio.get_running_loop().run_in_executor(None, self._install_ookla_sync)
 
     def _init_dirs(self):
-        if self._tmp and os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
         os.makedirs(os.path.join(self._tmp, "lib"), exist_ok=True)
 
     def _install_ookla_sync(self):
         global speedtest
         if speedtest is not None:
             return
-        lib = os.path.join(getattr(self, "_tmp", None) or tempfile.gettempdir(), "lib")
+        lib = os.path.join(self._tmp, "lib")
         os.makedirs(lib, exist_ok=True)
-        if lib not in sys.path:
+        added = lib not in sys.path
+        if added:
             sys.path.insert(0, lib)
         try:
-            import speedtest as _st
-        except ImportError:
-            subprocess.check_call(
-                [sys.executable, "-m", "pip", "install", "speedtest-cli", "-q", "--target", lib],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            importlib.invalidate_caches()
-            import speedtest as _st
+            try:
+                import speedtest as _st
+            except ImportError:
+                subprocess.check_call(
+                    [sys.executable, "-m", "pip", "install", "speedtest-cli", "-q", "--target", lib],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    env={**os.environ, "TMPDIR": self._tmp},
+                )
+                importlib.invalidate_caches()
+                import speedtest as _st
+        finally:
+            if added and lib in sys.path:
+                sys.path.remove(lib)
         speedtest = _st
 
     def _ookla_ready(self):
@@ -462,7 +501,7 @@ class NetTester(loader.Module):
             ("Hetzner", "http://speed.hetzner.de/10MB.bin"),
         ]
         results = []
-        tmp_file = "/tmp/test_dl.tmp"
+        tmp_file = _tmp_file(self._tmp, "test_dl.tmp")
 
         for name, url in test_files:
             try:
@@ -515,7 +554,7 @@ class NetTester(loader.Module):
     async def _run_upload_test(self):
         results = []
         upload_size = 5 * 1024 * 1024
-        upload_file = "/tmp/test_ul.tmp"
+        upload_file = _tmp_file(self._tmp, "test_ul.tmp")
 
         try:
             with open(upload_file, "wb") as f:
@@ -1412,3 +1451,7 @@ class NetTester(loader.Module):
             reply_markup=self._get_main_markup(),
             silent=True,
         )
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

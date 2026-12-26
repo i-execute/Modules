@@ -2,9 +2,10 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 4, 2)
+__version__ = (1, 4, 3)
 # meta developer: Execute_forge.t.me
 
+import secrets
 import asyncio
 import base64
 import hashlib
@@ -15,7 +16,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import uuid
 from collections import OrderedDict
@@ -277,6 +277,55 @@ def _mutagen_retag(path, kind, title, artist, cover_mode, cover):
     return False
 
 
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/CoverEditor-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
+
+
 @loader.tds
 class CoverEditor(loader.Module):
     """Edit track title, artist and cover art with an inline editor and a cover cache"""
@@ -467,10 +516,7 @@ class CoverEditor(loader.Module):
         self._ffmpeg = None
 
     def _data_dir(self):
-        uid = getattr(self, "_tg_id", None) or (getattr(self, "_owner", None).id if getattr(self, "_owner", None) else "common")
-        p = os.path.join(tempfile.gettempdir(), f"CoverEditor-{uid}")
-        os.makedirs(p, mode=0o700, exist_ok=True)
-        return p
+        return self._tmp
 
     def _covers_dir(self):
         p = os.path.join(self._data_dir(), "covers")
@@ -478,19 +524,19 @@ class CoverEditor(loader.Module):
         return p
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._owner = await client.get_me()
         self._tg_id = self._owner.id if self._owner else getattr(client, "tg_id", None)
         os.makedirs(self._covers_dir(), exist_ok=True)
-        try:
-            for name in os.listdir(self._data_dir()):
-                if name.startswith("work_"):
-                    shutil.rmtree(os.path.join(self._data_dir(), name), ignore_errors=True)
-        except Exception:
-            pass
 
     async def on_unload(self):
-        self._sessions.clear()
+        try:
+            self._sessions.clear()
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _s(self, key, **kwargs):
         try:
@@ -514,7 +560,7 @@ class CoverEditor(loader.Module):
         os.makedirs(self._covers_dir(), exist_ok=True)
         items = []
         for name in os.listdir(self._covers_dir()):
-            m = re.match(r"^(\d+)_(\d+)x(\d+)_([0-9a-f]{12})\.jpg$", name)
+            m = re.match(r"^(\d+)_(\d+)x(\d+)_([0-9a-f]{12})_[0-9a-f]{6}\.jpg$", name)
             if not m:
                 continue
             path = os.path.join(self._covers_dir(), name)
@@ -544,7 +590,7 @@ class CoverEditor(loader.Module):
         old = self._cache_get(key)
         if old:
             os.remove(old["path"])
-        path = os.path.join(self._covers_dir(), f"{int(time.time() * 1000)}_{size[0]}x{size[1]}_{key}.jpg")
+        path = _tmp_file(self._covers_dir(), f"{int(time.time() * 1000)}_{size[0]}x{size[1]}_{key}.jpg")
         with open(path, "wb") as fh:
             fh.write(data)
         for item in self._cache_list()[int(self.config["CACHE_LIMIT"]):]:
@@ -870,11 +916,11 @@ class CoverEditor(loader.Module):
 
     async def _process(self, sess, call):
         os.makedirs(self._data_dir(), exist_ok=True)
-        workdir = tempfile.mkdtemp(prefix="work_", dir=self._data_dir())
+        workdir = _tmp_job(self._tmp)
         try:
             await self._status(call, self._s("st_download", file=_esc(sess["filename"]), size=_fmt_size(sess["size"])))
             ext = self._ext_for(sess)
-            src = os.path.join(workdir, "src" + ext)
+            src = _tmp_file(workdir, "src" + ext)
             with open(src, "wb"):
                 pass
             result = await sess["msg"].download_media(file=src)
@@ -891,7 +937,7 @@ class CoverEditor(loader.Module):
                 if item:
                     with open(item["path"], "rb") as fh:
                         cover = (fh.read(), (item["w"], item["h"]))
-                    cover_path = os.path.join(workdir, "cover.jpg")
+                    cover_path = _tmp_file(workdir, "cover.jpg")
                     shutil.copy(item["path"], cover_path)
                 else:
                     cover_mode = "orig"
@@ -908,12 +954,12 @@ class CoverEditor(loader.Module):
                     thumb = await asyncio.to_thread(_normalize_cover, embedded, THUMB_SIZE)
             thumb_path = None
             if thumb:
-                thumb_path = os.path.join(workdir, "thumb.jpg")
+                thumb_path = _tmp_file(workdir, "thumb.jpg")
                 with open(thumb_path, "wb") as fh:
                     fh.write(thumb[0])
 
             title, artist = sess["title"] or "", sess["artist"] or ""
-            out = os.path.join(workdir, "out" + os.path.splitext(src)[1])
+            out = _tmp_file(workdir, "out" + os.path.splitext(src)[1])
             engine = "ffmpeg" if kind in ("mp3", "mp4", "flac") and self._ffmpeg_bin() else "mutagen"
             await self._status(call, self._s("st_process", engine=engine))
             ok = await self._ffmpeg_retag(src, out, kind, title, artist, cover_mode, cover_path)

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 3, 0)
+__version__ = (7, 3, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -20,7 +20,6 @@ import shutil
 import string
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -235,11 +234,12 @@ def _sha256_file(path: str) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
-def _curl_header_config(token: str) -> Tuple[List[str], str]:
+def _curl_header_config(token: str, folder: str) -> Tuple[List[str], str]:
     clean = str(token or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_.+=/-]{8,2048}", clean):
         return [], ""
-    fd, path = tempfile.mkstemp(prefix="xr-curl-", suffix=".cfg")
+    path = _tmp_file(folder, "curl.cfg")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     os.fchmod(fd, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(f'header = "Authorization: Bearer {clean}"\n')
@@ -285,6 +285,45 @@ def _in_docker():
     except Exception:
         pass
     return False
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/XRay-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
 
 @loader.tds
 class XRay(loader.Module):
@@ -1178,6 +1217,8 @@ class XRay(loader.Module):
         self._socks_seen: Dict[str, float] = {}
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         self._db.set("XR", "load_ts", time.time())
@@ -1338,20 +1379,24 @@ class XRay(loader.Module):
         return await self._client.send_file(peer, file, **kwargs)
 
     async def on_unload(self):
-        self._closing = True
         try:
-            await self._stop_monitor()
-        except Exception as e:
-            logger.warning("[XR] the monitor loop was not stopped cleanly: %s", e)
-        for step in (
-            self._stop_all_units,
-        ):
+            self._closing = True
             try:
-                result = step()
-                if asyncio.iscoroutine(result):
-                    await result
+                await self._stop_monitor()
             except Exception as e:
-                logger.warning("[XR] unload step %s failed: %s", getattr(step, "__name__", step), e)
+                logger.warning("[XR] the monitor loop was not stopped cleanly: %s", e)
+            for step in (
+                self._stop_all_units,
+            ):
+                try:
+                    result = step()
+                    if asyncio.iscoroutine(result):
+                        await result
+                except Exception as e:
+                    logger.warning("[XR] unload step %s failed: %s", getattr(step, "__name__", step), e)
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     async def _stop_monitor(self):
         task = self._monitor_task
@@ -1793,7 +1838,7 @@ class XRay(loader.Module):
     async def _gh_get_releases(self) -> List[Dict]:
         gh_token = self._gh_token()
         curl_cmd = ["curl", "-sL", "--max-time", "15"]
-        extra, cfg = _curl_header_config(gh_token)
+        extra, cfg = _curl_header_config(gh_token, self._tmp)
         curl_cmd += extra
         curl_cmd.append("https://api.github.com/repos/XTLS/Xray-core/releases")
 
@@ -1963,7 +2008,7 @@ class XRay(loader.Module):
             tmp = None
             gh_token = self._gh_token()
             curl_cmd = ["curl", "-sL", "--max-time", "15"]
-            extra, cfg = _curl_header_config(gh_token)
+            extra, cfg = _curl_header_config(gh_token, self._tmp)
             curl_cmd += extra
             curl_cmd.append(f"https://api.github.com/repos/XTLS/Xray-core/releases/tags/{tag}")
 
@@ -3109,12 +3154,7 @@ class XRay(loader.Module):
                 "}\n"
             )
 
-            tmp = tempfile.NamedTemporaryFile(
-                mode="w",
-                suffix=".txt",
-                prefix=f"proxies_{name}_",
-                delete=False,
-            )
+            tmp = open(_tmp_file(self._tmp, f"proxies_{name}.txt"), "x", encoding="utf-8")
             tmp.write(proxies_text)
             tmp.close()
 
@@ -3160,12 +3200,7 @@ class XRay(loader.Module):
 
         link = self._build_vless_link(user)
 
-        tmp = tempfile.NamedTemporaryFile(
-            mode="w",
-            suffix=".txt",
-            prefix=f"link_for_{name}_",
-            delete=False,
-        )
+        tmp = open(_tmp_file(self._tmp, f"link_for_{name}.txt"), "x", encoding="utf-8")
         tmp.write(link)
         tmp.close()
 

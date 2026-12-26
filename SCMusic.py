@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 2)
+__version__ = (2, 2, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
+import secrets
 import asyncio
 import io
 import logging
@@ -13,7 +14,6 @@ import os
 import re
 import shutil
 import sys
-import tempfile
 import time
 import typing
 
@@ -202,6 +202,55 @@ def _big_artwork(url: str):
 COVER_CACHE_MAX = 64
 
 
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/SCMusic-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
+
+
 @loader.tds
 class SCMusic(loader.Module):
     """SoundCloud audio downloader and search"""
@@ -276,22 +325,22 @@ class SCMusic(loader.Module):
         return self._tmp
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         self._upload_lock = asyncio.Lock()
         me = await client.get_me()
         self._me_id = me.id
-        self._tmp = os.path.join(tempfile.gettempdir(), f"SCMusic_{me.id}")
-        if os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
-        os.makedirs(self._tmp, exist_ok=True)
 
     async def on_unload(self):
-        self._scs_sessions.clear()
-        self._scs_locks.clear()
-        self._cover_cache.clear()
-        if self._tmp and os.path.exists(self._tmp):
-            shutil.rmtree(self._tmp, ignore_errors=True)
+        try:
+            self._scs_sessions.clear()
+            self._scs_locks.clear()
+            self._cover_cache.clear()
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _get_limit(self):
         try:
@@ -481,14 +530,14 @@ class SCMusic(loader.Module):
                 thumb_data = normalize_cover(raw_cover, max_size=320) if raw_cover else None
 
                 safe_name = sanitize_fn(f"{artist} - {title}")
-                mp3_path = os.path.join(ddir, f"{safe_name}.mp3")
+                mp3_path = _tmp_file(ddir, f"{safe_name}.mp3")
                 with open(mp3_path, "wb") as f:
                     a_buf.seek(0)
                     f.write(a_buf.read())
 
                 if cover_data:
-                    cover_path = os.path.join(ddir, "cover.jpg")
-                    covered_mp3 = os.path.join(ddir, f"{safe_name}_cover.mp3")
+                    cover_path = _tmp_file(ddir, "cover.jpg")
+                    covered_mp3 = _tmp_file(ddir, f"{safe_name}_cover.mp3")
                     with open(cover_path, "wb") as cf:
                         cf.write(cover_data)
                     proc = await asyncio.create_subprocess_exec(
@@ -636,7 +685,7 @@ class SCMusic(loader.Module):
         topic_id = sess.get("topic_id")
         self._scs_sessions.pop(session_id, None)
 
-        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+        ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(track["track_data"], ddir)
             if err:
@@ -692,7 +741,7 @@ class SCMusic(loader.Module):
             await utils.answer(msg, self.strings["scs_not_found"])
             return
 
-        ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+        ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(track["track_data"], ddir)
             if err:
@@ -896,7 +945,7 @@ class SCMusic(loader.Module):
                 )
             except Exception:
                 pass
-            ddir = tempfile.mkdtemp(dir=self._mk_tmp_dir())
+            ddir = _tmp_job(self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track(track["track_data"], ddir)
                 if err:

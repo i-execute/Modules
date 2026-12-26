@@ -2,13 +2,12 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 5)
+__version__ = (3, 5, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
 import asyncio
 import copy
-import hashlib
 import html as html_lib
 import logging
 import mimetypes
@@ -19,7 +18,6 @@ import shutil
 import subprocess
 import sys
 import time
-import tempfile
 from collections import OrderedDict
 from io import BytesIO
 
@@ -211,7 +209,7 @@ def _sanitize_fn(name, default="video"):
 
 
 def _save_photo(data, workdir, raw):
-    stem = hashlib.sha256(data).hexdigest()[:24]
+    stem = "photo_" + secrets.token_hex(3)
     with Image.open(BytesIO(data)) as image:
         image_format = image.format
         if raw:
@@ -369,6 +367,55 @@ def detect_pinterest(text):
         if m:
             return m.group(0)
     return None
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/InlineDL-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
+
+def _tmp_job(folder, name="work"):
+    while True:
+        path = os.path.join(folder, f"{name}_{secrets.token_hex(3)}")
+        try:
+            os.mkdir(path, 0o700)
+            return path
+        except FileExistsError:
+            continue
 
 
 @loader.tds
@@ -745,16 +792,11 @@ class InlineDL(loader.Module):
 
     @property
     def _work_dir(self):
-        uid = getattr(self, "_tg_id", None)
-        if not uid and getattr(self, "_client", None):
-            uid = getattr(self._client, "tg_id", None)
-        if not uid:
-            uid = "common"
-        p = os.path.join(tempfile.gettempdir(), f"InlineDL-{uid}")
-        os.makedirs(p, mode=0o700, exist_ok=True)
-        return p
+        return getattr(self, "_tmp", None)
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._db = db
         try:
@@ -878,13 +920,19 @@ class InlineDL(loader.Module):
             logger.error(f"[InlineDL] Failed to send message with preview: {e}")
 
     async def on_unload(self):
-        for job in list(self._tasks.values()):
-            job["cancel"] = True
-            task = job.get("task")
-            if task and not task.done():
+        try:
+            for job in list(self._tasks.values()):
+                job["cancel"] = True
+                task = job.get("task")
+                if task and not task.done():
+                    task.cancel()
+            tasks = set(self._bg) | {job["task"] for job in self._tasks.values() if job.get("task")}
+            for task in tasks:
                 task.cancel()
-        for task in list(self._bg):
-            task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            if getattr(self, "_tmp_uid", None):
+                await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 
     def _spawn(self, coro):
         task = asyncio.ensure_future(coro)
@@ -1022,7 +1070,7 @@ class InlineDL(loader.Module):
                 "preferredquality": str(self.config["MP3_BITRATE"]),
             }]
         if workdir:
-            opts["outtmpl"] = os.path.join(workdir, "media.%(ext)s")
+            opts["outtmpl"] = _tmp_file(workdir, "media.%(ext)s")
         return opts
 
     def _extract_sync(self, url):
@@ -1455,7 +1503,7 @@ class InlineDL(loader.Module):
             "entry": item,
             "title": title,
             "label": self._mode_title(mode),
-            "dir": os.path.join(self._work_dir, secrets.token_hex(6)),
+            "dir": _tmp_job(self._tmp, "job"),
             "cancel": False,
             "done": asyncio.Event(),
             "t0": time.time(),
@@ -1823,7 +1871,7 @@ class InlineDL(loader.Module):
             if filename:
                 job["title"] = os.path.splitext(filename)[0]
             ext = os.path.splitext(filename or "")[1] or (".mp3" if audio else ".mp4")
-            path = os.path.join(job["dir"], f"media{ext}")
+            path = _tmp_file(job["dir"], f"media{ext}")
             s = job["st"]
             s["stage"] = "download"
             async with session.get(link, headers={"User-Agent": UA}) as r:
@@ -1916,7 +1964,7 @@ class InlineDL(loader.Module):
             raise RuntimeError(self.strings["no_video"])
         copy_video = probe["vcodec"] == "h264" and probe["pix_fmt"] in ("yuv420p", "yuvj420p")
         copy_audio = probe["acodec"] in (None, "aac")
-        out = os.path.join(job["dir"], "out.mp4")
+        out = _tmp_file(job["dir"], "out.mp4")
         args = ["-progress", "pipe:1", "-nostats", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn"]
         if copy_video:
             args += ["-c:v", "copy"]
@@ -1961,10 +2009,10 @@ class InlineDL(loader.Module):
         data = await download_image(url)
         if not data:
             return None
-        src = os.path.join(job["dir"], "cover.src")
+        src = _tmp_file(job["dir"], "cover.src")
         with open(src, "wb") as f:
             f.write(data)
-        return await self._make_thumb(src, os.path.join(job["dir"], "thumb.jpg"))
+        return await self._make_thumb(src, _tmp_file(job["dir"], "thumb.jpg"))
 
     def _upload_cb(self, job):
         s = job["st"]
@@ -2140,7 +2188,7 @@ class InlineDL(loader.Module):
             force_document = True
             if probe["vcodec"]:
                 thumb = await self._make_thumb(
-                    path, os.path.join(job["dir"], "thumb.jpg"), min(1.0, probe["duration"] / 2)
+                    path, _tmp_file(job["dir"], "thumb.jpg"), min(1.0, probe["duration"] / 2)
                 )
             codecs = " + ".join(c for c in (_codec(probe["vcodec"]), _codec(probe["acodec"])) if c)
             info = [f"{os.path.getsize(path) / MB:.1f} MB"]
@@ -2164,7 +2212,7 @@ class InlineDL(loader.Module):
             mime = "video/mp4"
             force_document = False
             thumb = await self._make_thumb(
-                path, os.path.join(job["dir"], "thumb.jpg"), min(1.0, probe["duration"] / 2)
+                path, _tmp_file(job["dir"], "thumb.jpg"), min(1.0, probe["duration"] / 2)
             )
             info = [
                 f"{os.path.getsize(path) / MB:.1f} MB",

@@ -2,15 +2,17 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 1)
+__version__ = (1, 2, 2)
 # meta developer: Execute_forge.t.me
 
+import asyncio
+import secrets
+import shutil
 import json
 import logging
 import os
 import random
 import re
-import tempfile
 
 from .. import loader, utils
 from ..inline.types import InlineCall
@@ -35,6 +37,45 @@ def _fmt_val(v) -> str:
     if isinstance(v, bytes):
         return f"<code>{v.hex()}</code>"
     return f"<code>{_escape(str(v))}</code>"
+
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/PackDumper-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
 
 
 @loader.tds
@@ -135,6 +176,8 @@ class PackDumper(loader.Module):
     }
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         self._topics = {}
 
@@ -432,13 +475,7 @@ class PackDumper(loader.Module):
                 else self.strings["type_stickers"]
             )
 
-            json_path = os.path.join(tempfile.gettempdir(), f"{short_name}.json")
-            if os.path.exists(json_path):
-                try:
-                    os.unlink(json_path)
-                except Exception:
-                    pass
-
+            json_path = _tmp_file(self._tmp, f"{short_name}.json")
             with open(json_path, "w", encoding="utf-8") as f:
                 json.dump(dump, f, indent=2, ensure_ascii=False)
 
@@ -524,3 +561,7 @@ class PackDumper(loader.Module):
             ],
             silent=True,
         )
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)

@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 6)
+__version__ = (2, 3, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Session/MetaBanner.jpeg
 
+import secrets
 import logging
 import asyncio
 import base64
@@ -14,7 +15,6 @@ import struct
 import sqlite3
 import os
 import re
-import tempfile
 import shutil
 import io
 from telethon import TelegramClient
@@ -42,6 +42,45 @@ def _safe_disconnect(client):
             asyncio.ensure_future(client.disconnect())
         except Exception:
             pass
+
+
+def _reset_tmp(uid):
+    if type(uid) is not int or uid <= 0:
+        raise ValueError("Invalid Telegram owner ID")
+    path = f"/tmp/Session-{uid}"
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise PermissionError(path)
+        os.fchmod(fd, 0o700)
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        shutil.rmtree(os.path.join(path, entry.name))
+                    else:
+                        os.unlink(entry.name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(fd)
+    return path
+
+
+def _tmp_file(folder, name):
+    name = os.path.basename(name).strip(". ") or "file"
+    stem, ext = os.path.splitext(name)
+    if name.lower().endswith(".tar.gz"):
+        stem, ext = name[:-7], name[-7:]
+    stem = stem.encode()[:190].decode(errors="ignore") or "file"
+    if len(ext.encode()) > 48:
+        ext = ".bin"
+    while True:
+        path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
+        if not os.path.lexists(path):
+            return path
+
 
 @loader.tds
 class Session(loader.Module):
@@ -345,16 +384,10 @@ class Session(loader.Module):
         self._temp_dir = None
 
     async def client_ready(self, client, db):
+        self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
+        self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
-        user_id = (await client.get_me()).id
-        self._temp_dir = os.path.join(tempfile.gettempdir(), f"session_module_{user_id}")
-        if os.path.exists(self._temp_dir):
-            shutil.rmtree(self._temp_dir, ignore_errors=True)
-        os.makedirs(self._temp_dir, exist_ok=True)
-
-    async def on_unload(self):
-        if self._temp_dir and os.path.exists(self._temp_dir):
-            shutil.rmtree(self._temp_dir, ignore_errors=True)
+        self._temp_dir = self._tmp
 
     def _find_string_session(self, text):
         if not text:
@@ -460,7 +493,7 @@ class Session(loader.Module):
     def _create_session_file(self, dc_id, auth_key):
         try:
             os.makedirs(self._temp_dir, exist_ok=True)
-            file_path = os.path.join(self._temp_dir, "file.session")
+            file_path = _tmp_file(self._tmp, "file.session")
             if os.path.exists(file_path):
                 os.remove(file_path)
             if isinstance(auth_key, str):
@@ -1152,7 +1185,7 @@ class Session(loader.Module):
             
             if reply.file and reply.file.name and reply.file.name.endswith('.session'):
                 os.makedirs(self._temp_dir, exist_ok=True)
-                file_path = os.path.join(self._temp_dir, "temp.session")
+                file_path = _tmp_file(self._tmp, "temp.session")
                 try:
                     await reply.download_media(file_path)
                     data = await self._read_session_file(file_path)
@@ -1242,3 +1275,7 @@ class Session(loader.Module):
             ],
             silent=True
         )
+
+    async def on_unload(self):
+        if getattr(self, "_tmp_uid", None):
+            await asyncio.to_thread(_reset_tmp, self._tmp_uid)
