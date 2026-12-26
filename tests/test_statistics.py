@@ -571,7 +571,7 @@ def test_statistics_rich_wire_format_and_actions():
 
     async def scenario(m):
         m._premium = True
-        for size in range(4):
+        for size in range(7):
             rows = [[m._button("back", m._page, "overview", "day") for _ in range(size)]] if size else []
             rich, actions = m._rich_view("<b>Title</b>\n<blockquote>A &amp; B <b>2</b></blockquote>", rows)
             with BinaryReader(bytes(rich)) as reader:
@@ -581,7 +581,9 @@ def test_statistics_rich_wire_format_and_actions():
             cells = [c for row in decoded.blocks[-1].rows for c in row.cells] if size else []
             assert len(cells) == len(actions) == size
             if cells:
-                assert sum(c.colspan or 1 for c in cells) == 4
+                expected = ([1], [2], [3], [2, 2], [3, 2], [3, 3])[size - 1]
+                assert [len(row.cells) for row in decoded.blocks[-1].rows] == expected
+                assert all(sum(c.colspan or 1 for c in row.cells) == 6 for row in decoded.blocks[-1].rows)
             for cell in cells:
                 assert cell.text.type.data in actions
                 icon = cell.text.text.texts[0]

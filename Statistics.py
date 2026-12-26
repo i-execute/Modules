@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 6, 3)
+__version__ = (3, 6, 4)
 # meta developer: Execute_forge.t.me
 
 import shutil
@@ -1530,15 +1530,19 @@ class Statistics(loader.Module):
         controls = [self._rich_button(actions, key_id, button) for row in rows for button in row]
         if controls:
             table_rows = []
-            for index in range(0, len(controls), 4):
-                group = controls[index:index + 4]
+            offset = 0
+            while offset < len(controls):
+                remaining = len(controls) - offset
+                width = 2 if remaining == 4 else min(3, remaining)
+                group = controls[offset:offset + width]
                 table_rows.append(tl.PageTableRow([
                     tl.PageTableCell(
                         text=item, align_center=True, valign_middle=True,
-                        colspan=4 // len(group) if len(group) < 3 else 2 if len(group) == 3 and i == 2 else None,
+                        colspan=6 // width,
                     )
-                    for i, item in enumerate(group)
+                    for item in group
                 ]))
+                offset += width
             blocks.append(tl.PageBlockTable(tl.TextPlain(""), table_rows, compact=True, bordered=True))
         return tl.InputRichMessage(blocks, noautolink=True), actions
 
