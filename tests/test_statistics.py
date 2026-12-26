@@ -566,6 +566,20 @@ def test_account_selects_statistics_ui(premium):
     run(scenario)
 
 
+def test_statistics_uses_cached_premium_status_when_get_me_fails():
+    async def scenario(m):
+        await m.on_unload()
+        client = m._client
+        client.feroku_me = tl.User(1, premium=True)
+        client.get_me = AsyncMock(side_effect=TimeoutError)
+        await m.client_ready(client, m._db)
+        label = m._rich_label("overview", "Statistics")
+        assert isinstance(label.texts[0], tl.TextCustomEmoji)
+        assert label.texts[0].document_id == stats.ICONS["overview"][0]
+
+    run(scenario)
+
+
 def test_statistics_rich_wire_format_and_actions():
     from telethon.extensions import BinaryReader
 

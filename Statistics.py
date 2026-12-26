@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 6, 4)
+__version__ = (3, 6, 5)
 # meta developer: Execute_forge.t.me
 
 import shutil
@@ -627,11 +627,13 @@ class Statistics(loader.Module):
         self._owner = client.tg_id
         self._rich_bot = None
         self._panels = OrderedDict()
-        self._premium = False
+        profile = getattr(client, "feroku_me", None)
+        self._premium = getattr(profile, "premium", None) is True
         if hasattr(client, "get_me"):
             try:
                 me = await asyncio.wait_for(client.get_me(), 10)
-                self._premium = bool(getattr(me, "premium", False))
+                if me is not None:
+                    self._premium = getattr(me, "premium", None) is True
             except Exception as exc:
                 logger.debug("Statistics account status: %s", type(exc).__name__)
         self._data = self._restore(self.get("activity_v2"))
