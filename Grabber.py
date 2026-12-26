@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 4)
+__version__ = (4, 2, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -954,7 +954,7 @@ class Grabber(loader.Module):
         title = _escape_html(d.get("title", "Unknown")[:80])
         elapsed = self._get_elapsed(task_id)
 
-        inner = ["---------------------------"]
+        inner = []
 
         if d.get("dl_done"):
             dl_display = d.get("final_size") or d.get("dl_total") or d.get("dl_size", 0)
@@ -992,8 +992,6 @@ class Grabber(loader.Module):
                 pct=pct, cur=cur, total=total if total > 0 else cur))
         else:
             inner.append(self.strings["upload_waiting"])
-
-        inner.append("---------------------------")
 
         if stage in ("ffmpeg", "probe"):
             speed_str = "N/A"
@@ -1975,7 +1973,7 @@ class Grabber(loader.Module):
             return
         text = self._build_status_message(task_id)
         try:
-            await self._bot.edit_message(chat_id, msg_id, text, parse_mode="html")
+            await self._edit_rich_status(chat_id, msg_id, text)
         except Exception:
             pass
 
@@ -2146,12 +2144,25 @@ class Grabber(loader.Module):
             except Exception:
                 pass
 
-    async def _edit_with_preview(self, chat_id, msg_id, text, buttons, url):
-        peer = await self._bot.get_input_entity(chat_id)
+    async def _rich_status(self, text):
         plain, entities = await self._bot._parse_message_text(text, "html")
         title, _, body = plain.partition("\n")
         blocks = [tl.PageBlockHeading3(tl.TextPlain(title))]
         blocks.extend(tl.PageBlockParagraph(tl.TextPlain(line)) for line in body.splitlines() if line)
+        return plain, entities, blocks
+
+    async def _edit_rich_status(self, chat_id, msg_id, text):
+        peer = await self._bot.get_input_entity(chat_id)
+        plain, entities, blocks = await self._rich_status(text)
+        await self._bot(EditMessageRequest(
+            peer, msg_id, message=plain, entities=entities,
+            reply_markup=self._bot.build_reply_markup([]),
+            rich_message=tl.InputRichMessage(blocks, noautolink=True),
+        ))
+
+    async def _edit_with_preview(self, chat_id, msg_id, text, buttons, url):
+        peer = await self._bot.get_input_entity(chat_id)
+        plain, entities, blocks = await self._rich_status(text)
         photos = []
         try:
             image_url = await _fetch_og_image(url)
@@ -2534,10 +2545,7 @@ class Grabber(loader.Module):
                 "is_audio_only": mode == "mp3",
             })
             self._current_downloads[task_id] = dl
-            try:
-                await ev.edit(self._build_status_message(task_id), parse_mode="html")
-            except Exception:
-                pass
+            await self._edit_progress(task_id, ev.chat_id, ev.message_id)
 
         await self._download_queue.put(
             (task_id, ev.chat_id, ev.message_id, url, mode, workdir, info, meta_dict, topic_id, orig_id)
