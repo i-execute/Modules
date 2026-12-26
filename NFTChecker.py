@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 4, 5)
+__version__ = (1, 4, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/NFTChecker/MetaBanner.jpeg
 
@@ -15,11 +15,11 @@ import sys
 
 from telethon.tl.types import (
     InputBotInlineResult,
-    InputBotInlineMessageText,
-    InputBotInlineMessageMediaWebPage,
+    InputBotInlineMessageRichMessage,
+    InputRichMessageHTML,
     InputWebDocument,
 )
-from telethon.utils import html as tl_html
+from html import escape as escape_rich
 
 from .. import loader
 
@@ -310,21 +310,12 @@ class NFTChecker(loader.Module):
         preview_url: str | None = None,
         thumb_url: str | None = None,
     ) -> InputBotInlineResult:
-        plain, entities = tl_html.parse(text)
+        markup = text.replace("\n", "<br>")
         if preview_url:
-            send_message = InputBotInlineMessageMediaWebPage(
-                message=plain,
-                url=preview_url,
-                force_large_media=True,
-                invert_media=True,
-                entities=entities or None,
-            )
-        else:
-            send_message = InputBotInlineMessageText(
-                message=plain,
-                no_webpage=True,
-                entities=entities or None,
-            )
+            markup = f'<figure><img src="{escape_rich(preview_url, quote=True)}"></figure>' + markup
+        send_message = InputBotInlineMessageRichMessage(
+            InputRichMessageHTML(markup, noautolink=True),
+        )
         return InputBotInlineResult(
             id=uid,
             type="article",

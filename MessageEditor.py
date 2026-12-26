@@ -2,10 +2,10 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 
-from telethon.tl.types import Message
+from telethon.tl.types import InputRichMessage, Message, PageBlockParagraph, TextPlain
 from .. import loader, utils
 import asyncio
 
@@ -27,20 +27,24 @@ class MessageEditor(loader.Module):
         "edit_failed": "Сообщение уже нельзя редактировать",
     }
 
+    @staticmethod
+    async def _show_error(message, text):
+        rich = InputRichMessage([PageBlockParagraph(TextPlain(text))], noautolink=True)
+        sent = await utils.answer(message, text, rich_message=rich)
+        if sent:
+            await asyncio.sleep(5)
+            await sent.delete()
+
     async def _check_and_edit(self, message: Message, entity_type):
         if not message.is_reply:
-            msg = await utils.answer(message, self.strings["no_reply"])
-            await asyncio.sleep(5)
-            await msg.delete()
+            await self._show_error(message, self.strings["no_reply"])
             return
 
         reply = await message.get_reply_message()
         me = await message.client.get_me()
 
         if reply.sender_id != me.id:
-            msg = await utils.answer(message, self.strings["not_owner"])
-            await asyncio.sleep(5)
-            await msg.delete()
+            await self._show_error(message, self.strings["not_owner"])
             return
 
         try:
@@ -73,9 +77,7 @@ class MessageEditor(loader.Module):
             await reply.edit(text, formatting_entities=entities)
             await message.delete()
         except Exception as e:
-            msg = await utils.answer(message, f"{self.strings['edit_failed']}: {str(e)}")
-            await asyncio.sleep(5)
-            await msg.delete()
+            await self._show_error(message, f"{self.strings['edit_failed']}: {str(e)}")
 
     @loader.command(
         ru_doc="Сделать текст жирным",

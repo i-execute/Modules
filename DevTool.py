@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 4)
+__version__ = (1, 3, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DevTool/MetaBanner.jpeg
 
@@ -15,10 +15,10 @@ from html.parser import HTMLParser
 
 from telethon.tl.types import (
     InputBotInlineResult,
-    InputBotInlineMessageText,
+    InputBotInlineMessageRichMessage,
+    InputRichMessageHTML,
     InputWebDocument,
 )
-from telethon.utils import html as tl_html
 
 from .. import loader
 
@@ -424,17 +424,14 @@ class DevTool(loader.Module):
         )
 
     def _make_article(self, uid, title, description, message_text):
-        plain, entities = tl_html.parse(message_text)
         return InputBotInlineResult(
             id=uid,
             type="article",
             title=title,
             description=description,
             thumb=self._make_web_document(BANNER),
-            send_message=InputBotInlineMessageText(
-                message=plain,
-                no_webpage=True,
-                entities=entities or None,
+            send_message=InputBotInlineMessageRichMessage(
+                InputRichMessageHTML(message_text.replace("\n", "<br>"), noautolink=True),
             ),
         )
 
