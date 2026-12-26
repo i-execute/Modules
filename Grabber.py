@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 3)
+__version__ = (4, 2, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -31,7 +31,7 @@ except Exception:
     pass
 
 from telethon import TelegramClient, events, Button
-from telethon.tl import functions
+from telethon.tl import functions, types as tl
 from telethon.tl.types import (
     DocumentAttributeVideo,
     DocumentAttributeAudio,
@@ -191,24 +191,6 @@ async def _download_url(url, timeout=20):
                 return data if data and len(data) >= 100 else None
     except Exception:
         return None
-
-
-async def _upload_to_x0(data, filename, content_type="application/octet-stream"):
-    if not aiohttp:
-        return ""
-    try:
-        form = aiohttp.FormData()
-        form.add_field("file", data, filename=filename, content_type=content_type)
-        async with aiohttp.ClientSession() as s:
-            async with s.post(
-                "https://x0.at",
-                data=form,
-                timeout=aiohttp.ClientTimeout(total=60),
-            ) as r:
-                text = (await r.text()).strip()
-                return text if text.startswith("http") else ""
-    except Exception:
-        return ""
 
 
 async def _fetch_og_image(url):
@@ -914,7 +896,6 @@ class Grabber(loader.Module):
         self._active_topics = {}
 
         self._current_downloads = {}
-        self._og_cache = {}
         self._grabber_topic_id = None
         self._watchdog_task = None
 
@@ -959,7 +940,7 @@ class Grabber(loader.Module):
             "ffmpeg_active": False, "ffmpeg_done": False,
             "upload_started": False, "upload_elapsed": 0.0,
             "upload_current": 0.0, "upload_total": 0.0, "upload_speed": "N/A",
-            "final_size": 0.0, "stage": "init", "og_url": None,
+            "final_size": 0.0, "stage": "init",
         }
 
     def _get_elapsed(self, task_id):
@@ -1732,7 +1713,6 @@ class Grabber(loader.Module):
         self._edit_state.clear()
         self._download_queue = asyncio.Queue()
         self._current_downloads.clear()
-        self._og_cache.clear()
         await self._install_and_check()
         tkn = self.config["BOT_TOKEN"]
         prefix = self.get_prefix()
@@ -1993,28 +1973,9 @@ class Grabber(loader.Module):
         dl = self._current_downloads.get(task_id)
         if not dl:
             return
-        og_url = dl.get("og_url")
         text = self._build_status_message(task_id)
         try:
-            if og_url:
-                from telethon.tl.functions.messages import EditMessageRequest
-                from telethon.tl.types import InputMediaWebPage
-                msg_text, entities = await self._bot._parse_message_text(text, "html")
-                peer = await self._bot.get_input_entity(chat_id)
-                current_msg = await self._bot.get_messages(chat_id, ids=msg_id)
-                reply_markup = current_msg.reply_markup if current_msg else None
-                await self._bot(EditMessageRequest(
-                    peer=peer,
-                    id=msg_id,
-                    message=msg_text,
-                    media=InputMediaWebPage(url=og_url, optional=True, force_large_media=True),
-                    invert_media=True,
-                    reply_markup=reply_markup,
-                    entities=entities,
-                    no_webpage=False,
-                ))
-            else:
-                await self._bot.edit_message(chat_id, msg_id, text, parse_mode="html")
+            await self._bot.edit_message(chat_id, msg_id, text, parse_mode="html")
         except Exception:
             pass
 
@@ -2170,78 +2131,60 @@ class Grabber(loader.Module):
                     ],
                     [Button.inline(self.strings["btn_cancel"], data=f"g:cancel:{ev.id}")],
                 ]
-                t = self.strings["found_media"].format(title=title, duration=duration_str)
+                t = self.strings["found_media"].format(title=_escape_html(title), duration=duration_str)
             else:
                 buttons = [
                     [Button.inline(self.strings["btn_video"], data=f"menu:video:{ev.id}:{topic_id or 0}")],
                     [Button.inline(self.strings["btn_cancel"], data=f"g:cancel:{ev.id}")],
                 ]
-                t = self.strings["found_media_group"].format(title=title, duration=duration_str)
+                t = self.strings["found_media_group"].format(title=_escape_html(title), duration=duration_str)
 
-            x0_url = await self._resolve_og_preview(link)
-
-            if x0_url:
-                await self._edit_with_preview(msg, t, buttons, x0_url)
-            else:
-                await msg.edit(t, buttons=buttons, parse_mode="html")
+            await self._edit_with_preview(msg.chat_id, msg.id, t, buttons, link)
         except Exception as e:
             try:
                 await msg.edit(self.strings["grab_failed"].format(error=str(e)[:1024]), parse_mode="html")
             except Exception:
                 pass
 
-    async def _resolve_og_preview(self, url):
+    async def _edit_with_preview(self, chat_id, msg_id, text, buttons, url):
+        peer = await self._bot.get_input_entity(chat_id)
+        plain, entities = await self._bot._parse_message_text(text, "html")
+        title, _, body = plain.partition("\n")
+        blocks = [tl.PageBlockHeading3(tl.TextPlain(title))]
+        blocks.extend(tl.PageBlockParagraph(tl.TextPlain(line)) for line in body.splitlines() if line)
+        photos = []
         try:
-            if url in self._og_cache:
-                return self._og_cache[url]
-            og_url = await _fetch_og_image(url)
-            if not og_url:
-                return None
-            img_data = await _download_url(og_url, timeout=15)
-            if not img_data:
-                return None
-            normalized = normalize_cover(img_data, force_jpeg=True)
-            if not normalized:
-                return None
-            filename = f"preview_{int(time.time())}.jpg"
-            x0_url = await _upload_to_x0(normalized, filename, "image/jpeg")
-            if not x0_url:
-                return None
-            self._og_cache[url] = x0_url
-            return x0_url
-        except Exception as e:
-            logger.debug(f"[GRABBER] og preview resolve failed: {e}")
-            return None
+            image_url = await _fetch_og_image(url)
+            image = await _download_url(image_url, timeout=15) if image_url else None
+            cover = await asyncio.to_thread(normalize_cover, image, force_jpeg=True) if image else None
+            if cover:
+                with io.BytesIO(cover) as buffer:
+                    file = await self._bot.upload_file(buffer, file_name="preview.jpg")
+                result = await self._bot(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
+                photo = result.photo
+                photos.append(tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference))
+        except Exception as exc:
+            logger.debug("Grabber preview: %s", type(exc).__name__)
 
-    async def _edit_with_preview(self, msg, text, buttons, x0_url):
-        try:
-            await self._bot(functions.messages.GetWebPageRequest(url=x0_url, hash=0))
-        except Exception:
-            pass
-        await asyncio.sleep(1)
-
-        try:
-            from telethon.tl.functions.messages import EditMessageRequest
-            from telethon.tl.types import InputMediaWebPage
-            peer = await self._bot.get_input_entity(msg.chat_id)
-            parsed_text, entities = await self._bot._parse_message_text(text, "html")
-            markup = self._bot.build_reply_markup(buttons)
-            await self._bot(EditMessageRequest(
-                peer=peer,
-                id=msg.id,
-                message=parsed_text,
-                media=InputMediaWebPage(url=x0_url, optional=True, force_large_media=True),
-                invert_media=True,
-                reply_markup=markup,
-                entities=entities,
-                no_webpage=False,
-            ))
-        except Exception as e:
-            logger.debug(f"[GRABBER] og preview apply failed: {e}")
+        markup = self._bot.build_reply_markup(buttons)
+        if photos:
+            caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
             try:
-                await msg.edit(text, buttons=buttons, parse_mode="html")
-            except Exception:
-                pass
+                await self._bot(EditMessageRequest(
+                    peer, msg_id, message=plain, entities=entities, reply_markup=markup,
+                    rich_message=tl.InputRichMessage(
+                        [tl.PageBlockPhoto(photos[0].id, caption), *blocks], photos=photos, noautolink=True,
+                    ),
+                ))
+                return
+            except MessageNotModifiedError:
+                return
+            except Exception as exc:
+                logger.debug("Grabber Rich preview edit: %s", type(exc).__name__)
+        await self._bot(EditMessageRequest(
+            peer, msg_id, message=plain, entities=entities, reply_markup=markup,
+            rich_message=tl.InputRichMessage(blocks, noautolink=True),
+        ))
 
     async def _h_btn(self, ev):
         if not self._running or not self._bot:
@@ -2333,15 +2276,15 @@ class Grabber(loader.Module):
                     ],
                     [Button.inline(self.strings["btn_cancel"], data=f"g:cancel:{orig_id}")],
                 ]
-                t = self.strings["found_media"].format(title=title, duration=duration_str)
+                t = self.strings["found_media"].format(title=_escape_html(title), duration=duration_str)
             else:
                 buttons = [
                     [Button.inline(self.strings["btn_video"], data=f"menu:video:{orig_id}:{topic_id or 0}")],
                     [Button.inline(self.strings["btn_cancel"], data=f"g:cancel:{orig_id}")],
                 ]
-                t = self.strings["found_media_group"].format(title=title, duration=duration_str)
+                t = self.strings["found_media_group"].format(title=_escape_html(title), duration=duration_str)
             try:
-                await ev.edit(t, buttons=buttons, parse_mode="html")
+                await self._edit_with_preview(ev.chat_id, ev.message_id, t, buttons, link)
             except Exception:
                 pass
             return
@@ -2589,7 +2532,6 @@ class Grabber(loader.Module):
                 "active": True, "title": title,
                 "start_time": time.time(), "stage": "init",
                 "is_audio_only": mode == "mp3",
-                "og_url": self._og_cache.get(url),
             })
             self._current_downloads[task_id] = dl
             try:
@@ -2859,8 +2801,6 @@ class Grabber(loader.Module):
             "start_time": task_start, "stage": "init",
             "is_audio_only": is_audio,
         })
-        if not dl.get("og_url"):
-            dl["og_url"] = self._og_cache.get(url)
 
         await self._log_to_topic(self.strings["log_processing"].format(
             title=_escape_html(title[:60]),
