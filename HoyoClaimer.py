@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 3)
+__version__ = (1, 2, 4)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -1464,7 +1464,9 @@ class HoyoClaimer(loader.Module):
 
     @staticmethod
     def _rich_message(text):
-        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+        parts = re.split(r"(<pre\b[^>]*>.*?</pre>)", text, flags=re.S | re.I)
+        markup = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+        return InputRichMessageHTML(markup, noautolink=True)
 
     async def _form_rich(self, *, text, **kwargs):
         return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)

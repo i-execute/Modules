@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 4)
+__version__ = (3, 5, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
 
@@ -2766,7 +2766,9 @@ class Robber(loader.Module):
 
     @staticmethod
     def _rich_message(text):
-        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+        parts = re.split(r"(<pre\b[^>]*>.*?</pre>)", text, flags=re.S | re.I)
+        markup = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+        return InputRichMessageHTML(markup, noautolink=True)
 
     async def _form_rich(self, *, text, **kwargs):
         return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
