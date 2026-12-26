@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 8)
+__version__ = (4, 2, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -2225,7 +2225,13 @@ class Grabber(loader.Module):
         except Exception as exc:
             logger.debug("Grabber preview: %s", type(exc).__name__)
 
-        markup = self._bot.build_reply_markup(buttons)
+        controls = [
+            tl.PageButton(tl.TextPlain(button.text), tl.InlineButtonTypeCallback(button.data))
+            for row in buttons for button in row
+        ]
+        if controls:
+            blocks.append(tl.PageBlockButtonRow(controls, align_center=True))
+        markup = tl.ReplyInlineMarkup([])
         if photos:
             caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
             try:
