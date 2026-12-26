@@ -1,4 +1,4 @@
-__version__ = (2, 0, 1)
+__version__ = (2, 0, 2)
 
 import asyncio
 import contextlib
@@ -247,7 +247,7 @@ class FInfo(loader.Module):
             ),
             loader.ConfigValue(
                 "RICH_MODE",
-                False,
+                True,
                 lambda: self.strings["rich_mode_doc"],
                 validator=loader.validators.Boolean(),
             ),
