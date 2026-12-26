@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 6)
+__version__ = (4, 2, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -2165,9 +2165,19 @@ class Grabber(loader.Module):
             await self._edit_with_preview(msg.chat_id, msg.id, t, buttons, link)
         except Exception as e:
             try:
-                await msg.edit(self.strings["grab_failed"].format(error=str(e)[:1024]), parse_mode="html")
+                await self._edit_bot_panel(msg, self.strings["grab_failed"].format(error=_escape_html(str(e)[:1024])))
             except Exception:
                 pass
+
+    async def _edit_bot_panel(self, target, text, buttons=None):
+        msg_id = getattr(target, "message_id", None) or target.id
+        peer = await self._bot.get_input_entity(target.chat_id)
+        plain, entities = await self._bot._parse_message_text(text, "html")
+        await self._bot(EditMessageRequest(
+            peer, msg_id, message=plain, entities=entities,
+            reply_markup=self._bot.build_reply_markup(buttons or []),
+            rich_message=self._rich_menu(text),
+        ))
 
     async def _rich_status(self, text):
         plain, entities = await self._bot._parse_message_text(text, "html")
@@ -2238,7 +2248,7 @@ class Grabber(loader.Module):
         if prefix == "g" and action == "cancel":
             self._processed_buttons.add((ev.chat_id, ev.message_id))
             try:
-                await ev.edit(self.strings["cancelled"], parse_mode="html")
+                await self._edit_bot_panel(ev, self.strings["cancelled"])
             except Exception:
                 pass
             return
@@ -2269,7 +2279,7 @@ class Grabber(loader.Module):
                 ]
                 buttons.append([Button.inline(self.strings["btn_back"], data=f"back:main:{orig_id}:{topic_id or 0}")])
                 try:
-                    await ev.edit(self.strings["quality_menu"], buttons=buttons, parse_mode="html")
+                    await self._edit_bot_panel(ev, self.strings["quality_menu"], buttons=buttons)
                 except Exception:
                     pass
 
@@ -2283,7 +2293,7 @@ class Grabber(loader.Module):
                     [Button.inline(self.strings["btn_back"], data=f"back:main:{orig_id}:0")],
                 ]
                 try:
-                    await ev.edit(self.strings["audio_menu"], buttons=buttons, parse_mode="html")
+                    await self._edit_bot_panel(ev, self.strings["audio_menu"], buttons=buttons)
                 except Exception:
                     pass
             return
@@ -2347,7 +2357,7 @@ class Grabber(loader.Module):
                         "custom_title": None, "custom_artist": None, "custom_thumb": None,
                     }
                 try:
-                    await ev.edit(self.strings["editor_mode"],
+                    await self._edit_bot_panel(ev, self.strings["editor_mode"],
                                   buttons=[[Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{ev.sender_id}")]],
                                   parse_mode="html")
                 except Exception:
@@ -2365,7 +2375,7 @@ class Grabber(loader.Module):
                             self._clean_workdir(os.path.dirname(state["custom_thumb"]))
                         del self._edit_state[target_id]
                 try:
-                    await ev.edit(self.strings["op_cancelled"], buttons=None, parse_mode="html")
+                    await self._edit_bot_panel(ev, self.strings["op_cancelled"], buttons=None)
                 except Exception:
                     pass
 
@@ -2412,7 +2422,7 @@ class Grabber(loader.Module):
                         state.update({"step": "waiting_title", "custom_title": None,
                                       "custom_artist": None, "custom_thumb": None})
                 try:
-                    await ev.edit(self.strings["editor_mode"],
+                    await self._edit_bot_panel(ev, self.strings["editor_mode"],
                                   buttons=[[Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{target_id}")]],
                                   parse_mode="html")
                 except Exception:
@@ -2506,18 +2516,18 @@ class Grabber(loader.Module):
             async with self._edit_lock:
                 state["custom_title"] = ev.text
                 state["step"] = "waiting_artist"
-            await msg.edit(
+            await self._edit_bot_panel(
+                msg,
                 self.strings["edit_title_done"].format(_escape_html(ev.text)),
-                parse_mode="html",
                 buttons=[[Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{user_id}")]],
             )
         elif step == "waiting_artist":
             async with self._edit_lock:
                 state["custom_artist"] = ev.text
                 state["step"] = "waiting_thumb"
-            await msg.edit(
+            await self._edit_bot_panel(
+                msg,
                 self.strings["edit_artist_done"].format(_escape_html(ev.text)),
-                parse_mode="html",
                 buttons=[
                     [Button.inline(self.strings["btn_no_cover"], data=f"edit:skipthumb:{user_id}")],
                     [Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{user_id}")],
@@ -2528,9 +2538,9 @@ class Grabber(loader.Module):
         title = _escape_html(state.get("custom_title", "Unknown"))
         artist = _escape_html(state.get("custom_artist", "Unknown"))
         has_thumb = self.strings["thumb_yes"] if state.get("custom_thumb") else self.strings["thumb_no"]
-        await msg.edit(
+        await self._edit_bot_panel(
+            msg,
             self.strings["confirm_menu"].format(title=title, artist=artist, thumb=has_thumb),
-            parse_mode="html",
             buttons=[
                 [Button.inline(self.strings["btn_confirm"], data=f"edit:confirm:{user_id}")],
                 [Button.inline(self.strings["btn_retry"], data=f"edit:retry:{user_id}")],
@@ -2543,7 +2553,7 @@ class Grabber(loader.Module):
             info = await self._get_info(url)
         except Exception as e:
             try:
-                await ev.edit(self.strings["grab_failed"].format(error=str(e)[:1024]), parse_mode="html")
+                await self._edit_bot_panel(ev, self.strings["grab_failed"].format(error=_escape_html(str(e)[:1024])))
             except Exception:
                 pass
             return
@@ -2559,7 +2569,7 @@ class Grabber(loader.Module):
         if all_workers_busy:
             pending = len(self._queue_items)
             try:
-                await ev.edit(self.strings["queue_pos"].format(pos=pending), parse_mode="html")
+                await self._edit_bot_panel(ev, self.strings["queue_pos"].format(pos=pending))
             except Exception:
                 pass
         else:
