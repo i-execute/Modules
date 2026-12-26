@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 6)
+__version__ = (2, 2, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
@@ -808,6 +808,7 @@ class SCMusic(loader.Module):
 
     async def _safe_edit(self, call, text, *, photo=None, reply_markup=None):
         rich = self._rich_track(text)
+        rows = [] if reply_markup is None else reply_markup
         if photo:
             try:
                 bot = self.inline._bot_client
@@ -828,10 +829,10 @@ class SCMusic(loader.Module):
                     files=[music_tl.InputRichFilePhoto("pcover", ref)],
                     noautolink=True,
                 )
-                return await call.edit(rich_message=with_cover, reply_markup=reply_markup)
+                return await call.edit(rich_message=with_cover, reply_markup=rows)
             except Exception as exc:
                 _log("UPLOAD", f"Rich cover skipped ({type(exc).__name__})")
-        return await call.edit(rich_message=rich, reply_markup=reply_markup)
+        return await call.edit(rich_message=rich, reply_markup=rows)
 
     async def _scs_get_cover(self, session_id: str, idx: int) -> typing.Optional[bytes]:
         sess = self._scs_sessions.get(session_id)
@@ -902,12 +903,17 @@ class SCMusic(loader.Module):
             await call.answer()
             return
         lock = self._scs_locks.get(session_id)
-        if lock and lock.locked():
+        if lock is None or lock.locked():
             await call.answer()
             return
         async with lock:
+            previous = sess["index"]
             sess["index"] -= 1
-            await self._scs_update(call, session_id)
+            try:
+                await self._scs_update(call, session_id)
+            except Exception:
+                sess["index"] = previous
+                raise
 
     async def _scs_right(self, call, session_id: str):
         sess = self._scs_sessions.get(session_id)
@@ -915,12 +921,17 @@ class SCMusic(loader.Module):
             await call.answer()
             return
         lock = self._scs_locks.get(session_id)
-        if lock and lock.locked():
+        if lock is None or lock.locked():
             await call.answer()
             return
         async with lock:
+            previous = sess["index"]
             sess["index"] += 1
-            await self._scs_update(call, session_id)
+            try:
+                await self._scs_update(call, session_id)
+            except Exception:
+                sess["index"] = previous
+                raise
 
     async def _scs_update(self, call, session_id: str):
         sess = self._scs_sessions[session_id]

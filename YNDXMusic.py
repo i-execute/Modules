@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 5)
+__version__ = (3, 2, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 
@@ -1905,12 +1905,17 @@ class YNDXMusic(loader.Module):
             await call.answer()
             return
         lock = self._yms_locks.get(session_id)
-        if lock and lock.locked():
+        if lock is None or lock.locked():
             await call.answer()
             return
         async with lock:
+            previous = sess["index"]
             sess["index"] -= 1
-            await self._yms_update(call, session_id)
+            try:
+                await self._yms_update(call, session_id)
+            except Exception:
+                sess["index"] = previous
+                raise
 
     async def _yms_right(self, call, session_id: str):
         sess = self._yms_sessions.get(session_id)
@@ -1918,12 +1923,17 @@ class YNDXMusic(loader.Module):
             await call.answer()
             return
         lock = self._yms_locks.get(session_id)
-        if lock and lock.locked():
+        if lock is None or lock.locked():
             await call.answer()
             return
         async with lock:
+            previous = sess["index"]
             sess["index"] += 1
-            await self._yms_update(call, session_id)
+            try:
+                await self._yms_update(call, session_id)
+            except Exception:
+                sess["index"] = previous
+                raise
 
     async def _yms_update(self, call, session_id: str):
         sess = self._yms_sessions[session_id]
@@ -2101,6 +2111,7 @@ class YNDXMusic(loader.Module):
 
     async def _safe_edit(self, call, text, *, photo=None, reply_markup=None):
         rich = self._rich_track(text)
+        rows = [] if reply_markup is None else reply_markup
         if photo:
             try:
                 bot = self.inline._bot_client
@@ -2121,10 +2132,10 @@ class YNDXMusic(loader.Module):
                     files=[music_tl.InputRichFilePhoto("pcover", ref)],
                     noautolink=True,
                 )
-                return await call.edit(rich_message=with_cover, reply_markup=reply_markup)
+                return await call.edit(rich_message=with_cover, reply_markup=rows)
             except Exception as exc:
                 _log("UPLOAD", f"Rich cover skipped ({type(exc).__name__})")
-        return await call.edit(rich_message=rich, reply_markup=reply_markup)
+        return await call.edit(rich_message=rich, reply_markup=rows)
 
     async def _cover_bytes(self, raw_url):
         if not raw_url or not str(raw_url).startswith("https://"):

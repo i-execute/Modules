@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 7)
+__version__ = (2, 2, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -982,6 +982,7 @@ class YTMusic(loader.Module):
 
     async def _safe_edit(self, call, text, *, photo=None, reply_markup=None):
         rich = self._rich_track(text)
+        rows = [] if reply_markup is None else reply_markup
         if photo:
             try:
                 bot = self.inline._bot_client
@@ -1002,10 +1003,10 @@ class YTMusic(loader.Module):
                     files=[music_tl.InputRichFilePhoto("pcover", ref)],
                     noautolink=True,
                 )
-                return await call.edit(rich_message=with_cover, reply_markup=reply_markup)
+                return await call.edit(rich_message=with_cover, reply_markup=rows)
             except Exception as exc:
                 _log("UPLOAD", f"Rich cover skipped ({type(exc).__name__})")
-        return await call.edit(rich_message=rich, reply_markup=reply_markup)
+        return await call.edit(rich_message=rich, reply_markup=rows)
 
     async def _yts_get_cover(self, session_id: str, idx: int) -> typing.Optional[bytes]:
         sess = self._yts_sessions.get(session_id)
@@ -1070,12 +1071,17 @@ class YTMusic(loader.Module):
             await call.answer()
             return
         lock = self._yts_locks.get(session_id)
-        if lock and lock.locked():
+        if lock is None or lock.locked():
             await call.answer()
             return
         async with lock:
+            previous = sess["index"]
             sess["index"] -= 1
-            await self._yts_update(call, session_id)
+            try:
+                await self._yts_update(call, session_id)
+            except Exception:
+                sess["index"] = previous
+                raise
 
     async def _yts_right(self, call: InlineCall, session_id: str):
         sess = self._yts_sessions.get(session_id)
@@ -1083,12 +1089,17 @@ class YTMusic(loader.Module):
             await call.answer()
             return
         lock = self._yts_locks.get(session_id)
-        if lock and lock.locked():
+        if lock is None or lock.locked():
             await call.answer()
             return
         async with lock:
+            previous = sess["index"]
             sess["index"] += 1
-            await self._yts_update(call, session_id)
+            try:
+                await self._yts_update(call, session_id)
+            except Exception:
+                sess["index"] = previous
+                raise
 
     async def _yts_update(self, call: InlineCall, session_id: str):
         sess = self._yts_sessions[session_id]
