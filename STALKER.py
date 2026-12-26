@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 4)
+__version__ = (1, 0, 5)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -20,8 +20,8 @@ from herokutl.tl.types import (
     Channel,
 )
 
-from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
-from telethon.tl.types import InputMediaWebPage
+from telethon.tl.functions.messages import EditForumTopicRequest
+from telethon.tl.types import InputRichMessageHTML
 
 from .. import loader, utils
 
@@ -143,17 +143,7 @@ class STALKER(loader.Module):
         if not self._logger_topic or not self._asset_channel:
             return
         try:
-            await _retry_topic_send(
-                lambda: self._send_with_flood_wait(
-                    self.inline.bot.send_message,
-                    int(f"-100{self._asset_channel}"),
-                    text,
-                    disable_web_page_preview=True,
-                    parse_mode="HTML",
-                    message_thread_id=self._logger_topic.id,
-                ),
-                self._refresh_stalker_topic,
-            )
+            await self._send_topic_rich(int(f"-100{self._asset_channel}"), text)
         except Exception as e:
             logger.error(f"[STALKER] Failed to send log: {e}")
 
@@ -210,42 +200,25 @@ class STALKER(loader.Module):
         await _apply_topic_icon(self._client, self._asset_channel, self._logger_topic, 5386654279341747455)
 
     async def _send_with_preview(self, chat_id, text, is_greeting=False):
+        url = GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL
         try:
-            msg_text, entities = await self.inline.bot._parse_message_text(text, "html")
-            msg = await _retry_topic_send(
-                lambda: self._send_with_flood_wait(
-                    self.inline.bot.send_message,
-                    chat_id,
-                    msg_text,
-                    parse_mode=None,
-                    entities=entities,
-                    message_thread_id=self._logger_topic.id,
-                ),
-                self._refresh_stalker_topic,
-            )
-            if msg:
-                try:
-                    peer = await self.inline.bot.get_input_entity(chat_id)
-                    current_msg = await self.inline.bot.get_messages(chat_id, ids=msg.id)
-                    reply_markup = current_msg.reply_markup if current_msg else None
-                    await self.inline.bot(EditMessageRequest(
-                        peer=peer,
-                        id=msg.id,
-                        message=msg_text,
-                        media=InputMediaWebPage(
-                            url=GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL,
-                            optional=True,
-                            force_large_media=True,
-                        ),
-                        invert_media=True,
-                        reply_markup=reply_markup,
-                        entities=entities,
-                        no_webpage=False,
-                    ))
-                except Exception as e:
-                    logger.error(f"[STALKER] Failed to add preview: {e}")
-        except Exception as e:
-            logger.error(f"[STALKER] Failed to send message with preview: {e}")
+            await self._send_topic_rich(chat_id, text, image_url=url)
+        except Exception as exc:
+            logger.error("[STALKER] Failed to send greeting: %s", type(exc).__name__)
+
+    async def _send_topic_rich(self, chat_id, text, image_url=None):
+        markup = text.replace("\n", "<br>")
+        if image_url:
+            markup = f'<figure><img src="{image_url}"></figure>' + markup
+        return await _retry_topic_send(
+            lambda: self._send_with_flood_wait(
+                self.inline.bot.send_rich_message,
+                chat_id,
+                rich_message=InputRichMessageHTML(markup, noautolink=True),
+                message_thread_id=self._logger_topic.id,
+            ),
+            self._refresh_stalker_topic,
+        )
 
     async def on_unload(self):
         if self._checker_task:

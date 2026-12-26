@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 2)
+__version__ = (2, 0, 3)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -20,6 +20,7 @@ from typing import Dict, Optional, Tuple
 import aiohttp
 from telethon.tl.types import Message
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -429,6 +430,16 @@ class ProxyScanner(loader.Module):
         self._proxies = []
         self._temp_data = {}
 
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
     async def client_ready(self, client, db):
         self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
         self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
@@ -464,10 +475,10 @@ class ProxyScanner(loader.Module):
         await call.delete()
 
     async def _cb_main_menu(self, call: InlineCall):
-        await call.edit(self._fmt_main(), reply_markup=self._markup_main())
+        await self._edit_rich(call, self._fmt_main(), reply_markup=self._markup_main())
 
     async def _cb_fetch_public(self, call: InlineCall):
-        await call.edit(self.strings["fetching_sources"].format(sources=len(PROXY_SOURCES)), reply_markup=[])
+        await self._edit_rich(call, self.strings["fetching_sources"].format(sources=len(PROXY_SOURCES)), reply_markup=[])
 
         candidates = set()
         timeout = aiohttp.ClientTimeout(total=8)
@@ -487,13 +498,14 @@ class ProxyScanner(loader.Module):
 
         parsed = len(candidates)
         if not parsed:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["fetch_done"].format(sources=len(PROXY_SOURCES), parsed=0, added=0, total=len(self._proxies)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
             )
             return
 
-        await call.edit(self.strings["validating_proxies"].format(parsed=parsed), reply_markup=[])
+        await self._edit_rich(call, self.strings["validating_proxies"].format(parsed=parsed), reply_markup=[])
 
         sample_size = min(parsed, 120)
         chosen = random.sample(list(candidates), sample_size)
@@ -529,7 +541,8 @@ class ProxyScanner(loader.Module):
         if added:
             self._save_proxies()
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["fetch_done"].format(
                 sources=len(PROXY_SOURCES),
                 parsed=parsed,
@@ -545,7 +558,8 @@ class ProxyScanner(loader.Module):
     async def _cb_manage_list(self, call: InlineCall, page: int):
         total = len(self._proxies)
         if total == 0:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_proxies"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
             )
@@ -578,7 +592,8 @@ class ProxyScanner(loader.Module):
 
         rows.append([{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}])
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["proxies_list"].format(page=page + 1, total_pages=total_pages, total=total),
             reply_markup=rows,
         )
@@ -604,7 +619,7 @@ class ProxyScanner(loader.Module):
             ],
             [{"text": self.strings["btn_back"], "callback": self._cb_manage_list, "args": (page,), "style": "primary"}],
         ]
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_test_single(self, call: InlineCall, idx: int, page: int):
         if idx >= len(self._proxies):
@@ -626,7 +641,8 @@ class ProxyScanner(loader.Module):
         if idx < len(self._proxies):
             p = self._proxies.pop(idx)
             self._save_proxies()
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["proxy_deleted"].format(ip=_escape(p.get("ip")), port=p.get("port")),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_manage_list, "args": (page,), "style": "primary"}]],
             )
@@ -637,7 +653,7 @@ class ProxyScanner(loader.Module):
         if not self._proxies:
             await call.answer(self.strings["no_proxies"], show_alert=True)
             return
-        await call.edit(self.strings["validating_proxies"].format(parsed=len(self._proxies)), reply_markup=[])
+        await self._edit_rich(call, self.strings["validating_proxies"].format(parsed=len(self._proxies)), reply_markup=[])
         sem = asyncio.Semaphore(20)
 
         async def _check_one(p):
@@ -656,7 +672,8 @@ class ProxyScanner(loader.Module):
         self._save_proxies()
         working = sum(1 for r in results if r)
         failed = len(results) - working
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["test_results"].format(total=len(self._proxies), working=working, failed=failed),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
         )
@@ -679,7 +696,8 @@ class ProxyScanner(loader.Module):
         finally:
             with contextlib.suppress(Exception):
                 os.unlink(tmp.name)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["export_done"],
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
         )
@@ -696,11 +714,12 @@ class ProxyScanner(loader.Module):
                 {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"},
             ],
         ]
-        await call.edit(self.strings["add_type_menu"], reply_markup=markup)
+        await self._edit_rich(call, self.strings["add_type_menu"], reply_markup=markup)
 
     async def _ih_add_ip_simple(self, call: InlineCall, ip: str):
         ip = ip.strip()
-        await call.edit(
+        await self._edit_rich(
+            call,
             f"<b>Add Proxy: IP + Port</b>\n<blockquote>IP: <code>{_escape(ip)}</code></blockquote>",
             reply_markup=[
                 [{"text": self.strings["input_port"], "input": self.strings["input_port"], "handler": self._ih_add_port_simple, "args": (ip,), "style": "primary"}],
@@ -714,7 +733,8 @@ class ProxyScanner(loader.Module):
             if not (1 <= port <= 65535):
                 raise ValueError
         except ValueError:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_invalid_port"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"}]],
             )
@@ -723,7 +743,8 @@ class ProxyScanner(loader.Module):
 
     async def _ih_add_ip_auth(self, call: InlineCall, ip: str):
         ip = ip.strip()
-        await call.edit(
+        await self._edit_rich(
+            call,
             f"<b>Add Proxy: Auth</b>\n<blockquote>IP: <code>{_escape(ip)}</code></blockquote>",
             reply_markup=[
                 [{"text": self.strings["input_port"], "input": self.strings["input_port"], "handler": self._ih_add_port_auth, "args": (ip,), "style": "primary"}],
@@ -737,12 +758,14 @@ class ProxyScanner(loader.Module):
             if not (1 <= port <= 65535):
                 raise ValueError
         except ValueError:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_invalid_port"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"}]],
             )
             return
-        await call.edit(
+        await self._edit_rich(
+            call,
             f"<blockquote>IP: <code>{_escape(ip)}</code>\nPort: <code>{port}</code></blockquote>",
             reply_markup=[
                 [{"text": self.strings["input_username"], "input": self.strings["input_username"], "handler": self._ih_add_user_auth, "args": (ip, port), "style": "primary"}],
@@ -752,7 +775,8 @@ class ProxyScanner(loader.Module):
 
     async def _ih_add_user_auth(self, call: InlineCall, username: str, ip: str, port: int):
         username = username.strip()
-        await call.edit(
+        await self._edit_rich(
+            call,
             f"<blockquote>IP: <code>{_escape(ip)}</code>\nPort: <code>{port}</code>\nUser: <code>{_escape(username)}</code></blockquote>",
             reply_markup=[
                 [{"text": self.strings["input_password"], "input": self.strings["input_password"], "handler": self._ih_add_pass_auth, "args": (ip, port, username), "style": "primary"}],
@@ -765,7 +789,7 @@ class ProxyScanner(loader.Module):
         await self._run_detection(call, ip, port, username, password)
 
     async def _run_detection(self, call: InlineCall, ip: str, port: int, username: Optional[str], password: Optional[str]):
-        await call.edit(self.strings["detecting"], reply_markup=[])
+        await self._edit_rich(call, self.strings["detecting"], reply_markup=[])
         res = await _detect_proxy_type(ip, port, username, password, timeout=6.0)
         proxy_type = res.get("type", "unknown")
         auth_req = res.get("auth_required", False)
@@ -791,7 +815,7 @@ class ProxyScanner(loader.Module):
             }
             markup.append([{"text": self.strings["btn_save"], "callback": self._cb_save_detected, "args": (save_key,), "style": "success"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}])
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_save_detected(self, call: InlineCall, save_key: str):
         data = self._temp_data.pop(save_key, None)
@@ -800,7 +824,8 @@ class ProxyScanner(loader.Module):
             return
         self._proxies.append(data)
         self._save_proxies()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["proxy_added"].format(type=data["type"], ip=_escape(data["ip"]), port=data["port"]),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
         )
@@ -811,7 +836,7 @@ class ProxyScanner(loader.Module):
     )
     async def ps(self, message: Message):
         """Proxy manager and scanner"""
-        await self.inline.form(
+        await self._form_rich(
             text=self._fmt_main(),
             message=message,
             reply_markup=self._markup_main(),

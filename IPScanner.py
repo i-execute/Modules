@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 1)
+__version__ = (2, 0, 2)
 # meta developer: Execute_forge.t.me
 
 import time
@@ -17,10 +17,10 @@ import aiohttp
 
 from telethon.tl.types import (
     InputBotInlineResult,
-    InputBotInlineMessageText,
+    InputBotInlineMessageRichMessage,
+    InputRichMessageHTML,
     InputWebDocument,
 )
-from telethon.utils import html as tl_html
 
 from .. import loader
 
@@ -211,17 +211,14 @@ class IPScanner(loader.Module):
         )
 
     def _make_article(self, uid, title, description, message_text):
-        plain, entities = tl_html.parse(message_text)
         return InputBotInlineResult(
             id=uid,
             type="article",
             title=title,
             description=description,
             thumb=self._make_web_document(BANNER),
-            send_message=InputBotInlineMessageText(
-                message=plain,
-                no_webpage=True,
-                entities=entities or None,
+            send_message=InputBotInlineMessageRichMessage(
+                InputRichMessageHTML(message_text.replace("\n", "<br>"), noautolink=True),
             ),
         )
 
