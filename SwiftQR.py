@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 
 import logging
@@ -54,13 +54,8 @@ except ImportError:
     pyzbar_decode = None
     PYZBAR_OK = False
 
-try:
-    import aiohttp
-    AIOHTTP_OK = True
-except ImportError:
-    aiohttp = None
-    AIOHTTP_OK = False
-
+from telethon.tl import types as tl
+from telethon.tl.functions.messages import UploadMediaRequest
 from telethon.tl.types import Message
 from .. import loader, utils
 from ..inline.types import InlineCall
@@ -135,26 +130,6 @@ async def _decode_qr(image_data: bytes):
     except Exception as e:
         logger.exception("_decode_qr error: %s", e)
         return None
-
-
-async def _upload_to_x0(data: bytes, filename: str, content_type: str = "image/png") -> str:
-    if not AIOHTTP_OK:
-        return ""
-    try:
-        form = aiohttp.FormData()
-        form.add_field("file", data, filename=filename, content_type=content_type)
-        async with aiohttp.ClientSession() as s:
-            async with s.post(
-                "https://x0.at",
-                data=form,
-                timeout=aiohttp.ClientTimeout(total=60),
-            ) as r:
-                text = (await r.text()).strip()
-                if text.startswith("http"):
-                    return text
-    except Exception as e:
-        logger.exception("_upload_to_x0 error: %s", e)
-    return ""
 
 
 @loader.tds
@@ -278,35 +253,42 @@ class SwiftQR(loader.Module):
             [{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (session_id,), "style": "danger"}],
         ]
 
-    async def _cb_new_qr_input(self, call: InlineCall, text: str, session_id: str):
-        text = text.strip()
+    @staticmethod
+    def _rich(text):
+        return tl.InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
 
-        if not text:
-            await call.edit(self.strings["no_text"])
-            return
+    async def _answer_rich(self, message, text):
+        return await utils.answer(message, text, rich_message=self._rich(text))
 
-        await call.edit(self.strings["generating"])
-
-        qr_data = await _generate_qr(text)
-
-        if not qr_data:
-            await call.edit(
-                self.strings["generation_failed"],
-                reply_markup=self._markup(session_id),
-            )
-            return
-
-        qr_url = await _upload_to_x0(qr_data, "qr.png", "image/png")
-
-        edit_kwargs = dict(
-            text=self.strings["qr_menu"],
-            reply_markup=self._markup(session_id),
+    async def _qr_card(self, data):
+        bot = self.inline._bot_client
+        peer = await bot.get_input_entity(self._client.tg_id)
+        with io.BytesIO(data) as buffer:
+            file = await bot.upload_file(buffer, file_name="qr.png")
+        result = await bot(UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
+        photo = result.photo
+        ref = tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
+        text = self.strings["qr_menu"].replace("\n", "<br>")
+        return tl.InputRichMessageHTML(
+            '<figure><img src="tg://photo?id=pqr"></figure>' + text,
+            files=[tl.InputRichFilePhoto("pqr", ref)], noautolink=True,
         )
 
-        if qr_url:
-            edit_kwargs["photo"] = qr_url
-
-        await call.edit(**edit_kwargs)
+    async def _cb_new_qr_input(self, call: InlineCall, text: str, session_id: str):
+        if not text.strip():
+            await call.edit(rich_message=self._rich(self.strings["no_text"]), reply_markup=self._markup(session_id))
+            return
+        await call.edit(rich_message=self._rich(self.strings["generating"]), reply_markup=[])
+        try:
+            data = await _generate_qr(text.strip())
+            rich = await self._qr_card(data) if data else None
+        except Exception as exc:
+            logger.debug("SwiftQR photo upload: %s", type(exc).__name__)
+            rich = None
+        await call.edit(
+            rich_message=rich or self._rich(self.strings["generation_failed"]),
+            reply_markup=self._markup(session_id),
+        )
 
     async def _cb_close(self, call: InlineCall, session_id: str):
         self._sessions.pop(session_id, None)
@@ -321,38 +303,32 @@ class SwiftQR(loader.Module):
         text = utils.get_args_raw(message).strip()
 
         if not text:
-            await utils.answer(message, self.strings["no_text"])
+            await self._answer_rich(message, self.strings["no_text"])
             return
 
-        status = await utils.answer(message, self.strings["generating"])
+        status = await self._answer_rich(message, self.strings["generating"])
 
         qr_data = await _generate_qr(text)
 
         if not qr_data:
-            await utils.answer(status, self.strings["generation_failed"])
+            await self._answer_rich(status or message, self.strings["generation_failed"])
             return
 
-        qr_url = await _upload_to_x0(qr_data, "qr.png", "image/png")
+        try:
+            rich = await self._qr_card(qr_data)
+        except Exception as exc:
+            logger.debug("SwiftQR photo upload: %s", type(exc).__name__)
+            await self._answer_rich(status or message, self.strings["generation_failed"])
+            return
 
         session_id = str(id(message))
         self._sessions[session_id] = {"chat_id": message.chat_id}
-
-        try:
-            await status.delete()
-        except Exception:
-            pass
-
-        form_kwargs = dict(
-            text=self.strings["qr_menu"],
-            message=message,
+        await utils.answer(
+            status or message,
+            self.strings["qr_menu"],
+            rich_message=rich,
             reply_markup=self._markup(session_id),
-            silent=True,
         )
-
-        if qr_url:
-            form_kwargs["photo"] = qr_url
-
-        await self.inline.form(**form_kwargs)
 
     @loader.command(
         ru_doc="Анализировать QR код (реплай на изображение)",
@@ -363,29 +339,29 @@ class SwiftQR(loader.Module):
         reply = await message.get_reply_message()
 
         if not reply or not reply.photo:
-            await utils.answer(message, self.strings["no_reply"])
+            await self._answer_rich(message, self.strings["no_reply"])
             return
 
-        status = await utils.answer(message, self.strings["analyzing"])
+        status = await self._answer_rich(message, self.strings["analyzing"])
 
         try:
             image_data = await reply.download_media(bytes)
         except Exception as e:
             logger.exception("download_media error: %s", e)
-            await utils.answer(status, self.strings["analysis_failed"])
+            await self._answer_rich(status or message, self.strings["analysis_failed"])
             return
 
         if not image_data:
-            await utils.answer(status, self.strings["analysis_failed"])
+            await self._answer_rich(status or message, self.strings["analysis_failed"])
             return
 
         content = await _decode_qr(image_data)
 
         if not content:
-            await utils.answer(status, self.strings["no_qr_found"])
+            await self._answer_rich(status or message, self.strings["no_qr_found"])
             return
 
-        await utils.answer(
-            status,
+        await self._answer_rich(
+            status or message,
             self.strings["decoded"].format(content=_escape(content))
         )
