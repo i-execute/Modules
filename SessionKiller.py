@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 3)
+__version__ = (1, 0, 4)
 # meta developer: Execute_forge.t.me
 
 try:
@@ -102,7 +102,7 @@ from telethon.errors import FloodWaitError
 from telethon.tl.types import InputRichMessageHTML
 from html import escape
 
-from .. import loader, utils
+from .. import loader
 from ..inline.types import InlineCall
 
 logger = logging.getLogger(__name__)
@@ -456,30 +456,28 @@ class SessionKiller(loader.Module):
     )
     async def sk(self, message):
         """View and kill active sessions"""
-        await utils.answer(message, self.strings["fetching"])
+        text = self.strings["fetching"]
+        panel = await self.inline.form(
+            text=text,
+            rich_message=self._rich_panel(text),
+            message=message,
+            reply_markup=[],
+            silent=True,
+            force_me=True,
+        )
+        if not panel:
+            return
 
         auths = await self._get_authorizations()
-
         if auths is None:
-            await utils.answer(
-                message,
+            await self._edit_panel(
+                panel,
                 self.strings["fetch_error"].format(error="GetAuthorizationsRequest failed"),
             )
             return
-
         if not auths:
-            await utils.answer(message, self.strings["no_sessions"])
+            await self._edit_panel(panel, self.strings["no_sessions"])
             return
 
-        self._state = {
-            "sessions": list(auths),
-            "page": 0,
-        }
-
-        await self.inline.form(
-            text=self._fmt_list(),
-            rich_message=self._rich_panel(self._fmt_list()),
-            message=message,
-            reply_markup=self._get_list_markup(),
-            silent=True,
-        )
+        self._state = {"sessions": list(auths), "page": 0}
+        await self._edit_panel(panel, self._fmt_list(), reply_markup=self._get_list_markup())
