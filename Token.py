@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 0)
+__version__ = (2, 6, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -362,10 +362,10 @@ class Token(loader.Module):
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
+        self._owner_id = getattr(client, "tg_id", None) or (await client.get_me()).id
         if self._get_cli_token():
-            owner = getattr(client, "tg_id", None) or (await client.get_me()).id
             try:
-                await asyncio.to_thread(self._migrate_legacy_dumps, owner)
+                await asyncio.to_thread(self._migrate_legacy_dumps, self._owner_id)
             except Exception:
                 logger.exception("Token legacy dump migration failed")
 
@@ -394,6 +394,13 @@ class Token(loader.Module):
                     archive = json.load(file)
                 payload = archive.get("encrypted")
                 if isinstance(payload, str) and str(archive.get("owner_id")) == str(owner):
+                    encrypted = base64.b64decode(payload, validate=True)
+                    key = str(owner).encode("ascii")
+                    raw = bytes(byte ^ key[index % len(key)] for index, byte in enumerate(encrypted)).decode("utf-8")
+                    dump = json.loads(raw)
+                    if str(dump.get("owner_id")) != str(owner) or str(dump.get("bot", {}).get("id")) != entry.name:
+                        continue
+                    self._store_dump_cache(self._get_user_tmp_dir(owner, entry.name), raw)
                     self._write_dump_endpoints(endpoints, entry.name, owner, payload)
             except (OSError, ValueError, AttributeError):
                 logger.warning("Token could not migrate legacy dump %s", entry.name)
@@ -406,9 +413,7 @@ class Token(loader.Module):
                 settings = file.read()
             with open(config, "w", encoding="utf-8") as file:
                 file.write(settings.replace('"spa": true', '"spa": false'))
-        if self._deploy_serverless(project):
-            os.unlink(marker)
-        else:
+        if not self._publish_pending(project):
             logger.warning("Token could not publish the protected legacy dumps")
 
     def _s(self, key, **kwargs):
@@ -674,6 +679,25 @@ class Token(loader.Module):
                 file.write(guard + f"  return {content}\n}}\n")
         with open(os.path.join(directory, prefix + ".js"), "w", encoding="utf-8") as file:
             file.write(guard + f"  return {json.dumps({'parts': names})}\n}}\n")
+
+    @staticmethod
+    def _store_dump_cache(bot_dir, text):
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=bot_dir, delete=False) as cache:
+            cache.write(text)
+        try:
+            os.replace(cache.name, os.path.join(bot_dir, "dump-cache.json"))
+        finally:
+            if os.path.exists(cache.name):
+                os.unlink(cache.name)
+
+    def _publish_pending(self, project):
+        marker = os.path.join(project, ".secure-dump-deploy")
+        with open(marker, "a", encoding="utf-8"):
+            pass
+        if not self._deploy_serverless(project):
+            return False
+        os.unlink(marker)
+        return True
 
     def _deploy_serverless(self, project_dir: str) -> bool:
         tgcloud_token = self._get_cli_token()
@@ -947,6 +971,8 @@ class Token(loader.Module):
         username: str,
     ):
         user_id = call.from_user.id
+        if user_id != self._owner_id:
+            return
         await self._edit_rich(call, self._s("dumping_progress", username=_escape(username)))
 
         bot_dir = self._get_user_tmp_dir(user_id, bot_id)
@@ -1107,9 +1133,7 @@ class Token(loader.Module):
         dump_json = json.dumps(dump_data, ensure_ascii=False)
         enc_payload = _encrypt_payload(dump_json, user_id)
 
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=bot_dir, delete=False) as cache:
-            cache.write(dump_json)
-        os.replace(cache.name, os.path.join(bot_dir, "dump-cache.json"))
+        self._store_dump_cache(bot_dir, dump_json)
 
         template = self._get_html_template()
         if 'await Gl("dump_"+ne' not in template:
@@ -1212,7 +1236,7 @@ class Token(loader.Module):
             )
             return
 
-        if not await asyncio.to_thread(self._deploy_serverless, serverless_dir):
+        if not await asyncio.to_thread(self._publish_pending, serverless_dir):
             await self._edit_rich(call, self._s("deploy_failed"), reply_markup=[])
             return
 
@@ -1361,6 +1385,8 @@ class Token(loader.Module):
 
     async def _cb_bot_delete(self, call: InlineCall, bot_id: str):
         user_id = call.from_user.id
+        if user_id != self._owner_id:
+            return
         self._remove_bot(bot_id)
         bot_dir = self._get_user_tmp_dir(user_id, bot_id)
         serverless_dir = os.path.join(self._get_user_tmp_dir(user_id), "serverless")
@@ -1383,7 +1409,7 @@ class Token(loader.Module):
             self._write_serverless_extras(serverless_dir, dist_dir, owner_id=user_id)
         except Exception:
             pass
-        if not await asyncio.to_thread(self._deploy_serverless, serverless_dir):
+        if not await asyncio.to_thread(self._publish_pending, serverless_dir):
             await self._edit_rich(call, self._s("deploy_failed"), reply_markup=[])
             return
         await self._edit_rich(
