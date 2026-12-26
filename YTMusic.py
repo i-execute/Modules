@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 6)
+__version__ = (2, 2, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -603,7 +603,8 @@ class YTMusic(loader.Module):
         enabled = self.config["COOKIES_ENABLED"]
         status = self.strings["ytcookies_active"] if (has and enabled) else self.strings["ytcookies_inactive"]
         val_str = "On" if enabled else "Off"
-        await call.edit(
+        await self._safe_edit(
+            call,
             text=self.strings["ytcookies_menu_title"].format(status=status),
             reply_markup=[
                 [{
@@ -620,12 +621,13 @@ class YTMusic(loader.Module):
         )
 
     async def _cb_clear_cookies(self, call: InlineCall):
-        await call.edit(self.strings["ytcookies_clearing"])
+        await self._safe_edit(call, self.strings["ytcookies_clearing"])
         await asyncio.sleep(0.8)
         self.config["YT_COOKIES"] = ""
         self.config["COOKIES_ENABLED"] = False
         status = self.strings["ytcookies_inactive"]
-        await call.edit(
+        await self._safe_edit(
+            call,
             text=self.strings["ytcookies_menu_title"].format(status=status),
             reply_markup=[],
         )
@@ -855,9 +857,9 @@ class YTMusic(loader.Module):
         sess = self._yts_sessions.get(session_id, {})
         vid = _extract_video_id(url)
         if not vid:
-            await call.edit(self.strings["yts_not_found"])
+            await self._safe_edit(call, self.strings["yts_not_found"])
             return
-        await call.edit(self.strings["uploading"])
+        await self._safe_edit(call, self.strings["uploading"])
         chat_id = sess.get("chat_id")
         is_forum = sess.get("is_forum", False)
         topic_id = sess.get("topic_id")
@@ -866,7 +868,7 @@ class YTMusic(loader.Module):
         try:
             info, err = await self._prepare_track(vid, ddir)
             if err:
-                await call.edit(self.strings["download_fail"])
+                await self._safe_edit(call, self.strings["download_fail"])
                 return
             await self._send_audio(chat_id, info, reply_to=topic_id if is_forum and topic_id else None)
             await call.delete()
@@ -877,15 +879,15 @@ class YTMusic(loader.Module):
         query = text.strip()
         sess = self._yts_sessions.get(session_id, {})
         if not query:
-            await call.edit(self.strings["yts_no_results"])
+            await self._safe_edit(call, self.strings["yts_no_results"])
             return
-        await call.edit(self.strings["yts_searching"].format(query=escape_html(query)))
+        await self._safe_edit(call, self.strings["yts_searching"].format(query=escape_html(query)))
         limit = self._get_limit()
         tracks = await _search_innertube(query, limit=limit)
         if not tracks:
             tracks = await _search_ytdlp(query, limit=limit)
         if not tracks:
-            await call.edit(self.strings["yts_no_results"])
+            await self._safe_edit(call, self.strings["yts_no_results"])
             return
         chat_id = sess.get("chat_id")
         is_forum = sess.get("is_forum", False)
@@ -978,7 +980,7 @@ class YTMusic(loader.Module):
             await self._safe_edit(form, text=kwargs["text"], photo=photo, reply_markup=kwargs.get("reply_markup"))
         return form
 
-    async def _safe_edit(self, call, *, text, photo=None, reply_markup=None):
+    async def _safe_edit(self, call, text, *, photo=None, reply_markup=None):
         rich = self._rich_track(text)
         if photo:
             try:
@@ -1121,7 +1123,8 @@ class YTMusic(loader.Module):
             topic_id = sess.get("topic_id")
             await call.answer(self.strings["yts_downloading"])
             try:
-                await call.edit(
+                await self._safe_edit(
+                    call,
                     self.strings["yts_edit_dl"].format(title=escape_html(f"{channel} - {title}")),
                     reply_markup=[],
                 )
@@ -1132,7 +1135,8 @@ class YTMusic(loader.Module):
                 info, err = await self._prepare_track(vid, ddir)
                 if err:
                     try:
-                        await call.edit(
+                        await self._safe_edit(
+                            call,
                             self.strings["download_fail"],
                             reply_markup=self._yts_done_markup(session_id),
                         )
@@ -1143,7 +1147,8 @@ class YTMusic(loader.Module):
             finally:
                 shutil.rmtree(ddir, ignore_errors=True)
             try:
-                await call.edit(
+                await self._safe_edit(
+                    call,
                     f"<b>{escape_html(channel)} - {escape_html(title)}</b>",
                     reply_markup=self._yts_done_markup(session_id),
                 )
@@ -1156,13 +1161,13 @@ class YTMusic(loader.Module):
             await call.delete()
             return
         sess = self._yts_sessions.get(session_id, {})
-        await call.edit(self.strings["yts_searching"].format(query=escape_html(query)))
+        await self._safe_edit(call, self.strings["yts_searching"].format(query=escape_html(query)))
         limit = self._get_limit()
         tracks = await _search_innertube(query, limit=limit)
         if not tracks:
             tracks = await _search_ytdlp(query, limit=limit)
         if not tracks:
-            await call.edit(self.strings["yts_no_results"], reply_markup=self._yts_done_markup(session_id))
+            await self._safe_edit(call, self.strings["yts_no_results"], reply_markup=self._yts_done_markup(session_id))
             return
         self._yts_sessions[session_id] = {
             "tracks": tracks,

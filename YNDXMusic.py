@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 4)
+__version__ = (3, 2, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 
@@ -1484,12 +1484,13 @@ class YNDXMusic(loader.Module):
             if not url_or_token.startswith("http") and len(url_or_token) > 10:
                 token = url_or_token
             else:
-                await call.edit(self.strings["token_bad_format"])
+                await self._safe_edit(call, self.strings["token_bad_format"])
                 return
         ok = await self._ym.auth(token)
         if ok:
             self.config["YM_TOKEN"] = token
-            await call.edit(
+            await self._safe_edit(
+                call,
                 self.strings["token_ok"].format(
                     uid=self._ym._uid or "?",
                     login=self._ym._login or "?",
@@ -1497,7 +1498,7 @@ class YNDXMusic(loader.Module):
                 )
             )
         else:
-            await call.edit(self.strings["token_fail"])
+            await self._safe_edit(call, self.strings["token_fail"])
 
     async def _ymauth_cancel(self, call, session_id: str):
         self._ymauth_sessions.pop(session_id, None)
@@ -1667,16 +1668,16 @@ class YNDXMusic(loader.Module):
         url = query.strip()
         sess = self._yms_sessions.get(session_id, {})
         if not _is_ym_track_link(url):
-            await call.edit(self.strings["yms_no_results"])
+            await self._safe_edit(call, self.strings["yms_no_results"])
             return
         track_id = parse_ym_track_id(url)
         if not track_id:
-            await call.edit(self.strings["yms_no_results"])
+            await self._safe_edit(call, self.strings["yms_no_results"])
             return
-        await call.edit(self.strings["yms_edit_dl"].format(title=url[:60]))
+        await self._safe_edit(call, self.strings["yms_edit_dl"].format(title=url[:60]))
         track = await self._ym.fetch_track(track_id)
         if not track:
-            await call.edit(self.strings["yms_no_results"])
+            await self._safe_edit(call, self.strings["yms_no_results"])
             return
         chat_id = sess.get("chat_id", call._call.from_user.id if hasattr(call, '_call') else 0)
         is_forum = sess.get("is_forum", False)
@@ -1686,7 +1687,7 @@ class YNDXMusic(loader.Module):
         try:
             info, err = await self._prepare_track_file(track, ddir, with_cover=True)
             if err:
-                await call.edit(self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err))
+                await self._safe_edit(call, self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err))
                 return
             await self._send_audio(chat_id, info, reply_to=topic_id if is_forum and topic_id else None)
             await call.delete()
@@ -1698,13 +1699,13 @@ class YNDXMusic(loader.Module):
         query = query.strip()
         sess = self._yms_sessions.get(session_id, {})
         if not query:
-            await call.edit(self.strings["yms_no_results"])
+            await self._safe_edit(call, self.strings["yms_no_results"])
             return
-        await call.edit(self.strings["yms_searching"].format(query=escape_html(query)))
+        await self._safe_edit(call, self.strings["yms_searching"].format(query=escape_html(query)))
         limit = self._get_limit()
         tracks = await self._ym.search_track(query, count=limit)
         if not tracks:
-            await call.edit(self.strings["yms_no_results"])
+            await self._safe_edit(call, self.strings["yms_no_results"])
             return
         chat_id = sess.get("chat_id")
         is_forum = sess.get("is_forum", False)
@@ -1865,11 +1866,11 @@ class YNDXMusic(loader.Module):
             await call.delete()
             return
         sess = self._yms_sessions.get(session_id, {})
-        await call.edit(self.strings["yms_searching"].format(query=escape_html(query)))
+        await self._safe_edit(call, self.strings["yms_searching"].format(query=escape_html(query)))
         limit = self._get_limit()
         tracks = await self._ym.search_track(query, count=limit)
         if not tracks:
-            await call.edit(self.strings["yms_no_results"], reply_markup=self._yms_done_markup(session_id))
+            await self._safe_edit(call, self.strings["yms_no_results"], reply_markup=self._yms_done_markup(session_id))
             return
         chat_id = sess.get("chat_id")
         is_forum = sess.get("is_forum", False)
@@ -1959,7 +1960,8 @@ class YNDXMusic(loader.Module):
             topic_id = sess.get("topic_id")
             await call.answer(self.strings["yms_downloading"])
             try:
-                await call.edit(
+                await self._safe_edit(
+                    call,
                     self.strings["yms_edit_dl"].format(title=escape_html(f"{artist} - {title}")),
                     reply_markup=[],
                 )
@@ -1970,7 +1972,7 @@ class YNDXMusic(loader.Module):
                 info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                 if err:
                     try:
-                        await call.edit(self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err), reply_markup=self._yms_done_markup(session_id))
+                        await self._safe_edit(call, self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err), reply_markup=self._yms_done_markup(session_id))
                     except Exception:
                         pass
                     return
@@ -1979,7 +1981,8 @@ class YNDXMusic(loader.Module):
                 if os.path.exists(ddir):
                     shutil.rmtree(ddir, ignore_errors=True)
             try:
-                await call.edit(
+                await self._safe_edit(
+                    call,
                     f"<b>{escape_html(artist)} - {escape_html(title)}</b>",
                     reply_markup=self._yms_done_markup(session_id),
                 )
@@ -2096,7 +2099,7 @@ class YNDXMusic(loader.Module):
             await self._safe_edit(form, text=kwargs["text"], photo=photo, reply_markup=kwargs.get("reply_markup"))
         return form
 
-    async def _safe_edit(self, call, *, text, photo=None, reply_markup=None):
+    async def _safe_edit(self, call, text, *, photo=None, reply_markup=None):
         rich = self._rich_track(text)
         if photo:
             try:
@@ -2154,13 +2157,13 @@ class YNDXMusic(loader.Module):
         if not sess:
             await call.answer("Session expired", show_alert=True)
             return
-        await call.edit(self.strings["ymp_fetching_pl"])
+        await self._safe_edit(call, self.strings["ymp_fetching_pl"])
         playlist, is_liked = await self._resolve_playlist_url(url)
         if is_liked:
             await self._ymp_show_liked(call, session_id)
             return
         if not playlist:
-            await call.edit(self.strings["ymp_not_found"], reply_markup=[[{"text": self.strings["ymp_cancel"], "callback": self._ymp_cancel, "args": (session_id,), "style": "danger"}]])
+            await self._safe_edit(call, self.strings["ymp_not_found"], reply_markup=[[{"text": self.strings["ymp_cancel"], "callback": self._ymp_cancel, "args": (session_id,), "style": "danger"}]])
             return
         await self._ymp_show_playlist(call, session_id, playlist)
 
@@ -2171,7 +2174,7 @@ class YNDXMusic(loader.Module):
             return
         tracks = await self._ym.fetch_liked_tracks()
         if not tracks:
-            await call.edit(self.strings["ymp_not_found"])
+            await self._safe_edit(call, self.strings["ymp_not_found"])
             return
         pl_title = self.strings["ymp_favorites"]
         count = len(tracks)
@@ -2192,7 +2195,7 @@ class YNDXMusic(loader.Module):
         if not sess:
             await call.answer()
             return
-        await call.edit(self.strings["ymp_fetching_pl"])
+        await self._safe_edit(call, self.strings["ymp_fetching_pl"])
         all_meta, liked_tracks = await asyncio.gather(
             self._ym.fetch_all_playlists_meta(),
             self._ym.fetch_liked_tracks(),
@@ -2293,7 +2296,7 @@ class YNDXMusic(loader.Module):
         if not parent_sess:
             await call.answer()
             return
-        await call.edit(self.strings["ymp_fetching_pl"])
+        await self._safe_edit(call, self.strings["ymp_fetching_pl"])
         if isinstance(item, dict) and item.get("is_favorites"):
             tracks = item["tracks_list"]
             pl_title = item["title"]
@@ -2308,11 +2311,11 @@ class YNDXMusic(loader.Module):
             return
         playlist = await self._ym.fetch_playlist(login, kind)
         if not playlist:
-            await call.edit(self.strings["ymp_not_found"])
+            await self._safe_edit(call, self.strings["ymp_not_found"])
             return
         tracks_short = getattr(playlist, "tracks", None) or []
         if not tracks_short:
-            await call.edit(self.strings["ymp_not_found"])
+            await self._safe_edit(call, self.strings["ymp_not_found"])
             return
         pl_title = getattr(playlist, "title", None) or "Playlist"
         parent_sess.update({"playlist": playlist, "tracks_short": tracks_short, "tracks_list": None, "pl_title": pl_title, "count": len(tracks_short)})
@@ -2323,7 +2326,7 @@ class YNDXMusic(loader.Module):
         tracks_short = getattr(playlist, "tracks", None) or []
         count = len(tracks_short)
         if not tracks_short:
-            await call.edit(self.strings["ymp_not_found"])
+            await self._safe_edit(call, self.strings["ymp_not_found"])
             return
         sess = self._ymp_sessions.get(session_id)
         if sess:
@@ -2349,7 +2352,8 @@ class YNDXMusic(loader.Module):
             return
         pl_title = sess["pl_title"]
         count = sess["count"]
-        await call.edit(
+        await self._safe_edit(
+            call,
             self.strings["ymp_progress"].format(name=escape_html(pl_title), done=0, total=count),
             reply_markup=[[{"text": self.strings["ymp_kill"], "callback": self._ymp_kill, "args": (session_id,), "style": "danger"}]],
         )
@@ -2389,7 +2393,8 @@ class YNDXMusic(loader.Module):
                         shutil.rmtree(ddir, ignore_errors=True)
                 if not sess.get("kill"):
                     try:
-                        await call.edit(
+                        await self._safe_edit(
+                            call,
                             self.strings["ymp_progress"].format(name=escape_html(pl_title), done=done, total=count),
                             reply_markup=[[{"text": self.strings["ymp_kill"], "callback": self._ymp_kill, "args": (session_id,), "style": "danger"}]],
                         )
@@ -2504,17 +2509,17 @@ class YNDXMusic(loader.Module):
             await call.answer("Session expired", show_alert=True)
             return
         if not _is_ym_album_link(url):
-            await call.edit(self.strings["ymb_not_book"])
+            await self._safe_edit(call, self.strings["ymb_not_book"])
             return
         m = YM_ALBUM_RE.search(url)
         if not m:
-            await call.edit(self.strings["ymb_not_found"])
+            await self._safe_edit(call, self.strings["ymb_not_found"])
             return
         album_id = int(m.group(1))
-        await call.edit(self.strings["ymb_fetching"])
+        await self._safe_edit(call, self.strings["ymb_fetching"])
         al = await self._ym.fetch_album_with_tracks(album_id)
         if not al or getattr(al, "type", None) != "audiobook":
-            await call.edit(self.strings["ymb_not_book"])
+            await self._safe_edit(call, self.strings["ymb_not_book"])
             return
         title = getattr(al, "title", None) or "Audiobook"
         tracks = al.volumes[0] if al.volumes else []
@@ -2540,10 +2545,10 @@ class YNDXMusic(loader.Module):
         if not sess:
             await call.answer()
             return
-        await call.edit(self.strings["ymb_fetching"])
+        await self._safe_edit(call, self.strings["ymb_fetching"])
         books = await self._ym.fetch_liked_albums_books()
         if not books:
-            await call.edit(self.strings["ymb_no_books"], reply_markup=[[{"text": self.strings["ymb_cancel"], "callback": self._ymb_cancel, "args": (session_id,), "style": "danger"}]])
+            await self._safe_edit(call, self.strings["ymb_no_books"], reply_markup=[[{"text": self.strings["ymb_cancel"], "callback": self._ymb_cancel, "args": (session_id,), "style": "danger"}]])
             return
         cover_cache = {}
         for i, al in enumerate(books):
@@ -2621,10 +2626,10 @@ class YNDXMusic(loader.Module):
         if not parent_sess:
             await call.answer()
             return
-        await call.edit(self.strings["ymb_fetching"])
+        await self._safe_edit(call, self.strings["ymb_fetching"])
         al = await self._ym.fetch_album_with_tracks(al_meta.id)
         if not al:
-            await call.edit(self.strings["ymb_not_found"])
+            await self._safe_edit(call, self.strings["ymb_not_found"])
             return
         title = getattr(al, "title", None) or "Audiobook"
         tracks = al.volumes[0] if al.volumes else []
@@ -2651,7 +2656,8 @@ class YNDXMusic(loader.Module):
             cover_uri = getattr(al, "cover_uri", None) or getattr(al, "og_image", None)
             if cover_uri:
                 cover_data = await _download_cover_best(cover_uri, self._covers_dir)
-        await call.edit(
+        await self._safe_edit(
+            call,
             self.strings["ymb_progress"].format(name=escape_html(book_title), done=0, total=count),
             reply_markup=[[{"text": self.strings["ymb_kill"], "callback": self._ymb_kill, "args": (session_id,), "style": "danger"}]],
         )
@@ -2681,7 +2687,8 @@ class YNDXMusic(loader.Module):
                         shutil.rmtree(ddir, ignore_errors=True)
                 if not sess.get("kill"):
                     try:
-                        await call.edit(
+                        await self._safe_edit(
+                            call,
                             self.strings["ymb_progress"].format(name=escape_html(book_title), done=done, total=count),
                             reply_markup=[[{"text": self.strings["ymb_kill"], "callback": self._ymb_kill, "args": (session_id,), "style": "danger"}]],
                         )
@@ -2814,20 +2821,20 @@ class YNDXMusic(loader.Module):
             return
         prefix = self.get_prefix()
         if not _is_ym_album_link(url):
-            await call.edit(self.strings["yma_not_album"])
+            await self._safe_edit(call, self.strings["yma_not_album"])
             return
         m = YM_ALBUM_RE.search(url)
         if not m:
-            await call.edit(self.strings["yma_not_found"])
+            await self._safe_edit(call, self.strings["yma_not_found"])
             return
         album_id = int(m.group(1))
-        await call.edit(self.strings["yma_fetching"])
+        await self._safe_edit(call, self.strings["yma_fetching"])
         al = await self._ym.fetch_album_with_tracks(album_id)
         if not al:
-            await call.edit(self.strings["yma_not_found"])
+            await self._safe_edit(call, self.strings["yma_not_found"])
             return
         if getattr(al, "type", None) == "audiobook":
-            await call.edit(self.strings["yma_is_book"].format(prefix=prefix))
+            await self._safe_edit(call, self.strings["yma_is_book"].format(prefix=prefix))
             return
         title = getattr(al, "title", None) or "Album"
         tracks = [t for vol in (al.volumes or []) for t in vol]
@@ -2853,10 +2860,10 @@ class YNDXMusic(loader.Module):
         if not sess:
             await call.answer()
             return
-        await call.edit(self.strings["yma_fetching"])
+        await self._safe_edit(call, self.strings["yma_fetching"])
         albums = await self._ym.fetch_liked_albums_music()
         if not albums:
-            await call.edit(self.strings["yma_no_albums"], reply_markup=[[{"text": self.strings["yma_cancel"], "callback": self._yma_cancel, "args": (session_id,), "style": "danger"}]])
+            await self._safe_edit(call, self.strings["yma_no_albums"], reply_markup=[[{"text": self.strings["yma_cancel"], "callback": self._yma_cancel, "args": (session_id,), "style": "danger"}]])
             return
         cover_cache = {}
         for i, al in enumerate(albums):
@@ -2935,10 +2942,10 @@ class YNDXMusic(loader.Module):
         if not parent_sess:
             await call.answer()
             return
-        await call.edit(self.strings["yma_fetching"])
+        await self._safe_edit(call, self.strings["yma_fetching"])
         al = await self._ym.fetch_album_with_tracks(al_meta.id)
         if not al:
-            await call.edit(self.strings["yma_not_found"])
+            await self._safe_edit(call, self.strings["yma_not_found"])
             return
         title = getattr(al, "title", None) or "Album"
         tracks = [t for vol in (al.volumes or []) for t in vol]
@@ -2958,7 +2965,8 @@ class YNDXMusic(loader.Module):
         is_forum = sess.get("is_forum", False)
         topic_id = sess.get("topic_id")
         reply_to = topic_id if is_forum and topic_id else None
-        await call.edit(
+        await self._safe_edit(
+            call,
             self.strings["yma_progress"].format(name=escape_html(album_title), done=0, total=count),
             reply_markup=[[{"text": self.strings["yma_kill"], "callback": self._yma_kill, "args": (session_id,), "style": "danger"}]],
         )
@@ -2987,7 +2995,8 @@ class YNDXMusic(loader.Module):
                         shutil.rmtree(ddir, ignore_errors=True)
                 if not sess.get("kill"):
                     try:
-                        await call.edit(
+                        await self._safe_edit(
+                            call,
                             self.strings["yma_progress"].format(name=escape_html(album_title), done=done, total=count),
                             reply_markup=[[{"text": self.strings["yma_kill"], "callback": self._yma_kill, "args": (session_id,), "style": "danger"}]],
                         )

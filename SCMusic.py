@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 5)
+__version__ = (2, 2, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
@@ -673,13 +673,13 @@ class SCMusic(loader.Module):
         sess = self._scs_sessions.get(session_id, {})
         m = SC_URL_RE.search(url)
         if not m:
-            await call.edit(self.strings["scs_not_found"])
+            await self._safe_edit(call, self.strings["scs_not_found"])
             return
-        await call.edit(self.strings["uploading"])
+        await self._safe_edit(call, self.strings["uploading"])
 
         track = await self._resolve_url(m.group(0))
         if not track:
-            await call.edit(self.strings["scs_not_found"])
+            await self._safe_edit(call, self.strings["scs_not_found"])
             return
 
         chat_id = sess.get("chat_id")
@@ -691,7 +691,7 @@ class SCMusic(loader.Module):
         try:
             info, err = await self._prepare_track(track["track_data"], ddir)
             if err:
-                await call.edit(self.strings["download_fail"])
+                await self._safe_edit(call, self.strings["download_fail"])
                 return
             await self._send_audio(chat_id, info, reply_to=topic_id if is_forum and topic_id else None)
             await call.delete()
@@ -702,13 +702,13 @@ class SCMusic(loader.Module):
         query = text.strip()
         sess = self._scs_sessions.get(session_id, {})
         if not query:
-            await call.edit(self.strings["scs_no_results"])
+            await self._safe_edit(call, self.strings["scs_no_results"])
             return
-        await call.edit(self.strings["scs_searching"].format(query=escape_html(query)))
+        await self._safe_edit(call, self.strings["scs_searching"].format(query=escape_html(query)))
         limit = self._get_limit()
         tracks = await self._search_sc(query, limit=limit)
         if not tracks:
-            await call.edit(self.strings["scs_no_results"])
+            await self._safe_edit(call, self.strings["scs_no_results"])
             return
 
         chat_id = sess.get("chat_id")
@@ -806,7 +806,7 @@ class SCMusic(loader.Module):
             await self._safe_edit(form, text=kwargs["text"], photo=photo, reply_markup=kwargs.get("reply_markup"))
         return form
 
-    async def _safe_edit(self, call, *, text, photo=None, reply_markup=None):
+    async def _safe_edit(self, call, text, *, photo=None, reply_markup=None):
         rich = self._rich_track(text)
         if photo:
             try:
@@ -954,7 +954,8 @@ class SCMusic(loader.Module):
             topic_id = sess.get("topic_id")
             await call.answer(self.strings["scs_downloading"])
             try:
-                await call.edit(
+                await self._safe_edit(
+                    call,
                     self.strings["scs_edit_dl"].format(title=escape_html(f"{username} - {title}")),
                     reply_markup=[],
                 )
@@ -965,7 +966,8 @@ class SCMusic(loader.Module):
                 info, err = await self._prepare_track(track["track_data"], ddir)
                 if err:
                     try:
-                        await call.edit(
+                        await self._safe_edit(
+                            call,
                             self.strings["download_fail"],
                             reply_markup=self._scs_done_markup(session_id),
                         )
@@ -976,7 +978,8 @@ class SCMusic(loader.Module):
             finally:
                 shutil.rmtree(ddir, ignore_errors=True)
             try:
-                await call.edit(
+                await self._safe_edit(
+                    call,
                     f"<b>{escape_html(username)} - {escape_html(title)}</b>",
                     reply_markup=self._scs_done_markup(session_id),
                 )
@@ -989,11 +992,11 @@ class SCMusic(loader.Module):
             await call.delete()
             return
         sess = self._scs_sessions.get(session_id, {})
-        await call.edit(self.strings["scs_searching"].format(query=escape_html(query)))
+        await self._safe_edit(call, self.strings["scs_searching"].format(query=escape_html(query)))
         limit = self._get_limit()
         tracks = await self._search_sc(query, limit=limit)
         if not tracks:
-            await call.edit(self.strings["scs_no_results"], reply_markup=self._scs_done_markup(session_id))
+            await self._safe_edit(call, self.strings["scs_no_results"], reply_markup=self._scs_done_markup(session_id))
             return
         self._scs_sessions[session_id] = {
             "tracks": tracks,
