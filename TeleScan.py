@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 0)
+__version__ = (2, 0, 1)
 # meta developer: Execute_forge.t.me
 
 import io
@@ -16,6 +16,7 @@ import aiohttp
 
 from telethon.tl.types import Message
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -316,6 +317,16 @@ class TeleScan(loader.Module):
         )
         self._sessions = {}
 
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
@@ -477,7 +488,7 @@ class TeleScan(loader.Module):
             await self._open_main_from_message(message, sid)
             return
 
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["ask_target"],
             message=message,
             reply_markup=[
@@ -509,7 +520,7 @@ class TeleScan(loader.Module):
             await m.edit(self.strings["api_error"].format(e=_escape(serr)), parse_mode="html")
             return
         await m.delete()
-        await self.inline.form(
+        await self._form_rich(
             text=self._overview_text(sess),
             message=message,
             reply_markup=self._main_markup(sid),
@@ -529,7 +540,7 @@ class TeleScan(loader.Module):
             await m.edit(self.strings["not_found"].format(q=sess.get("id")), parse_mode="html")
             return
         await m.delete()
-        await self.inline.form(
+        await self._form_rich(
             text=self._overview_text(sess),
             message=message,
             reply_markup=self._main_markup(sid),
@@ -541,45 +552,45 @@ class TeleScan(loader.Module):
         if not username:
             await call.answer()
             return
-        await call.edit(self.strings["resolving"].format(q=_escape(username)))
+        await self._edit_rich(call, self.strings["resolving"].format(q=_escape(username)))
         sid = self._new_session(call.form["chat"], username=username)
         sess = self._sessions[sid]
         err = await self._fetch_resolve(sess, username)
         if err == "quota":
-            await call.edit(self.strings["quota"])
+            await self._edit_rich(call, self.strings["quota"])
             return
         if err:
-            await call.edit(self.strings["not_found"].format(q=_escape(username)))
+            await self._edit_rich(call, self.strings["not_found"].format(q=_escape(username)))
             return
         serr = await self._fetch_stats(sess)
         if serr:
-            await call.edit(self.strings["api_error"].format(e=_escape(serr)))
+            await self._edit_rich(call, self.strings["api_error"].format(e=_escape(serr)))
             return
-        await call.edit(self._overview_text(sess), reply_markup=self._main_markup(sid))
+        await self._edit_rich(call, self._overview_text(sess), reply_markup=self._main_markup(sid))
 
     async def _cb_input_id(self, call: InlineCall, text: str):
         raw = text.strip()
         if not raw.lstrip("-").isdigit():
-            await call.edit(self.strings["bad_id"])
+            await self._edit_rich(call, self.strings["bad_id"])
             return
-        await call.edit(self.strings["loading"])
+        await self._edit_rich(call, self.strings["loading"])
         sid = self._new_session(call.form["chat"], target_id=int(raw))
         sess = self._sessions[sid]
         err = await self._fetch_stats(sess)
         if err:
-            await call.edit(self.strings["api_error"].format(e=_escape(err)))
+            await self._edit_rich(call, self.strings["api_error"].format(e=_escape(err)))
             return
         if not (sess.get("stats") or {}).get("found"):
-            await call.edit(self.strings["not_found"].format(q=raw))
+            await self._edit_rich(call, self.strings["not_found"].format(q=raw))
             return
-        await call.edit(self._overview_text(sess), reply_markup=self._main_markup(sid))
+        await self._edit_rich(call, self._overview_text(sess), reply_markup=self._main_markup(sid))
 
     async def _cb_overview(self, call: InlineCall, sid: str):
         sess = self._sessions.get(sid)
         if not sess:
             await call.answer()
             return
-        await call.edit(self._overview_text(sess), reply_markup=self._main_markup(sid))
+        await self._edit_rich(call, self._overview_text(sess), reply_markup=self._main_markup(sid))
 
     async def _cb_profile(self, call: InlineCall, sid: str):
         sess = self._sessions.get(sid)
@@ -592,15 +603,15 @@ class TeleScan(loader.Module):
                 stats = sess.get("stats") or {}
                 uname = (stats.get("profile") or {}).get("username")
             if not uname:
-                await call.edit(self.strings["not_found"].format(q=sess.get("id")), reply_markup=self._back_markup(sid))
+                await self._edit_rich(call, self.strings["not_found"].format(q=sess.get("id")), reply_markup=self._back_markup(sid))
                 return
-            await call.edit(self.strings["resolving"].format(q=_escape(uname)))
+            await self._edit_rich(call, self.strings["resolving"].format(q=_escape(uname)))
             err = await self._fetch_resolve(sess, uname)
             if err == "quota":
-                await call.edit(self.strings["quota"], reply_markup=self._back_markup(sid))
+                await self._edit_rich(call, self.strings["quota"], reply_markup=self._back_markup(sid))
                 return
             if err:
-                await call.edit(self.strings["not_found"].format(q=_escape(uname)), reply_markup=self._back_markup(sid))
+                await self._edit_rich(call, self.strings["not_found"].format(q=_escape(uname)), reply_markup=self._back_markup(sid))
                 return
         res = sess["resolve"]
         flags = []
@@ -629,7 +640,8 @@ class TeleScan(loader.Module):
             pc_name = pc.get("username")
             pc_str = f"@{_escape(pc_name)}" if pc_name else _escape(pc.get("title") or "-")
         name = f"{res.get('first_name') or ''} {res.get('last_name') or ''}".strip() or "Unknown"
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["profile"].format(
                 name=_escape(name),
                 type=_escape(res.get("type") or "user"),
@@ -672,7 +684,7 @@ class TeleScan(loader.Module):
                     f"<code>{_date(n.get('first_seen'))} - {_date(n.get('last_seen'))}</code>"
                 )
         body = "\n".join(lines) if lines else self.strings["empty"]
-        await call.edit(self.strings["names_menu"].format(body=body), reply_markup=self._back_markup(sid))
+        await self._edit_rich(call, self.strings["names_menu"].format(body=body), reply_markup=self._back_markup(sid))
 
     async def _cb_chats(self, call: InlineCall, sid: str):
         sess = self._sessions.get(sid)
@@ -685,7 +697,7 @@ class TeleScan(loader.Module):
         sess = self._sessions[sid]
         chats = (sess.get("stats") or {}).get("chats") or []
         if not chats:
-            await call.edit(self.strings["names_menu"].format(body=self.strings["empty"]), reply_markup=self._back_markup(sid))
+            await self._edit_rich(call, self.strings["names_menu"].format(body=self.strings["empty"]), reply_markup=self._back_markup(sid))
             return
         maxv = max((c.get("messages_count", 0) for c in chats), default=1)
         pages = max(1, (len(chats) + CHATS_PER_PAGE - 1) // CHATS_PER_PAGE)
@@ -707,7 +719,8 @@ class TeleScan(loader.Module):
                 last=_date(c.get("last_message")),
             ))
         body = "\n\n".join(rows)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["chats_menu"].format(page=page + 1, pages=pages, body=body),
             reply_markup=self._pager_markup(sid, page, pages, self._cb_chats_page, self._cb_overview),
         )
@@ -726,10 +739,10 @@ class TeleScan(loader.Module):
             await call.answer()
             return
         if sess.get("messages") is None:
-            await call.edit(self.strings["loading"])
+            await self._edit_rich(call, self.strings["loading"])
             err = await self._fetch_messages(sess)
             if err:
-                await call.edit(self.strings["api_error"].format(e=_escape(err)), reply_markup=self._back_markup(sid))
+                await self._edit_rich(call, self.strings["api_error"].format(e=_escape(err)), reply_markup=self._back_markup(sid))
                 return
         await self._render_messages(call, sid)
 
@@ -738,7 +751,7 @@ class TeleScan(loader.Module):
         data = sess.get("messages") or {}
         msgs = data.get("messages") or []
         if not msgs:
-            await call.edit(self.strings["no_messages"], reply_markup=self._back_markup(sid))
+            await self._edit_rich(call, self.strings["no_messages"], reply_markup=self._back_markup(sid))
             return
         pages = max(1, (len(msgs) + MSGS_PER_PAGE - 1) // MSGS_PER_PAGE)
         page = max(0, min(sess["msgs_page"], pages - 1))
@@ -757,7 +770,8 @@ class TeleScan(loader.Module):
                 text=text,
             ))
         body = "\n".join(rows)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["msgs_menu"].format(page=page + 1, pages=pages, total=_num(data.get("messages_count", len(msgs))), body=body),
             reply_markup=self._pager_markup(sid, page, pages, self._cb_msgs_page, self._cb_overview),
         )
@@ -789,18 +803,19 @@ class TeleScan(loader.Module):
             await call.answer()
             return
         if sess.get("reactions") is None:
-            await call.edit(self.strings["loading"])
+            await self._edit_rich(call, self.strings["loading"])
             err = await self._fetch_reactions(sess)
             if err:
-                await call.edit(self.strings["api_error"].format(e=_escape(err)), reply_markup=self._back_markup(sid))
+                await self._edit_rich(call, self.strings["api_error"].format(e=_escape(err)), reply_markup=self._back_markup(sid))
                 return
         data = sess.get("reactions") or {}
         if not data.get("found"):
-            await call.edit(self.strings["no_reactions"], reply_markup=self._back_markup(sid))
+            await self._edit_rich(call, self.strings["no_reactions"], reply_markup=self._back_markup(sid))
             return
         rc = data.get("received") or {}
         gv = data.get("given") or {}
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["reactions_menu"].format(
                 rc=_num(rc.get("count", 0)),
                 rp=_num(rc.get("people", 0)),
@@ -822,10 +837,10 @@ class TeleScan(loader.Module):
             await call.answer()
             return
         if sess.get("messages") is None:
-            await call.edit(self.strings["loading"])
+            await self._edit_rich(call, self.strings["loading"])
             err = await self._fetch_messages(sess)
             if err:
-                await call.edit(self.strings["api_error"].format(e=_escape(err)), reply_markup=self._back_markup(sid))
+                await self._edit_rich(call, self.strings["api_error"].format(e=_escape(err)), reply_markup=self._back_markup(sid))
                 return
         stats = sess.get("stats") or {}
         act = stats.get("activity") or {}
@@ -862,7 +877,8 @@ class TeleScan(loader.Module):
             title = c.get("title") or (f"@{c.get('username')}" if c.get("username") else str(c.get("chat_id")))
             top_chat = f"{_escape(title)} ({_num(c.get('messages_count', 0))})"
         karma = f"{_num(act.get('reactions_received', 0))}/{_num(act.get('reactions_given', 0))}"
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["analytics_menu"].format(
                 days=days if days else self.strings["empty"],
                 perday=perday,
@@ -882,7 +898,7 @@ class TeleScan(loader.Module):
         if not sess:
             await call.answer()
             return
-        await call.edit(self.strings["loading"])
+        await self._edit_rich(call, self.strings["loading"])
         await self._fetch_messages(sess)
         await self._fetch_reactions(sess)
         dump = {
@@ -896,7 +912,7 @@ class TeleScan(loader.Module):
         bio = io.BytesIO(json.dumps(dump, ensure_ascii=False, indent=2).encode("utf-8"))
         bio.name = f"telescan_{sess.get('id')}.json"
         await self._client.send_file(sess["chat_id"], bio)
-        await call.edit(self._overview_text(sess), reply_markup=self._main_markup(sid))
+        await self._edit_rich(call, self._overview_text(sess), reply_markup=self._main_markup(sid))
 
     def _pager_markup(self, sid, page, pages, page_cb, back_cb):
         left = {"text": self.strings["btn_left"], "callback": page_cb, "args": (sid, page - 1)}

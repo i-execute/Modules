@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 7)
+__version__ = (2, 3, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Session/MetaBanner.jpeg
 
@@ -26,6 +26,7 @@ from telethon.errors import (
     AuthKeyUnregisteredError,
     UserDeactivatedBanError
 )
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -1246,27 +1247,27 @@ class Session(loader.Module):
                             {"text": self.strings["btn_hex"], "callback": self._cb_convert_hex_from_other, "args": (session_id,), "style": "primary"},
                         ])
                 
+                text = self.strings["main_menu_convert_format" if input_type != "hex" else "main_menu_convert_hex"].format(
+                    input_type=input_type.upper()
+                )
                 await self.inline.form(
-                    text=self.strings["main_menu_convert_format" if input_type != 'hex' else "main_menu_convert_hex"].format(
-                        input_type=input_type.upper()
-                    ),
+                    text=text,
+                    rich_message=InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True),
                     message=message,
                     reply_markup=buttons,
                     silent=True
                 )
                 return
         
+        text = self.strings["main_menu_create"]
         await self.inline.form(
-            text=self.strings["main_menu_create"],
+            text=text,
+            rich_message=InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True),
             message=message,
             reply_markup=[
                 [
                     {"text": self.strings["btn_string"], "callback": self._cb_create_string, "style": "primary"},
-                ],
-                [
                     {"text": self.strings["btn_file"], "callback": self._cb_create_file, "style": "primary"},
-                ],
-                [
                     {"text": self.strings["btn_hex"], "callback": self._cb_create_hex, "style": "primary"},
                 ],
                 [
