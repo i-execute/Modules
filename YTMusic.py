@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 5)
+__version__ = (2, 2, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -18,6 +18,8 @@ import time
 import typing
 
 from telethon.tl.types import Message, DocumentAttributeAudio
+from telethon.tl import types as music_tl
+from telethon.tl.functions.messages import UploadMediaRequest as MusicUploadMediaRequest
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -965,30 +967,43 @@ class YTMusic(loader.Module):
         await self._safe_form(**form_kwargs)
         asyncio.ensure_future(self._yts_prefetch_covers(session_id))
 
+    @staticmethod
+    def _rich_track(text):
+        return music_tl.InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
     async def _safe_form(self, **kwargs):
         photo = kwargs.pop("photo", None)
-        form = await self.inline.form(**kwargs)
-        if not form or not photo:
-            return form
-        try:
-            await form.edit(
-                text=kwargs.get("text"),
-                photo=photo,
-                reply_markup=kwargs.get("reply_markup"),
-            )
-        except Exception as e:
-            _log("UPLOAD", f"cover skipped ({type(e).__name__}: {e})")
+        form = await self.inline.form(rich_message=self._rich_track(kwargs["text"]), **kwargs)
+        if form and photo:
+            await self._safe_edit(form, text=kwargs["text"], photo=photo, reply_markup=kwargs.get("reply_markup"))
         return form
 
-    async def _safe_edit(self, call, **kwargs):
-        try:
-            return await call.edit(**kwargs)
-        except Exception as e:
-            if "photo" not in kwargs:
-                raise
-            _log("UPLOAD", f"photo rejected by Telegram ({type(e).__name__}), retry without it")
-            kwargs.pop("photo")
-            return await call.edit(**kwargs)
+    async def _safe_edit(self, call, *, text, photo=None, reply_markup=None):
+        rich = self._rich_track(text)
+        if photo:
+            try:
+                bot = self.inline._bot_client
+                peer = await bot.get_input_entity(self._client.tg_id)
+                if isinstance(photo, str):
+                    media = music_tl.InputMediaPhotoExternal(photo)
+                else:
+                    if isinstance(photo, (bytes, bytearray)):
+                        photo = io.BytesIO(photo)
+                    photo.seek(0)
+                    file = await bot.upload_file(photo, file_name=getattr(photo, "name", "cover.jpg"))
+                    media = music_tl.InputMediaUploadedPhoto(file)
+                result = await bot(MusicUploadMediaRequest(peer, media))
+                cover = result.photo
+                ref = music_tl.InputPhoto(cover.id, cover.access_hash, cover.file_reference)
+                with_cover = music_tl.InputRichMessageHTML(
+                    '<figure><img src="tg://photo?id=pcover"></figure>' + rich.html,
+                    files=[music_tl.InputRichFilePhoto("pcover", ref)],
+                    noautolink=True,
+                )
+                return await call.edit(rich_message=with_cover, reply_markup=reply_markup)
+            except Exception as exc:
+                _log("UPLOAD", f"Rich cover skipped ({type(exc).__name__})")
+        return await call.edit(rich_message=rich, reply_markup=reply_markup)
 
     async def _yts_get_cover(self, session_id: str, idx: int) -> typing.Optional[bytes]:
         sess = self._yts_sessions.get(session_id)
