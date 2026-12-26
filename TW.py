@@ -2,15 +2,15 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 2)
+__version__ = (2, 0, 3)
 # meta developer: Execute_forge.t.me
 
 import html
 import logging
 import re
 
-from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
-from telethon.tl.types import InputMediaWebPage, InputRichMessageHTML, Message
+from telethon.tl.functions.messages import EditForumTopicRequest
+from telethon.tl.types import InputRichMessageHTML, Message
 
 from .. import loader, utils
 
@@ -191,48 +191,27 @@ class TW(loader.Module):
         )
         await self._apply_topic_icon()
 
+    async def _send_topic_rich(self, chat_id, text, *, image_url=None, silent=None):
+        markup = text.replace("\n", "<br>")
+        if image_url:
+            markup = f'<figure><img src="{image_url}"></figure>' + markup
+        return await self.inline.bot.send_rich_message(
+            chat_id,
+            rich_message=InputRichMessageHTML(markup, noautolink=True),
+            disable_notification=silent,
+            message_thread_id=self._notif_topic.id,
+        )
+
     async def _send_with_preview(self, chat_id, text, is_greeting=False):
         if not self._notif_topic or not getattr(self.inline, "bot", None):
             return
-        bot = self.inline.bot.client
+        url = GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL
         try:
-            parsed_text, entities = await bot._parse_message_text(text, "html")
             try:
-                message = await bot.send_message(
-                    chat_id,
-                    parsed_text,
-                    formatting_entities=entities,
-                    reply_to=self._notif_topic.id,
-                    link_preview=False,
-                )
+                await self._send_topic_rich(chat_id, text, image_url=url)
             except Exception:
                 await self._refresh_topic()
-                message = await bot.send_message(
-                    chat_id,
-                    parsed_text,
-                    formatting_entities=entities,
-                    reply_to=self._notif_topic.id,
-                    link_preview=False,
-                )
-            try:
-                peer = await bot.get_input_entity(chat_id)
-                current = await bot.get_messages(chat_id, ids=message.id)
-                await bot(EditMessageRequest(
-                    peer=peer,
-                    id=message.id,
-                    message=parsed_text,
-                    media=InputMediaWebPage(
-                        url=GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL,
-                        optional=True,
-                        force_large_media=True,
-                    ),
-                    invert_media=True,
-                    reply_markup=current.reply_markup if current else None,
-                    entities=entities,
-                    no_webpage=False,
-                ))
-            except Exception:
-                logger.exception("TW: failed to attach the lifecycle image")
+                await self._send_topic_rich(chat_id, text, image_url=url)
         except Exception:
             logger.exception("TW: failed to send a lifecycle message")
 
@@ -275,14 +254,7 @@ class TW(loader.Module):
             return
         try:
             text = f"<blockquote><b>{self.strings['log_header']}</b>\n{event_text}</blockquote>"
-            await self.inline.bot.send_message(
-                self._asset_chat_id(),
-                text,
-                parse_mode="HTML",
-                disable_web_page_preview=True,
-                disable_notification=True,
-                message_thread_id=self._notif_topic.id,
-            )
+            await self._send_topic_rich(self._asset_chat_id(), text, silent=True)
         except Exception:
             logger.debug("TW: failed to write the event log", exc_info=True)
 
@@ -360,13 +332,7 @@ class TW(loader.Module):
             return
         try:
             text = await self._render_notification(message, sender)
-            await self.inline.bot.send_message(
-                self._asset_chat_id(),
-                text,
-                parse_mode="HTML",
-                disable_web_page_preview=True,
-                message_thread_id=self._notif_topic.id,
-            )
+            await self._send_topic_rich(self._asset_chat_id(), text)
         except Exception:
             logger.exception("TW: failed to send a mention notification")
 
