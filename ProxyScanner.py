@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 3)
+__version__ = (2, 0, 4)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -570,17 +570,25 @@ class ProxyScanner(loader.Module):
         start = page * PAGE_SIZE
         chunk = self._proxies[start:start + PAGE_SIZE]
 
-        rows = []
+        buttons = []
         for idx, p in enumerate(chunk):
             real_idx = start + idx
             proto = p.get("type", "HTTP")
             host_str = f"{proto}://{p['ip']}:{p['port']}"
-            rows.append([{
+            buttons.append({
                 "text": host_str,
                 "callback": self._cb_view_proxy,
                 "args": (real_idx, page),
                 "style": "primary",
-            }])
+            })
+
+        rows = []
+        offset = 0
+        while offset < len(buttons):
+            remaining = len(buttons) - offset
+            width = 2 if remaining == 4 else min(3, remaining)
+            rows.append(buttons[offset:offset + width])
+            offset += width
 
         nav = []
         if page > 0:

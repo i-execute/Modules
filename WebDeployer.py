@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 3)
+__version__ = (1, 2, 4)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -1832,18 +1832,26 @@ if (typeof App !== 'undefined') {{
         start = page * VERSIONS_PER_PAGE
         page_releases = releases[start:start + VERSIONS_PER_PAGE]
 
-        markup = []
+        buttons = []
         for release in page_releases:
             tag = release.get("tag_name", "")
             if not tag:
                 continue
             label = f"{tag} (current)" if tag == current else tag
-            markup.append([{
+            buttons.append({
                 "text": label,
                 "callback": self._cb_install_cf_tagged,
                 "args": (tag,),
                 "style": "primary",
-            }])
+            })
+
+        markup = []
+        offset = 0
+        while offset < len(buttons):
+            remaining = len(buttons) - offset
+            width = 2 if remaining == 4 else min(3, remaining)
+            markup.append(buttons[offset:offset + width])
+            offset += width
 
         nav_row = []
         if page > 0:

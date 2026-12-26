@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 2)
+__version__ = (1, 1, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -667,8 +667,10 @@ class Gift(loader.Module):
                 {"text": self.strings["btn_user"], "callback": self._cb_select_user, "style": "primary"},
                 {"text": self.strings["btn_bot"], "callback": self._cb_bot_menu, "style": "primary"},
             ],
-            [{"text": self.strings["btn_connected"], "callback": self._cb_connected_menu, "style": "primary"}],
-            [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+            [
+                {"text": self.strings["btn_connected"], "callback": self._cb_connected_menu, "style": "primary"},
+                {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+            ],
         ]
 
     async def _cb_main(self, call: InlineCall):
