@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 0, 1)
+__version__ = (4, 0, 2)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -16,6 +16,7 @@ from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
 
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -610,6 +611,16 @@ class KeyKeeper(loader.Module):
         self._providers: list = []
         self._pending: dict = {}
 
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
     async def client_ready(self, client, db):
         self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
         self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
@@ -720,10 +731,11 @@ class KeyKeeper(loader.Module):
         await call.delete()
 
     async def _cb_main(self, call: InlineCall):
-        await call.edit(self._fmt_main(), reply_markup=self._markup_main())
+        await self._edit_rich(call, self._fmt_main(), reply_markup=self._markup_main())
 
     async def _cb_add_provider_start(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["add_url"],
             reply_markup=[
                 [{"text": self.strings["btn_input_url"], "input": self.strings["prompt_url"], "handler": self._ih_add_url, "style": "primary"}],
@@ -738,7 +750,8 @@ class KeyKeeper(loader.Module):
             return
         if not (url.startswith("http://") or url.startswith("https://")):
             url = f"https://{url}"
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["add_key"].format(url=_escape(url)),
             reply_markup=[
                 [{"text": self.strings["btn_input_key"], "input": self.strings["prompt_key"], "handler": self._ih_add_api_key, "args": (url,), "style": "primary"}],
@@ -751,10 +764,11 @@ class KeyKeeper(loader.Module):
         if not api_key:
             await call.answer()
             return
-        await call.edit(self.strings["fetching_models"].format(url=_escape(url)), reply_markup=[])
+        await self._edit_rich(call, self.strings["fetching_models"].format(url=_escape(url)), reply_markup=[])
         ok, models, err = await _fetch_models(url, api_key, self.config["TIMEOUT"])
         if not ok:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["fetch_models_error"].format(error=_escape(err)),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_add_provider_start, "style": "danger"}],
@@ -808,7 +822,7 @@ class KeyKeeper(loader.Module):
             rows.append(nav_row)
 
         rows.append([{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}])
-        await call.edit(text, reply_markup=rows)
+        await self._edit_rich(call, text, reply_markup=rows)
 
     async def _cb_model_page(self, call: InlineCall, pending_id: str, page: int, mode: str):
         await self._show_model_select(call, pending_id, page, mode)
@@ -837,7 +851,8 @@ class KeyKeeper(loader.Module):
             "keys": initial_keys,
         })
         self._save()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["provider_saved"].format(
                 name=_escape(pending["name"]),
                 url=_escape(pending["url"]),
@@ -856,7 +871,8 @@ class KeyKeeper(loader.Module):
         if provider:
             provider["model"] = model
             self._save()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["model_updated"].format(
                 name=_escape(provider["name"] if provider else ""),
                 model=_escape(model),
@@ -867,7 +883,8 @@ class KeyKeeper(loader.Module):
     async def _cb_providers_list(self, call: InlineCall, page: int):
         total = len(self._providers)
         if total == 0:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self._fmt_main(),
                 reply_markup=self._markup_main(),
             )
@@ -897,7 +914,8 @@ class KeyKeeper(loader.Module):
 
         rows.append([{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}])
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["providers_list"].format(page=page + 1, total_pages=total_pages, total=total),
             reply_markup=rows,
         )
@@ -907,7 +925,8 @@ class KeyKeeper(loader.Module):
         if not provider:
             await call.answer()
             return
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["provider_menu"].format(
                 name=_escape(provider["name"]),
                 url=_escape(provider["url"]),
@@ -936,10 +955,11 @@ class KeyKeeper(loader.Module):
         if not provider:
             await call.answer()
             return
-        await call.edit(self.strings["fetching_models"].format(url=_escape(provider["url"])), reply_markup=[])
+        await self._edit_rich(call, self.strings["fetching_models"].format(url=_escape(provider["url"])), reply_markup=[])
         ok, models, err = await _fetch_models(provider["url"], self._provider_key(provider), self.config["TIMEOUT"])
         if not ok:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["fetch_models_error"].format(error=_escape(err)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}]],
             )
@@ -955,7 +975,8 @@ class KeyKeeper(loader.Module):
         name = provider["name"] if provider else str(pid)
         self._providers = [p for p in self._providers if p.get("id") != pid]
         self._save()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["provider_deleted"].format(name=_escape(name)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}]],
         )
@@ -965,7 +986,8 @@ class KeyKeeper(loader.Module):
         if not provider:
             await call.answer()
             return
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["add_key_input"].format(name=_escape(provider["name"])),
             reply_markup=[
                 [{"text": self.strings["btn_input_key"], "input": self.strings["prompt_key"], "handler": self._ih_validate_new_key, "args": (pid,), "style": "primary"}],
@@ -982,17 +1004,19 @@ class KeyKeeper(loader.Module):
 
         all_values = [k.get("value") for k in provider.get("keys", [])]
         if key in all_values:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["key_duplicate"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}]],
             )
             return
 
-        await call.edit(self.strings["validating"], reply_markup=[])
+        await self._edit_rich(call, self.strings["validating"], reply_markup=[])
         result = await _validate_key(provider["url"], key, provider["model"], self.config["TIMEOUT"])
 
         if result["status"] in ("valid", "rate-limited"):
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["key_valid"].format(status=self._status_label(result["status"])),
                 reply_markup=[
                     [{"text": self.strings["btn_save_key"], "callback": self._cb_save_key, "args": (pid, key, result["status"], ""), "style": "success"}],
@@ -1001,7 +1025,8 @@ class KeyKeeper(loader.Module):
                 ],
             )
         else:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["key_invalid"].format(reason=_escape(result["message"])),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}],
@@ -1015,7 +1040,8 @@ class KeyKeeper(loader.Module):
             return
         existing = next((k for k in provider.get("keys", []) if k.get("value") == key), None)
         if existing:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["key_duplicate"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}]],
             )
@@ -1029,7 +1055,8 @@ class KeyKeeper(loader.Module):
             "date": _now_str(self.config["TIMEZONE"]),
         })
         self._save()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["key_saved"].format(name=_escape(provider["name"]), num=num),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}]],
         )
@@ -1044,7 +1071,8 @@ class KeyKeeper(loader.Module):
             return
         keys = provider.get("keys", [])
         if not keys:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_keys"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}]],
             )
@@ -1077,7 +1105,8 @@ class KeyKeeper(loader.Module):
 
         rows.append([{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}])
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["keys_list"].format(
                 name=_escape(provider["name"]),
                 page=page + 1,
@@ -1097,7 +1126,8 @@ class KeyKeeper(loader.Module):
             await call.answer()
             return
         comment = key_entry.get("comment") or self.strings["no_comment"]
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["key_detail"].format(
                 num=num,
                 name=_escape(provider["name"]),
@@ -1128,7 +1158,8 @@ class KeyKeeper(loader.Module):
         if not key_entry:
             await call.answer()
             return
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["key_full"].format(num=num, value=_escape(key_entry.get("value", ""))),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_key_detail, "args": (pid, num), "style": "danger"}]],
         )
@@ -1142,7 +1173,7 @@ class KeyKeeper(loader.Module):
         if not key_entry:
             await call.answer()
             return
-        await call.edit(self.strings["validating"], reply_markup=[])
+        await self._edit_rich(call, self.strings["validating"], reply_markup=[])
         result = await _validate_key(provider["url"], key_entry.get("value", ""), provider["model"], self.config["TIMEOUT"])
         key_entry["status"] = result["status"]
         key_entry["date"] = _now_str(self.config["TIMEZONE"])
@@ -1158,10 +1189,11 @@ class KeyKeeper(loader.Module):
         if not key_entry:
             await call.answer()
             return
-        await call.edit(self.strings["fetching_models"].format(url=_escape(provider["url"])), reply_markup=[])
+        await self._edit_rich(call, self.strings["fetching_models"].format(url=_escape(provider["url"])), reply_markup=[])
         ok, models, err = await _fetch_models(provider["url"], key_entry.get("value", ""), self.config["TIMEOUT"])
         if not ok:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["models_error"].format(error=_escape(err)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_key_detail, "args": (pid, num), "style": "danger"}]],
             )
@@ -1175,7 +1207,8 @@ class KeyKeeper(loader.Module):
             "models": models,
         }
         await self._send_json(call.form["chat"], export, f"models_{provider['name']}_key{num}.json")
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["models_sent"].format(num=num, total=len(models)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_key_detail, "args": (pid, num), "style": "danger"}]],
         )
@@ -1187,7 +1220,8 @@ class KeyKeeper(loader.Module):
             return
         provider["keys"] = [k for k in provider.get("keys", []) if k.get("num") != num]
         self._save()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["key_deleted"].format(num=num),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_keys_list, "args": (pid, 0), "style": "danger"}]],
         )
@@ -1199,12 +1233,13 @@ class KeyKeeper(loader.Module):
             return
         keys = provider.get("keys", [])
         if not keys:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_keys"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}]],
             )
             return
-        await call.edit(self.strings["validate_provider_running"].format(name=_escape(provider["name"])), reply_markup=[])
+        await self._edit_rich(call, self.strings["validate_provider_running"].format(name=_escape(provider["name"])), reply_markup=[])
         results = await _validate_many(
             [(provider["url"], k.get("value", ""), provider["model"]) for k in keys],
             self.config["TIMEOUT"],
@@ -1221,7 +1256,8 @@ class KeyKeeper(loader.Module):
             else:
                 invalid += 1
         self._save()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["validate_provider_done"].format(
                 name=_escape(provider["name"]),
                 total=len(keys),
@@ -1233,7 +1269,7 @@ class KeyKeeper(loader.Module):
         )
 
     async def _cb_validate_all(self, call: InlineCall):
-        await call.edit(self.strings["validate_all_running"], reply_markup=[])
+        await self._edit_rich(call, self.strings["validate_all_running"], reply_markup=[])
         all_tasks = []
         key_refs = []
         for p in self._providers:
@@ -1241,7 +1277,7 @@ class KeyKeeper(loader.Module):
                 all_tasks.append((p["url"], k.get("value", ""), p["model"]))
                 key_refs.append((p, k))
         if not all_tasks:
-            await call.edit(self._fmt_main(), reply_markup=self._markup_main())
+            await self._edit_rich(call, self._fmt_main(), reply_markup=self._markup_main())
             return
         results = await _validate_many(all_tasks, self.config["TIMEOUT"])
         valid = rate_limited = invalid = 0
@@ -1266,7 +1302,8 @@ class KeyKeeper(loader.Module):
             })
         self._save()
         await self._send_json(call.form["chat"], export_rows, "validate_all_results.json")
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["validate_all_done"].format(
                 total=len(all_tasks),
                 valid=valid,
@@ -1295,7 +1332,8 @@ class KeyKeeper(loader.Module):
             for k in keys
         ]
         await self._send_json(call.form["chat"], export, f"keys_{provider['name']}.json")
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["export_sent"].format(count=len(export)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}]],
         )
@@ -1314,7 +1352,8 @@ class KeyKeeper(loader.Module):
                     "date": k.get("date", "-"),
                 })
         await self._send_json(call.form["chat"], export, "keys_all.json")
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["export_sent"].format(count=len(export)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}]],
         )
@@ -1325,7 +1364,7 @@ class KeyKeeper(loader.Module):
     )
     async def kk(self, message):
         """API key manager"""
-        await self.inline.form(
+        await self._form_rich(
             text=self._fmt_main(),
             message=message,
             reply_markup=self._markup_main(),

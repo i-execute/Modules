@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 0)
+__version__ = (1, 5, 1)
 # meta developer: Execute_forge.t.me
 
 import random
@@ -30,6 +30,7 @@ from telethon.errors import (
 )
 from telethon.utils import get_peer_id
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -380,6 +381,16 @@ class FA(loader.Module):
         self._del_tasks = set()
         self._g_pager = None
 
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
@@ -664,7 +675,7 @@ class FA(loader.Module):
         entries = failed + ok
         self._g_pager = {"summary": summary, "entries": entries}
         pages = max(1, (len(entries) + G_PAGE_SIZE - 1) // G_PAGE_SIZE)
-        await self.inline.form(
+        await self._form_rich(
             text=self._g_page_text(0),
             message=message,
             reply_markup=self._g_page_markup(0, pages),
@@ -696,7 +707,7 @@ class FA(loader.Module):
         entries = (self._g_pager or {}).get("entries", [])
         pages = max(1, (len(entries) + G_PAGE_SIZE - 1) // G_PAGE_SIZE)
         page = max(0, min(int(page), pages - 1))
-        await call.edit(text=self._g_page_text(page), reply_markup=self._g_page_markup(page, pages))
+        await self._edit_rich(call, text=self._g_page_text(page), reply_markup=self._g_page_markup(page, pages))
 
 
     def _sw_all(self):
@@ -843,7 +854,7 @@ class FA(loader.Module):
         if call.sender_id != self._tg_id:
             return
         text, rows = self._promotion(chat_id, uid, label, allowed, selected, rank)
-        await call.edit(text, reply_markup=rows)
+        await self._edit_rich(call, text, reply_markup=rows)
 
     async def _admin_title(self, call, value, chat_id, uid, label, allowed, selected, rank):
         if call.sender_id != self._tg_id:
@@ -853,24 +864,24 @@ class FA(loader.Module):
             r"[\U0001F000-\U0001FAFF\u2600-\u27bf\ufe0f\u20e3]", value
         ):
             text, rows = self._promotion(chat_id, uid, label, allowed, selected, rank)
-            return await call.edit(f"{text}\n<b>{self.strings['title_error']}</b>", reply_markup=rows)
+            return await self._edit_rich(call, f"{text}\n<b>{self.strings['title_error']}</b>", reply_markup=rows)
         await self._promote_menu(call, chat_id, uid, label, allowed, selected, value)
 
     async def _grant(self, call, chat_id, uid, selected, rank=""):
         if call.sender_id != self._tg_id or uid == self._tg_id or not selected:
             return
-        await call.edit(f"<b>{self.strings['rights_loading']}</b>", reply_markup=[])
+        await self._edit_rich(call, f"<b>{self.strings['rights_loading']}</b>", reply_markup=[])
         try:
             async with self._promotion_lock:
                 allowed, error = await self._grantable(chat_id, uid)
                 if error or not set(selected).issubset(allowed):
-                    return await call.edit(self.strings[error or "no_rights"], reply_markup=[])
+                    return await self._edit_rich(call, self.strings[error or "no_rights"], reply_markup=[])
                 user = await self._client.get_entity(uid)
                 rights = ChatAdminRights(**dict.fromkeys(selected, True))
                 await self._client(EditAdminRequest(chat_id, user, rights, rank))
         except Exception as exc:
-            return await call.edit(self.strings["fail"].format(error=_escape(type(exc).__name__)), reply_markup=[])
-        await call.edit(self.strings["granted"].format(user=self._ulink(user)), reply_markup=[])
+            return await self._edit_rich(call, self.strings["fail"].format(error=_escape(type(exc).__name__)), reply_markup=[])
+        await self._edit_rich(call, self.strings["granted"].format(user=self._ulink(user)), reply_markup=[])
 
     @loader.command(
         ru_doc="[a] [@юзер|ID|реплай] - назначить администратора по рангу или выбрать права вручную (a).",
@@ -888,25 +899,25 @@ class FA(loader.Module):
         target = args[0] if len(args) == 1 else getattr(reply, "sender_id", None)
         if not target:
             return await utils.answer(message, self.strings["no_target"])
-        form = await self.inline.form(message=message, text=f"<b>{self.strings['rights_loading']}</b>",
+        form = await self._form_rich(message=message, text=f"<b>{self.strings['rights_loading']}</b>",
                                       force_me=True, reply_markup=[])
         if not form:
             return await utils.answer(message, f"<b>{self.strings['rights_failed']}</b>")
         try:
             user = await self._client.get_entity(int(target) if str(target).isdigit() else target)
             if not isinstance(user, User) or user.deleted:
-                return await form.edit(self.strings["no_target"])
+                return await self._edit_rich(form, self.strings["no_target"])
             if user.id == self._tg_id:
-                return await form.edit(self.strings["self_action"])
+                return await self._edit_rich(form, self.strings["self_action"])
             allowed, error = await self._grantable(message.chat_id, user.id)
             if error:
-                return await form.edit(self.strings[error])
+                return await self._edit_rich(form, self.strings[error])
             text, rows = self._promotion(
                 message.chat_id, user.id, self._ulink(user), allowed, () if custom else None
             )
         except Exception as exc:
-            return await form.edit(self.strings["fail"].format(error=_escape(type(exc).__name__)))
-        await form.edit(text, reply_markup=rows)
+            return await self._edit_rich(form, self.strings["fail"].format(error=_escape(type(exc).__name__)))
+        await self._edit_rich(form, text, reply_markup=rows)
 
     @loader.command(ru_doc="<реплай|юзер> [время] [причина] - бан в этом чате", en_doc="<reply|user> [time] [reason] - ban in this chat")
     async def ban(self, message: Message):
@@ -1133,16 +1144,17 @@ class FA(loader.Module):
         ]
 
     async def _cb_rights_menu(self, call: InlineCall):
-        await call.edit(self.strings["rights_menu"], reply_markup=self._mode_select_markup())
+        await self._edit_rich(call, self.strings["rights_menu"], reply_markup=self._mode_select_markup())
 
     async def _load_rights(self, call):
         if self._rights_cache["chats"] and self._rights_cache["exp"] > time.time():
             return True
-        await call.edit(self.strings["rights_loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["rights_loading"], reply_markup=[])
         try:
             await self._get_rights_chats()
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["rights_failed"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_rights_menu, "style": "primary"}]],
             )
@@ -1163,14 +1175,16 @@ class FA(loader.Module):
             [{"text": self.strings["btn_close"], "callback": self._cb_rights_close, "style": "danger"}],
         ]
         if not chats:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_rights_chats"].format(mode=self.strings[f"mode_{mode}"]),
                 reply_markup=back_close,
             )
             return
         markup, page, total_pages = self._rights_markup(chats, mode, page)
         pager = ("\n" + self.strings["pager"].format(n=page + 1, m=total_pages)) if total_pages > 1 else ""
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["rights_list"].format(mode=self.strings[f"mode_{mode}"], pager=pager),
             reply_markup=markup,
         )
@@ -1192,7 +1206,8 @@ class FA(loader.Module):
             await self._cb_rights_menu(call)
             return
         text = self._rights_detail_text(chats[idx])
-        await call.edit(
+        await self._edit_rich(
+            call,
             text,
             reply_markup=[
                 [{"text": self.strings["btn_back"], "callback": self._cb_rights_list, "args": (mode, page), "style": "primary"}],
@@ -1208,7 +1223,7 @@ class FA(loader.Module):
         if not chats:
             await utils.answer(message, self.strings["no_admin_chats"])
             return
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["rights_menu"],
             message=message,
             reply_markup=self._mode_select_markup(),
