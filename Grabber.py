@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 5)
+__version__ = (4, 2, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -1448,6 +1448,15 @@ class Grabber(loader.Module):
             ],
         ]
 
+    @staticmethod
+    def _rich_menu(text):
+        parts = re.split(r"(<pre\b[^>]*>.*?</pre>)", text, flags=re.S | re.I)
+        markup = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+        return tl.InputRichMessageHTML(markup, noautolink=True)
+
+    async def _edit_panel(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_menu(text), **kwargs)
+
     @loader.command(ru_doc="Управление Grabber", en_doc="Grabber management")
     async def grab(self, message):
         """Grabber management"""
@@ -1463,8 +1472,10 @@ class Grabber(loader.Module):
         if token:
             await self._do_set_token_msg(message, token)
             return
+        text = self._fmt_main_menu()
         await self.inline.form(
-            text=self._fmt_main_menu(),
+            text=text,
+            rich_message=self._rich_menu(text),
             message=message,
             reply_markup=self._get_main_markup(),
             silent=True,
@@ -1522,13 +1533,15 @@ class Grabber(loader.Module):
                 error=str(e)[:200], prefix=prefix))
 
     async def _cb_status(self, call):
-        await call.edit(
+        await self._edit_panel(
+            call,
             text=self._fmt_main_menu(),
             reply_markup=self._get_main_markup(),
         )
 
     async def _cb_token_menu(self, call):
-        await call.edit(
+        await self._edit_panel(
+            call,
             text=self.strings["token_menu"],
             reply_markup=[
                 [
@@ -1545,7 +1558,7 @@ class Grabber(loader.Module):
         if not token:
             await call.answer(self.strings["need_token"], show_alert=True)
             return
-        await call.edit(text=self.strings["installing"])
+        await self._edit_panel(call, text=self.strings["installing"])
         dep_log = await self._install_and_check()
         self.config["BOT_TOKEN"] = token
         prefix = self.get_prefix()
@@ -1556,12 +1569,14 @@ class Grabber(loader.Module):
             self._set_setting("AUTORUNNER", True)
             await self._create_backup()
             full_log = connect_line + "\n" + dep_log
-            await call.edit(
+            await self._edit_panel(
+                call,
                 text=self.strings["token_started"].format(log=_escape_html(full_log[-3700:])),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "primary"}]],
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_panel(
+                call,
                 text=self.strings["start_failed"].format(error=str(e)[:200], prefix=prefix),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}]],
             )
@@ -1583,7 +1598,8 @@ class Grabber(loader.Module):
         markup.append([
             {"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"},
         ])
-        await call.edit(
+        await self._edit_panel(
+            call,
             text=self.strings["cookies_menu"].format(
                 file_status=file_status,
                 enabled="On" if enabled else "Off",
@@ -1636,7 +1652,8 @@ class Grabber(loader.Module):
         ]
 
     async def _cb_settings_menu(self, call):
-        await call.edit(
+        await self._edit_panel(
+            call,
             text=self._fmt_settings_menu(),
             reply_markup=self._get_settings_markup(),
         )
@@ -1654,7 +1671,7 @@ class Grabber(loader.Module):
         await self._apply_settings_deferred_or_now()
         msg = self.strings["setting_saved"] if is_busy else self.strings["setting_saved_instant"]
         await call.answer(msg)
-        await call.edit(text=self._fmt_settings_menu(), reply_markup=self._get_settings_markup())
+        await self._edit_panel(call, text=self._fmt_settings_menu(), reply_markup=self._get_settings_markup())
 
     async def _cb_set_max_file(self, call, value: str):
         try:
@@ -1666,7 +1683,7 @@ class Grabber(loader.Module):
             return
         self._set_setting("MAX_FILE_MB", v)
         await call.answer(self.strings["setting_saved_instant"])
-        await call.edit(text=self._fmt_settings_menu(), reply_markup=self._get_settings_markup())
+        await self._edit_panel(call, text=self._fmt_settings_menu(), reply_markup=self._get_settings_markup())
 
     async def _cb_set_delay(self, call, value: str):
         try:
@@ -1678,16 +1695,17 @@ class Grabber(loader.Module):
             return
         self._set_setting("ACTION_DELAY", v)
         await call.answer(self.strings["setting_saved_instant"])
-        await call.edit(text=self._fmt_settings_menu(), reply_markup=self._get_settings_markup())
+        await self._edit_panel(call, text=self._fmt_settings_menu(), reply_markup=self._get_settings_markup())
 
     async def _cb_toggle_autostart(self, call):
         current = self._get_setting("AUTORUNNER")
         self._set_setting("AUTORUNNER", not current)
         await call.answer(self.strings["setting_saved_instant"])
-        await call.edit(text=self._fmt_settings_menu(), reply_markup=self._get_settings_markup())
+        await self._edit_panel(call, text=self._fmt_settings_menu(), reply_markup=self._get_settings_markup())
 
     async def _cb_reboot(self, call):
-        await call.edit(
+        await self._edit_panel(
+            call,
             text=self.strings["reboot_start"],
             reply_markup=[
                 [
@@ -1698,7 +1716,7 @@ class Grabber(loader.Module):
         )
 
     async def _cb_do_reboot(self, call):
-        await call.edit(text=self.strings["reboot_start"])
+        await self._edit_panel(call, text=self.strings["reboot_start"])
         await self._shutdown()
         self._kill_active_processes()
         self._clean_cache()
@@ -1718,23 +1736,27 @@ class Grabber(loader.Module):
             try:
                 await self._launch(tkn)
                 self._set_setting("AUTORUNNER", True)
-                await call.edit(
+                await self._edit_panel(
+                    call,
                     text=self.strings["reboot_done"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "success"}]],
                 )
             except Exception as e:
-                await call.edit(
+                await self._edit_panel(
+                    call,
                     text=self.strings["start_failed"].format(error=str(e)[:200], prefix=prefix),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}]],
                 )
         else:
-            await call.edit(
+            await self._edit_panel(
+                call,
                 text=self.strings["reboot_no_token"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}]],
             )
 
     async def _cb_clear_confirm(self, call):
-        await call.edit(
+        await self._edit_panel(
+            call,
             text=self.strings["clear_confirm"],
             reply_markup=[
                 [
@@ -1756,7 +1778,8 @@ class Grabber(loader.Module):
         self._edit_state.clear()
         self._download_queue = asyncio.Queue()
         self._current_downloads.clear()
-        await call.edit(
+        await self._edit_panel(
+            call,
             text=self.strings["clear_done"],
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "success"}]],
         )
@@ -1766,25 +1789,27 @@ class Grabber(loader.Module):
         if not tkn:
             await call.answer(self.strings["need_token"], show_alert=True)
             return
-        await call.edit(text=self.strings["installing"])
+        await self._edit_panel(call, text=self.strings["installing"])
         prefix = self.get_prefix()
         try:
             await self._launch(tkn)
             self._set_setting("AUTORUNNER", True)
         except Exception as e:
-            await call.edit(
+            await self._edit_panel(
+                call,
                 text=self.strings["start_failed"].format(error=str(e)[:200], prefix=prefix),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}]],
             )
             return
-        await call.edit(text=self._fmt_main_menu(), reply_markup=self._get_main_markup())
+        await self._edit_panel(call, text=self._fmt_main_menu(), reply_markup=self._get_main_markup())
 
     async def _cb_stop(self, call):
         await self._shutdown()
-        await call.edit(text=self._fmt_main_menu(), reply_markup=self._get_main_markup())
+        await self._edit_panel(call, text=self._fmt_main_menu(), reply_markup=self._get_main_markup())
 
     async def _cb_back_main(self, call):
-        await call.edit(
+        await self._edit_panel(
+            call,
             text=self._fmt_main_menu(),
             reply_markup=self._get_main_markup(),
         )
