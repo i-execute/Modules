@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 2)
+__version__ = (1, 2, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Chunker/MetaBanner.jpeg
 
@@ -18,6 +18,7 @@ import shutil
 
 from telethon.tl.types import Message
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -503,7 +504,8 @@ class Chunker(loader.Module):
         installed = self._chunker_installed()
         btn_o = self.strings["btn_reinstall_other"] if installed else self.strings["btn_install_other"]
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["setup_menu"].format(
                 chunker_status=_escape(self._chunker_version()),
                 gh_status="set" if self._gh_token() else "not set",
@@ -517,10 +519,11 @@ class Chunker(loader.Module):
         )
 
     async def _cb_chunker_versions(self, call: InlineCall):
-        await call.edit(self.strings["collecting_versions"])
+        await self._edit_rich(call, self.strings["collecting_versions"])
         releases = await self._gh_get_releases()
         if not releases:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["install_fail"].format(
                     error="Failed to fetch releases. Set a GitHub token in Setup to raise rate limit."
                 ),
@@ -543,27 +546,31 @@ class Chunker(loader.Module):
             }])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}])
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["chunker_install_menu"].format(current=_escape(current)),
             reply_markup=markup,
         )
 
     async def _cb_install_tagged(self, call: InlineCall, tag: str):
-        await call.edit(self.strings["chunker_installing"].format(version=_escape(tag)))
+        await self._edit_rich(call, self.strings["chunker_installing"].format(version=_escape(tag)))
         ok, result = await self._install_tagged(tag)
         if ok:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["install_done"].format(version=_escape(result)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
         else:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["install_fail"].format(error=_escape(result)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
 
     async def _cb_set_token_input(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             "<b>GitHub Personal Access Token</b>\n"
             "<blockquote>Create at: github.com/settings/tokens\nNo scopes needed</blockquote>",
             reply_markup=[[{
@@ -578,7 +585,8 @@ class Chunker(loader.Module):
         token = token.strip()
         if token:
             self._db.set("MCW", "gh_token", token)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["token_set"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
@@ -587,7 +595,8 @@ class Chunker(loader.Module):
 
     async def _cb_clear_token(self, call: InlineCall):
         self._db.set("MCW", "gh_token", "")
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["token_cleared"],
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
         )
@@ -601,7 +610,7 @@ class Chunker(loader.Module):
         reply = await message.get_reply_message()
 
         if not reply or not reply.media:
-            await self.inline.form(
+            await self._form_rich(
                 text=self.strings["setup_menu"].format(
                     chunker_status=_escape(self._chunker_version()),
                     gh_status="set" if self._gh_token() else "not set",
@@ -677,7 +686,7 @@ class Chunker(loader.Module):
 
             await m.delete()
 
-            await self.inline.form(
+            await self._form_rich(
                 text=self.strings["direction_menu"].format(
                     name=_escape(filename),
                     size=_format_bytes(actual_size),
@@ -715,16 +724,18 @@ class Chunker(loader.Module):
 
     async def _cb_version_menu(self, call: InlineCall, chat_id: int, direction: str):
         if chat_id not in self._sessions:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["convert_fail"].format(error="Session expired, use .chunk again"),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
             )
             return
 
-        await call.edit(self.strings["collecting_versions"])
+        await self._edit_rich(call, self.strings["collecting_versions"])
         versions_data, err = await self._parse_chunker_formats()
         if err:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["convert_fail"].format(error=_escape(err)),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
             )
@@ -735,7 +746,8 @@ class Chunker(loader.Module):
     async def _render_version_page(self, call: InlineCall, chat_id: int, direction: str, page: int):
         versions_data = self._versions_cache
         if not versions_data:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["convert_fail"].format(error="Versions cache is empty, try again"),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
             )
@@ -768,7 +780,8 @@ class Chunker(loader.Module):
         markup.append([left_btn, right_btn])
         markup.append([{"text": self.strings["btn_cancel"], "callback": self._cb_cancel, "args": (chat_id,), "style": "danger"}])
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["version_menu"].format(direction=_escape(direction_label)),
             reply_markup=markup,
         )
@@ -785,7 +798,8 @@ class Chunker(loader.Module):
     async def _cb_convert(self, call: InlineCall, chat_id: int, ver_label: str, ver_key: str):
         session = self._sessions.pop(chat_id, None)
         if not session:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["convert_fail"].format(error="Session expired, use .chunk again"),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
             )
@@ -809,7 +823,8 @@ class Chunker(loader.Module):
             )
             _, unzip_err = await proc_unzip.communicate()
             if proc_unzip.returncode != 0:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["convert_fail"].format(error=_escape(f"Unzip failed: {unzip_err.decode()[:200]}")),
                     reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
                 )
@@ -864,7 +879,8 @@ class Chunker(loader.Module):
                     )
                 except Exception:
                     pass
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["convert_fail"].format(error=_escape(reason)),
                     reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
                 )
@@ -931,7 +947,8 @@ class Chunker(loader.Module):
                     parse_mode="html",
                 )
 
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["done"].format(
                         src=_escape(filename),
                         version=_escape(ver_label),
@@ -944,7 +961,8 @@ class Chunker(loader.Module):
             except Exception as e:
                 stop_ul.set()
                 await ul_timer
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["convert_fail"].format(error=_escape(str(e)[:300])),
                     reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
                 )
@@ -955,7 +973,8 @@ class Chunker(loader.Module):
                 await cv_timer
             except Exception:
                 pass
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["convert_fail"].format(error="Conversion timeout (10 min)"),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
             )
@@ -965,7 +984,8 @@ class Chunker(loader.Module):
                 await cv_timer
             except Exception:
                 pass
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["convert_fail"].format(error=_escape(str(e)[:300])),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
             )
@@ -975,3 +995,13 @@ class Chunker(loader.Module):
     async def on_unload(self):
         if getattr(self, "_tmp_uid", None):
             await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

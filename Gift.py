@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 1)
+__version__ = (1, 1, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -25,6 +25,7 @@ from telethon.tl.functions.payments import (
 from telethon.tl.types import InputInvoiceStarGift
 from telethon.errors import BadRequestError
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader
 from ..inline.types import InlineCall
 
@@ -580,10 +581,10 @@ class Gift(loader.Module):
         return None, None, None
 
     async def _connect_string_session(self, call: InlineCall, string_session: str):
-        await call.edit(self.strings["connecting"])
+        await self._edit_rich(call, self.strings["connecting"])
         slot = self._get_next_slot()
         if slot is None:
-            await call.edit(self.strings["connect_slots_full"].format(max=MAX_ACCOUNTS))
+            await self._edit_rich(call, self.strings["connect_slots_full"].format(max=MAX_ACCOUNTS))
             return
         try:
             cl = TelegramClient(
@@ -595,7 +596,7 @@ class Gift(loader.Module):
             me = await asyncio.wait_for(cl.get_me(), timeout=10)
             if not me:
                 await cl.disconnect()
-                await call.edit(self.strings["connect_fail_invalid"])
+                await self._edit_rich(call, self.strings["connect_fail_invalid"])
                 return
             name = _get_full_name(me)
             username = _get_username(me)
@@ -609,7 +610,8 @@ class Gift(loader.Module):
             }
             self._next_slot = max(self._next_slot, slot + 1)
             self._save_sessions()
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["connect_ok"].format(
                     slot=slot, user=_esc(name), uid=me.id
                 ),
@@ -622,11 +624,12 @@ class Gift(loader.Module):
         except Exception as e:
             err = str(e)
             if "AUTH_KEY_UNREGISTERED" in err or "SESSION_REVOKED" in err:
-                await call.edit(self.strings["connect_fail_revoked"])
+                await self._edit_rich(call, self.strings["connect_fail_revoked"])
             elif "USER_DEACTIVATED" in err:
-                await call.edit(self.strings["connect_fail_banned"])
+                await self._edit_rich(call, self.strings["connect_fail_banned"])
             else:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["connect_fail_error"].format(err=_esc(err[:200]))
                 )
 
@@ -637,14 +640,14 @@ class Gift(loader.Module):
         try:
             auth_key = bytes.fromhex(hex_key)
             if len(auth_key) != 256:
-                await call.edit(self.strings["connect_fail_invalid"])
+                await self._edit_rich(call, self.strings["connect_fail_invalid"])
                 return
             ip = ipaddress.IPv4Address(DC_IP_MAP[dc_id])
             data = struct.pack(">B4sH256s", dc_id, ip.packed, 443, auth_key)
             string_session = "1" + base64.urlsafe_b64encode(data).decode()
             await self._connect_string_session(call, string_session)
         except Exception:
-            await call.edit(self.strings["connect_fail_invalid"])
+            await self._edit_rich(call, self.strings["connect_fail_invalid"])
 
     def _state_key(self, call):
         return f"gift_state_{call.form.get('uid', 'x')}"
@@ -670,18 +673,18 @@ class Gift(loader.Module):
 
     async def _cb_main(self, call: InlineCall):
         self._clear_state(call)
-        await call.edit(self.strings["main_menu"], reply_markup=self._main_markup())
+        await self._edit_rich(call, self.strings["main_menu"], reply_markup=self._main_markup())
 
     async def _cb_close(self, call: InlineCall):
         self._clear_state(call)
         await call.delete()
 
     async def _cb_select_user(self, call: InlineCall):
-        await call.edit(self.strings["profile_loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["profile_loading"], reply_markup=[])
         try:
             me = await self._client.get_me()
         except Exception:
-            await call.edit(self.strings["profile_error"], reply_markup=self._main_markup())
+            await self._edit_rich(call, self.strings["profile_error"], reply_markup=self._main_markup())
             return
         state = {
             "from_type": "user",
@@ -713,14 +716,15 @@ class Gift(loader.Module):
             "callback": self._cb_main,
             "style": "danger",
         }])
-        await call.edit(self.strings["bot_menu"], reply_markup=rows)
+        await self._edit_rich(call, self.strings["bot_menu"], reply_markup=rows)
 
     async def _cb_handle_token(self, call: InlineCall, token: str):
         token = token.strip()
-        await call.edit(self.strings["bot_testing"])
+        await self._edit_rich(call, self.strings["bot_testing"])
         username, uid, name = await self._check_bot_token(token)
         if not username:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["bot_invalid"],
                 reply_markup=[[{
                     "text": self.strings["btn_back"],
@@ -747,7 +751,8 @@ class Gift(loader.Module):
             "client_slot": None,
         }
         self._set_state(call, state)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["bot_valid"].format(username=username),
             reply_markup=[
                 [{"text": "Continue", "callback": self._show_target_menu, "style": "success"}],
@@ -771,7 +776,8 @@ class Gift(loader.Module):
 
     async def _cb_connected_menu(self, call: InlineCall):
         if not self._sessions:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["connected_empty"],
                 reply_markup=[[{
                     "text": self.strings["btn_back"],
@@ -795,7 +801,7 @@ class Gift(loader.Module):
             "callback": self._cb_main,
             "style": "danger",
         }])
-        await call.edit(self.strings["connected_menu"], reply_markup=rows)
+        await self._edit_rich(call, self.strings["connected_menu"], reply_markup=rows)
 
     async def _cb_select_connected_slot(self, call: InlineCall, slot: int):
         info = self._sessions.get(slot)
@@ -821,7 +827,8 @@ class Gift(loader.Module):
 
     async def _show_target_menu(self, call: InlineCall):
         state = self._get_state(call)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["target_menu"].format(from_info=state.get("from_info", "?")),
             reply_markup=[
                 [
@@ -836,7 +843,8 @@ class Gift(loader.Module):
         state = self._get_state(call)
         state["to_type"] = "user"
         self._set_state(call, state)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["target_input_menu"].format(
                 from_info=state.get("from_info", "?"),
                 to_type=self.strings["btn_to_user"],
@@ -856,7 +864,8 @@ class Gift(loader.Module):
         state = self._get_state(call)
         state["to_type"] = "channel"
         self._set_state(call, state)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["target_input_menu"].format(
                 from_info=state.get("from_info", "?"),
                 to_type=self.strings["btn_to_channel"],
@@ -875,13 +884,14 @@ class Gift(loader.Module):
     async def _cb_got_target_id(self, call: InlineCall, raw: str):
         state = self._get_state(call)
         to_type = state.get("to_type", "user")
-        await call.edit(self.strings["resolving"])
+        await self._edit_rich(call, self.strings["resolving"])
         raw = raw.strip()
         if to_type == "channel" and re.match(r'^\d+$', raw):
             raw = f"-100{raw}"
         target_id, target_name = await self._resolve(raw)
         if not target_id:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["not_found"],
                 reply_markup=[[{
                     "text": self.strings["btn_back"],
@@ -911,7 +921,8 @@ class Gift(loader.Module):
 
     async def _show_gift_id_menu(self, call: InlineCall):
         state = self._get_state(call)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["gift_id_menu"].format(target_name=state.get("target_name", "?")),
             reply_markup=[
                 [{
@@ -934,7 +945,8 @@ class Gift(loader.Module):
         try:
             gift_id = int(raw)
         except ValueError:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["gift_invalid"],
                 reply_markup=[[{
                     "text": self.strings["btn_back"],
@@ -943,10 +955,11 @@ class Gift(loader.Module):
                 }]],
             )
             return
-        await call.edit(self.strings["gift_checking"])
+        await self._edit_rich(call, self.strings["gift_checking"])
         exists, stars = await self._check_gift_id(gift_id)
         if not exists:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["gift_invalid"],
                 reply_markup=[[{
                     "text": self.strings["btn_back"],
@@ -958,7 +971,8 @@ class Gift(loader.Module):
         state = self._get_state(call)
         state.update({"gift_id": gift_id, "gift_stars": stars})
         self._set_state(call, state)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["gift_found"].format(gift_id=gift_id, stars=stars),
             reply_markup=[
                 [{"text": "Continue", "callback": self._show_count_menu, "style": "success"}],
@@ -968,7 +982,8 @@ class Gift(loader.Module):
 
     async def _show_count_menu(self, call: InlineCall):
         state = self._get_state(call)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["count_menu"].format(
                 gift_id=state.get("gift_id", "?"),
                 stars=state.get("gift_stars", "?"),
@@ -989,7 +1004,8 @@ class Gift(loader.Module):
             count = int(raw.strip())
             assert count >= 1
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["count_invalid"],
                 reply_markup=[[{
                     "text": self.strings["btn_back"],
@@ -1004,7 +1020,8 @@ class Gift(loader.Module):
         await self._show_comment_menu(call)
 
     async def _show_comment_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["comment_menu"],
             reply_markup=[
                 [{
@@ -1033,7 +1050,8 @@ class Gift(loader.Module):
     async def _show_confirm(self, call: InlineCall):
         state = self._get_state(call)
         comment_display = _esc(state.get("comment")) if state.get("comment") else "-"
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["confirm_menu"].format(
                 from_info=state.get("from_info", "?"),
                 target_name=state.get("target_name", "?"),
@@ -1065,7 +1083,7 @@ class Gift(loader.Module):
         success, errors = 0, []
 
         for i in range(count):
-            await call.edit(self.strings["sending"].format(current=i, total=count))
+            await self._edit_rich(call, self.strings["sending"].format(current=i, total=count))
 
             if from_type == "bot":
                 token = state.get("bot_token")
@@ -1077,7 +1095,8 @@ class Gift(loader.Module):
                 info = self._sessions.get(slot)
                 cl = info.get("client") if info else None
                 if not cl:
-                    await call.edit(
+                    await self._edit_rich(
+                        call,
                         self.strings["sent_fail"].format(error="Session not connected"),
                         reply_markup=[[{
                             "text": self.strings["btn_close"],
@@ -1104,12 +1123,14 @@ class Gift(loader.Module):
         back_row = [[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]]
 
         if success == count:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sent_ok"].format(count=success, target_name=target_name),
                 reply_markup=back_row,
             )
         elif success > 0:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sent_partial"].format(
                     success=success,
                     total=count,
@@ -1120,9 +1141,10 @@ class Gift(loader.Module):
         else:
             err = errors[0] if errors else "Unknown"
             if "BALANCE_TOO_LOW" in err:
-                await call.edit(self.strings["balance_low"], reply_markup=back_row)
+                await self._edit_rich(call, self.strings["balance_low"], reply_markup=back_row)
             else:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["sent_fail"].format(error=_esc(err[:200])),
                     reply_markup=back_row,
                 )
@@ -1142,7 +1164,7 @@ class Gift(loader.Module):
                 string_session = ms.group(0)
                 slot = self._get_next_slot()
                 if slot is None:
-                    await self.inline.form(
+                    await self._form_rich(
                         text=self.strings["connect_slots_full"].format(max=MAX_ACCOUNTS),
                         message=message,
                         reply_markup=[[{
@@ -1153,7 +1175,7 @@ class Gift(loader.Module):
                         silent=True,
                     )
                     return
-                await self.inline.form(
+                await self._form_rich(
                     text=self.strings["connect_menu"].format(type="String"),
                     message=message,
                     reply_markup=[
@@ -1174,7 +1196,7 @@ class Gift(loader.Module):
                 hex_key = hex_m.group(0)
                 slot = self._get_next_slot()
                 if slot is None:
-                    await self.inline.form(
+                    await self._form_rich(
                         text=self.strings["connect_slots_full"].format(max=MAX_ACCOUNTS),
                         message=message,
                         reply_markup=[[{
@@ -1185,7 +1207,7 @@ class Gift(loader.Module):
                         silent=True,
                     )
                     return
-                await self.inline.form(
+                await self._form_rich(
                     text=self.strings["connect_select_dc"],
                     message=message,
                     reply_markup=[
@@ -1204,7 +1226,7 @@ class Gift(loader.Module):
                 )
                 return
 
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["main_menu"],
             message=message,
             reply_markup=self._main_markup(),
@@ -1225,3 +1247,12 @@ class Gift(loader.Module):
                     await cl.disconnect()
                 except Exception:
                     pass
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

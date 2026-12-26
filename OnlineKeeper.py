@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 4)
+__version__ = (1, 0, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/OnlineKeeper/MetaBanner.jpeg
 
@@ -12,6 +12,7 @@ import logging
 from telethon.tl.functions.account import UpdateStatusRequest
 from telethon.tl.types import Message
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader
 from ..inline.types import InlineCall
 
@@ -162,7 +163,7 @@ class OnlineKeeper(loader.Module):
         """Toggle OnlineKeeper status"""
         is_active = self._db.get(self.name, "keep_online", False)
 
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["status_online"].format(interval=self.config["UPDATE_INTERVAL"]) if is_active else self.strings["status_offline"],
             message=message,
             reply_markup=[
@@ -180,10 +181,11 @@ class OnlineKeeper(loader.Module):
         is_active = self._db.get(self.name, "keep_online", False)
 
         if is_active:
-            await call.edit(self.strings["disabling"])
+            await self._edit_rich(call, self.strings["disabling"])
             await self._stop_online_loop()
             await asyncio.sleep(1)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self.strings["status_offline"],
                 reply_markup=[
                     [
@@ -196,10 +198,11 @@ class OnlineKeeper(loader.Module):
                 ],
             )
         else:
-            await call.edit(self.strings["enabling"])
+            await self._edit_rich(call, self.strings["enabling"])
             await self._start_online_loop()
             await asyncio.sleep(1)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self.strings["status_online"].format(interval=self.config["UPDATE_INTERVAL"]),
                 reply_markup=[
                     [
@@ -211,3 +214,12 @@ class OnlineKeeper(loader.Module):
                     ]
                 ],
             )
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

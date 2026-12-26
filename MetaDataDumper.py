@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 5)
+__version__ = (1, 3, 6)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -41,6 +41,7 @@ from telethon.tl.types import (
     MessageMediaPhoto,
 )
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -2417,9 +2418,9 @@ class MetaDataDumper(loader.Module):
     async def _edit(self, form, text, markup=None):
         try:
             if markup is None:
-                await form.edit(text)
+                await self._edit_rich(form, text)
             else:
-                await form.edit(text, reply_markup=markup)
+                await self._edit_rich(form, text, reply_markup=markup)
         except Exception as e:
             logger.debug("[MDD] edit failed: %s", e)
 
@@ -3121,7 +3122,7 @@ class MetaDataDumper(loader.Module):
         else:
             size = info["doc"].size
             title = info["filename"] or ("voice.ogg" if info["voice"] else "round.mp4" if info["round"] else f"document_{info['doc'].id}")
-        form = await self.inline.form(
+        form = await self._form_rich(
             text=self._s("downloading", what=_esc(title)),
             message=message,
             reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "args": ("",), "style": "danger"}]],
@@ -3453,7 +3454,7 @@ class MetaDataDumper(loader.Module):
             await call.answer(self.strings["expired"], show_alert=True)
             return
         text, markup = self._page(uid, page, idx)
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_close(self, call: InlineCall, uid):
         self._reports.pop(uid, None)
@@ -3466,3 +3467,13 @@ class MetaDataDumper(loader.Module):
     async def mdd(self, message):
         """Reply to any media - metadata dump and source fingerprinting. Type (file, voice, photo, video, video note) is detected automatically"""
         await self._dump(message)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

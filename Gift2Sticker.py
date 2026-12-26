@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 2)
+__version__ = (1, 1, 3)
 # meta developer: Execute_forge.t.me
 
 from telethon.tl.types import Message
@@ -14,6 +14,7 @@ import io
 import re
 import asyncio
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader
 from ..inline.types import InlineCall
 
@@ -285,13 +286,15 @@ class Gift2Sticker(loader.Module):
 
     async def _cb_main_menu(self, call: InlineCall):
         self._kill_flag = False
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=self._main_menu_markup(),
         )
 
     async def _cb_nft_link(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=[
                 [{"text": self.strings["input_nft_link"], "input": self.strings["input_nft_link"], "handler": self._handle_nft_link, "style": "primary"}],
@@ -300,7 +303,8 @@ class Gift2Sticker(loader.Module):
         )
 
     async def _cb_index(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=[
                 [{"text": self.strings["input_index"], "input": self.strings["input_index"], "handler": self._handle_index, "style": "primary"}],
@@ -309,7 +313,8 @@ class Gift2Sticker(loader.Module):
         )
 
     async def _cb_gift_id(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=[
                 [{"text": self.strings["input_gift_id"], "input": self.strings["input_gift_id"], "handler": self._handle_gift_id, "style": "primary"}],
@@ -318,7 +323,8 @@ class Gift2Sticker(loader.Module):
         )
 
     async def _cb_from_profile(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=[
                 [{"text": self.strings["input_username"], "input": self.strings["input_username"], "handler": self._handle_from_profile, "style": "primary"}],
@@ -432,19 +438,21 @@ class Gift2Sticker(loader.Module):
         value = value.strip()
         slug = _parse_nft_slug(value)
         if not slug:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_invalid_link"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
             return
 
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         try:
             r = await self._client(GetUniqueStarGiftRequest(slug=slug))
             gift = r.gift if hasattr(r, 'gift') else r
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_not_found"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
@@ -466,14 +474,16 @@ class Gift2Sticker(loader.Module):
                 backdrop_name = getattr(attr, 'name', '?')
 
         if not model_doc:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_no_sticker"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
             return
 
         self._kill_flag = False
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["sending_progress"].format(current=0, total=1),
             reply_markup=[[{"text": self.strings["btn_kill"], "callback": self._cb_kill, "style": "danger"}]],
         )
@@ -481,13 +491,15 @@ class Gift2Sticker(loader.Module):
         ok = await self._send_sticker_doc(self._chat_id, model_doc, self._reply_id)
 
         if not ok:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_send_failed"],
                 reply_markup=self._done_markup(),
             )
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["gift_info"].format(
                 title=_escape(getattr(gift, 'title', '?')),
                 slug=_escape(slug),
@@ -503,26 +515,29 @@ class Gift2Sticker(loader.Module):
         try:
             idx = int(value)
         except ValueError:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_invalid_index"].format(max="?"),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
             return
 
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         try:
             result = await self._client(GetStarGiftsRequest(hash=0))
             gifts = result.gifts
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_no_gifts"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
             return
 
         if not gifts:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_no_gifts"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
@@ -530,7 +545,8 @@ class Gift2Sticker(loader.Module):
 
         max_idx = len(gifts) - 1
         if idx < 0 or idx > max_idx:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_invalid_index"].format(max=max_idx),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
@@ -539,14 +555,16 @@ class Gift2Sticker(loader.Module):
         selected = gifts[idx]
         sticker = getattr(selected, 'sticker', None)
         if not sticker:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_no_sticker"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
             return
 
         self._kill_flag = False
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["sending_progress"].format(current=0, total=1),
             reply_markup=[[{"text": self.strings["btn_kill"], "callback": self._cb_kill, "style": "danger"}]],
         )
@@ -554,13 +572,15 @@ class Gift2Sticker(loader.Module):
         ok = await self._send_sticker_doc(self._chat_id, sticker, self._reply_id)
 
         if not ok:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_send_failed"],
                 reply_markup=self._done_markup(),
             )
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["done"].format(sent=1),
             reply_markup=self._done_markup(),
         )
@@ -568,14 +588,15 @@ class Gift2Sticker(loader.Module):
     async def _handle_gift_id(self, call: InlineCall, value: str):
         value = value.strip()
         if not GIFT_ID_PATTERN.match(value):
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_invalid_id"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
             return
 
         gift_id = int(value)
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         try:
             result = await self._client(GetStarGiftsRequest(hash=0))
@@ -591,18 +612,21 @@ class Gift2Sticker(loader.Module):
 
         if sticker:
             self._kill_flag = False
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sending_progress"].format(current=0, total=1),
                 reply_markup=[[{"text": self.strings["btn_kill"], "callback": self._cb_kill, "style": "danger"}]],
             )
             ok = await self._send_sticker_doc(self._chat_id, sticker, self._reply_id)
             if not ok:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["err_send_failed"],
                     reply_markup=self._done_markup(),
                 )
                 return
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["done"].format(sent=1),
                 reply_markup=self._done_markup(),
             )
@@ -615,7 +639,8 @@ class Gift2Sticker(loader.Module):
             price = None
             if hasattr(form, 'invoice') and form.invoice and form.invoice.prices:
                 price = form.invoice.prices[0].amount
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["hidden_gift_info"].format(id=gift_id, stars=price if price is not None else "?"),
                 reply_markup=self._done_markup(),
             )
@@ -623,26 +648,29 @@ class Gift2Sticker(loader.Module):
         except Exception as e:
             err = str(e)
             if "STARGIFT_INVALID" in err:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["err_not_found"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
                 )
                 return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["err_not_found"],
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
         )
 
     async def _handle_from_profile(self, call: InlineCall, value: str):
         value = value.strip()
-        await call.edit(self.strings["loading"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading"], reply_markup=[])
 
         try:
             target = int(value) if value.lstrip("-").isdigit() else value
             entity = await self._client.get_entity(target)
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_user_not_found"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
@@ -651,7 +679,8 @@ class Gift2Sticker(loader.Module):
         try:
             peer = await self._client.get_input_entity(entity.id)
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_user_not_found"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
@@ -660,7 +689,8 @@ class Gift2Sticker(loader.Module):
         all_saved = await self._fetch_all_saved_gifts(peer)
 
         if not all_saved:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_no_saved_gifts"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
@@ -680,7 +710,8 @@ class Gift2Sticker(loader.Module):
             to_send.append((gtype, gift))
 
         if not to_send:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["err_no_saved_gifts"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
@@ -689,7 +720,8 @@ class Gift2Sticker(loader.Module):
         total = len(to_send)
         self._kill_flag = False
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["sending_progress"].format(current=0, total=total),
             reply_markup=[[{"text": self.strings["btn_kill"], "callback": self._cb_kill, "style": "danger"}]],
         )
@@ -698,7 +730,8 @@ class Gift2Sticker(loader.Module):
 
         for gtype, gift in to_send:
             if self._kill_flag:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["stopped"].format(sent=sent),
                     reply_markup=self._done_markup(),
                 )
@@ -729,7 +762,8 @@ class Gift2Sticker(loader.Module):
                     if ok:
                         sent += 1
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["sending_progress"].format(current=sent, total=total),
                 reply_markup=[[{"text": self.strings["btn_kill"], "callback": self._cb_kill, "style": "danger"}]],
             )
@@ -739,7 +773,8 @@ class Gift2Sticker(loader.Module):
             else:
                 await asyncio.sleep(0.3)
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["done"].format(sent=sent),
             reply_markup=self._done_markup(),
         )
@@ -759,9 +794,18 @@ class Gift2Sticker(loader.Module):
         except Exception:
             self._reply_id = None
 
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["main_menu"],
             message=message,
             reply_markup=self._main_menu_markup(),
             silent=True,
         )
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

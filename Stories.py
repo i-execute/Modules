@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 0)
+__version__ = (2, 0, 1)
 # meta developer: Execute_forge.t.me 
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Stories/MetaBanner.jpeg
 
@@ -12,6 +12,7 @@ import asyncio
 from telethon import functions, types
 from PIL import Image
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader
 from ..inline.types import InlineCall
 
@@ -588,13 +589,15 @@ class Stories(loader.Module):
         ]
 
     async def _cb_main_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=self._get_main_markup()
         )
 
     async def _cb_post_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["post_menu"],
             reply_markup=[
                 [{"text": self.strings["btn_post_profile"], "callback": self._cb_post_profile, "style": "primary"}],
@@ -607,18 +610,20 @@ class Stories(loader.Module):
     async def _cb_post_profile(self, call: InlineCall):
         reply = self._pending_reply
         if not reply or not reply.photo:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_reply"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
             return
 
-        await call.edit(self.strings["uploading"])
+        await self._edit_rich(call, self.strings["uploading"])
 
         try:
             img = await self._process_image(reply)
             if not img:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["error"].format("Failed to process image"),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
@@ -627,26 +632,30 @@ class Stories(loader.Module):
             count, ratio = await self._post_stories(img, "post")
             
             if count is None and ratio is not None:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["wrong_ratio"].format(ratio),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
                 return
 
             if count is None:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["no_stories"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
                 return
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["posted"].format(count),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
 
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
@@ -654,18 +663,20 @@ class Stories(loader.Module):
     async def _cb_post_archive(self, call: InlineCall):
         reply = self._pending_reply
         if not reply or not reply.photo:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_reply"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
             return
 
-        await call.edit(self.strings["uploading"])
+        await self._edit_rich(call, self.strings["uploading"])
 
         try:
             img = await self._process_image(reply)
             if not img:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["error"].format("Failed to process image"),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
@@ -674,26 +685,30 @@ class Stories(loader.Module):
             count, ratio = await self._post_stories(img, "archive")
             
             if count is None and ratio is not None:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["wrong_ratio"].format(ratio),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
                 return
 
             if count is None:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["no_stories"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
                 return
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["posted_archive"].format(count),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
 
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
@@ -701,7 +716,8 @@ class Stories(loader.Module):
     async def _cb_post_album_menu(self, call: InlineCall):
         reply = self._pending_reply
         if not reply or not reply.photo:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_reply"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
@@ -727,23 +743,25 @@ class Stories(loader.Module):
         else:
             text = self.strings["album_menu"]
 
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_post_album_select(self, call: InlineCall, album_name: str):
         reply = self._pending_reply
         if not reply or not reply.photo:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_reply"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
             return
 
-        await call.edit(self.strings["uploading"])
+        await self._edit_rich(call, self.strings["uploading"])
 
         try:
             img = await self._process_image(reply)
             if not img:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["error"].format("Failed to process image"),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
@@ -752,26 +770,30 @@ class Stories(loader.Module):
             count, ratio = await self._post_stories(img, "album", album_name)
             
             if count is None and ratio is not None:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["wrong_ratio"].format(ratio),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
                 return
 
             if count is None:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["no_stories"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
                 return
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["posted_album"].format(album_name, count),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
 
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
@@ -779,7 +801,8 @@ class Stories(loader.Module):
     async def _cb_post_new_album(self, call: InlineCall, album_name: str):
         reply = self._pending_reply
         if not reply or not reply.photo:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_reply"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
@@ -790,12 +813,13 @@ class Stories(loader.Module):
             await call.answer("Album name required", show_alert=True)
             return
 
-        await call.edit(self.strings["uploading"])
+        await self._edit_rich(call, self.strings["uploading"])
 
         try:
             img = await self._process_image(reply)
             if not img:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["error"].format("Failed to process image"),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
@@ -804,36 +828,41 @@ class Stories(loader.Module):
             count, ratio = await self._post_stories(img, "new_album", album_name)
             
             if count is None and ratio is not None:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["wrong_ratio"].format(ratio),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
                 return
 
             if count is None:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["no_stories"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
                 )
                 return
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["posted_album_new"].format(album_name, count),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
 
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
 
     async def _load_menu_albums(self, call):
-        await call.edit(self.strings["loading_albums"], reply_markup=[])
+        await self._edit_rich(call, self.strings["loading_albums"], reply_markup=[])
         try:
             return await self._get_albums()
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["albums_failed"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
             )
@@ -857,15 +886,16 @@ class Stories(loader.Module):
         markup.append([{"text": self.strings["btn_unarchive_all"], "callback": self._cb_unarchive_all, "style": "success"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}])
 
-        await call.edit(self.strings["archive_menu"], reply_markup=markup)
+        await self._edit_rich(call, self.strings["archive_menu"], reply_markup=markup)
 
     async def _cb_archive_all(self, call: InlineCall):
-        await call.edit(self.strings["archiving"])
+        await self._edit_rich(call, self.strings["archiving"])
 
         try:
             stories = await self._get_all_stories(functions.stories.GetPinnedStoriesRequest)
             if not stories:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["no_active"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
                 )
@@ -885,23 +915,26 @@ class Stories(loader.Module):
                 except:
                     pass
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["archived"].format(c),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
             )
 
     async def _cb_archive_album(self, call: InlineCall, album_name: str, album_id: int):
-        await call.edit(self.strings["archiving"])
+        await self._edit_rich(call, self.strings["archiving"])
 
         try:
             stories = await self._get_album_stories(album_id)
             if not stories:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["no_active"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
                 )
@@ -921,18 +954,20 @@ class Stories(loader.Module):
                 except:
                     pass
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["archived_album"].format(album_name, c),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
             )
 
     async def _cb_unarchive_all(self, call: InlineCall):
-        await call.edit(self.strings["unarchiving"])
+        await self._edit_rich(call, self.strings["unarchiving"])
 
         try:
             archive = await self._get_all_stories(functions.stories.GetStoriesArchiveRequest)
@@ -941,7 +976,8 @@ class Stories(loader.Module):
             ids = [s.id for s in archive if s.id not in active_ids]
             
             if not ids:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["no_archived"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
                 )
@@ -960,12 +996,14 @@ class Stories(loader.Module):
                 except:
                     pass
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["unarchived"].format(c),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
             )
@@ -989,10 +1027,10 @@ class Stories(loader.Module):
         
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}])
 
-        await call.edit(self.strings["delete_menu"], reply_markup=markup)
+        await self._edit_rich(call, self.strings["delete_menu"], reply_markup=markup)
 
     async def _cb_delete_all(self, call: InlineCall):
-        await call.edit(self.strings["deleting"])
+        await self._edit_rich(call, self.strings["deleting"])
 
         try:
             active = await self._get_all_stories(functions.stories.GetPinnedStoriesRequest)
@@ -1000,36 +1038,40 @@ class Stories(loader.Module):
             all_ids = list(set([s.id for s in active] + [s.id for s in archive]))
             c = await self._delete_stories(all_ids)
             
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["deleted"].format(c),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_delete_menu, "style": "danger"}]]
             )
 
     async def _cb_delete_active(self, call: InlineCall):
-        await call.edit(self.strings["deleting"])
+        await self._edit_rich(call, self.strings["deleting"])
 
         try:
             stories = await self._get_all_stories(functions.stories.GetPinnedStoriesRequest)
             ids = [s.id for s in stories]
             c = await self._delete_stories(ids)
             
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["deleted_active"].format(c),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_delete_menu, "style": "danger"}]]
             )
 
     async def _cb_delete_archive(self, call: InlineCall):
-        await call.edit(self.strings["deleting"])
+        await self._edit_rich(call, self.strings["deleting"])
 
         try:
             stories = await self._get_all_stories(functions.stories.GetStoriesArchiveRequest)
@@ -1038,18 +1080,20 @@ class Stories(loader.Module):
             ids = [s.id for s in stories if s.id not in active_ids]
             c = await self._delete_stories(ids)
             
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["deleted_archive"].format(c),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_delete_menu, "style": "danger"}]]
             )
 
     async def _cb_delete_album(self, call: InlineCall, album_name: str, album_id: int):
-        await call.edit(self.strings["deleting"])
+        await self._edit_rich(call, self.strings["deleting"])
 
         try:
             stories = await self._get_album_stories(album_id)
@@ -1060,12 +1104,14 @@ class Stories(loader.Module):
                 album_id=album_id
             ))
             
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["deleted_album"].format(album_name, c),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]]
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_delete_menu, "style": "danger"}]]
             )
@@ -1082,9 +1128,18 @@ class Stories(loader.Module):
         reply = await message.get_reply_message()
         self._pending_reply = reply if (reply and reply.photo) else None
 
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["main_menu"],
             message=message,
             reply_markup=self._get_main_markup(),
             silent=True,
         )
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

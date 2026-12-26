@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (5, 0, 0)
+__version__ = (5, 0, 1)
 # meta developer: Execute_forge.t.me
 
 from copy import deepcopy
@@ -16,6 +16,7 @@ from telethon.tl.types import (
     DocumentAttributeAudio,
     InputMediaWebPage,
 )
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -995,7 +996,8 @@ class Note(loader.Module):
                         "open",
                         "new",
                     ):
-                        await call.edit(
+                        await self._edit_rich(
+                            call,
                             f"<b>{self.strings['working']}</b>", reply_markup=[]
                         )
                     if menu["revision"] == self._revision:
@@ -1012,7 +1014,7 @@ class Note(loader.Module):
             menu["revision"] = self._revision
             menu["step"] += 1
             text, rows = self._view(menu, notice)
-            if await call.edit(text, reply_markup=rows) is False:
+            if await self._edit_rich(call, text, reply_markup=rows) is False:
                 self._menus.pop(token, None)
                 await call.answer(self.strings["expired"], show_alert=True)
         finally:
@@ -1081,7 +1083,7 @@ class Note(loader.Module):
         while len(self._menus) >= 64:
             self._menus.pop(next(iter(self._menus)))
         self._menus[token] = menu
-        await self.inline.form(
+        await self._form_rich(
             text=text,
             message=message,
             reply_markup=rows,
@@ -1090,3 +1092,13 @@ class Note(loader.Module):
             ttl=1800,
             on_unload=lambda: self._menus.pop(token, None),
         )
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 3)
+__version__ = (1, 5, 4)
 # meta developer: I_execute.t.me
 
 import os
@@ -18,6 +18,7 @@ import threading
 
 from telethon.tl.types import MessageMediaWebPage
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader
 from ..inline.types import InlineCall
 
@@ -643,7 +644,7 @@ class Uploader(loader.Module):
             await call.answer(self._s("kill_stale"))
             return
         await self._stop(uid)
-        await call.edit(self._s("killed"), reply_markup=self._close_rows())
+        await self._edit_rich(call, self._s("killed"), reply_markup=self._close_rows())
 
     def _launch(self, uid, operation, *args):
         if uid in self._jobs or uid in self._stopping:
@@ -672,7 +673,7 @@ class Uploader(loader.Module):
         async def update():
             elapsed = _format_time(time.monotonic() - start)
             text = self._s("uploading", host=host, time=elapsed) if host else self._s("downloading", time=elapsed)
-            return await form.edit(text, reply_markup=buttons)
+            return await self._edit_rich(form, text, reply_markup=buttons)
 
         async def timer():
             while True:
@@ -721,13 +722,15 @@ class Uploader(loader.Module):
         data = self._pending_files.get(uid)
         if not data or not os.path.exists(data[0]):
             self._pending_files.pop(uid, None)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self._s("upload_fail", error=self._s("missing")),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
             return
         tmp_path, filename, file_type, file_size, dl_elapsed = data
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._s("choose_host", name=_escape(filename), size=_format_bytes(file_size)),
             reply_markup=self._host_rows(uid),
         )
@@ -769,14 +772,14 @@ class Uploader(loader.Module):
             )
         except FileNotFoundError:
             self._discard(uid)
-            await form.edit(self._s("upload_fail", error=self._s("missing")), reply_markup=self._close_rows())
+            await self._edit_rich(form, self._s("upload_fail", error=self._s("missing")), reply_markup=self._close_rows())
             return
         except Exception as exc:
             error = self._s("timeout") if isinstance(exc, asyncio.TimeoutError) else _escape(str(exc)[:300])
-            await form.edit(self._s("upload_fail", error=error), reply_markup=self._fail_rows(uid))
+            await self._edit_rich(form, self._s("upload_fail", error=error), reply_markup=self._fail_rows(uid))
             return
         self._discard(uid)
-        await form.edit(self._s(
+        await self._edit_rich(form, self._s(
             "done", url=_escape(url), name=_escape(filename), type=_escape(file_type),
             size=_format_bytes(file_size), dl_time=_format_time(dl_elapsed), ul_time=_format_time(elapsed),
             total_time=_format_time(dl_elapsed + elapsed),
@@ -794,9 +797,9 @@ class Uploader(loader.Module):
 
     async def _reject(self, text, message=None, call=None):
         if call is not None:
-            await call.edit(text, reply_markup=self._close_rows())
+            await self._edit_rich(call, text, reply_markup=self._close_rows())
             return
-        await self.inline.form(
+        await self._form_rich(
             text=text,
             message=message,
             reply_markup=self._close_rows(),
@@ -852,16 +855,17 @@ class Uploader(loader.Module):
             _, elapsed = await self._transfer(form, uid, lambda: fetch(tmp_path))
             size = os.path.getsize(tmp_path)
             if size > MAX_FILE_SIZE:
-                await form.edit(self._s("too_large", size=_format_bytes(size)), reply_markup=self._close_rows())
+                await self._edit_rich(form, self._s("too_large", size=_format_bytes(size)), reply_markup=self._close_rows())
                 return
             self._pending_files[uid] = (tmp_path, filename, file_type, size, elapsed)
-            await form.edit(
+            await self._edit_rich(
+                form,
                 self._s("choose_host", name=_escape(filename), size=_format_bytes(size)),
                 reply_markup=self._host_rows(uid),
             )
         except Exception as exc:
             self._pending_files.pop(uid, None)
-            await form.edit(self._s("download_fail", error=_escape(str(exc)[:300])), reply_markup=self._close_rows())
+            await self._edit_rich(form, self._s("download_fail", error=_escape(str(exc)[:300])), reply_markup=self._close_rows())
         finally:
             if uid not in self._pending_files:
                 _remove_file(tmp_path)
@@ -888,7 +892,7 @@ class Uploader(loader.Module):
         file_type = _detect_type(filename)
 
         uid = secrets.token_hex(12)
-        form = call or await self.inline.form(
+        form = call or await self._form_rich(
             text=self._s("downloading", time="0.00s"), message=message, silent=True, force_me=True,
             reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,)}]],
         )
@@ -950,7 +954,7 @@ class Uploader(loader.Module):
             if len(album) > 1:
                 uid = secrets.token_hex(12)
                 self._albums[uid] = (reply, album)
-                await self.inline.form(
+                await self._form_rich(
                     text=self._s("album_choose", count=len(album)),
                     message=message,
                     reply_markup=[
@@ -979,3 +983,13 @@ class Uploader(loader.Module):
     async def client_ready(self, client, db):
         self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
         self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

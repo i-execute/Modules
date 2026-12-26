@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 4)
+__version__ = (1, 1, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Rofls/MetaBanner.jpeg
 
@@ -37,6 +37,7 @@ from telethon.errors import (
 )
 from telethon.utils import get_input_document
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -450,7 +451,7 @@ class Rofls(loader.Module):
             except Exception:
                 text = self.strings["pack_err"]
 
-            await self.inline.form(
+            await self._form_rich(
                 text=text,
                 message=message,
                 reply_markup=[
@@ -608,7 +609,7 @@ class Rofls(loader.Module):
             )
 
     async def _cb_delete_pack(self, call):
-        await call.edit(self.strings["clearing_pack"], reply_markup=[])
+        await self._edit_rich(call, self.strings["clearing_pack"], reply_markup=[])
         close = [[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "primary"}]]
         client = self._client
         try:
@@ -622,11 +623,12 @@ class Rofls(loader.Module):
                 for doc in _as_list(sticker_set.documents):
                     await client(RemoveStickerFromSetRequest(get_input_document(doc)))
         except Exception:
-            await call.edit(self.strings["clear_failed"], reply_markup=close)
+            await self._edit_rich(call, self.strings["clear_failed"], reply_markup=close)
             return
 
         self.set("sticker_ids", [])
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["pack_cleared"].format(sn),
             reply_markup=[
                 [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "primary"}],
@@ -637,7 +639,8 @@ class Rofls(loader.Module):
         client = self._client
         sticker_ids = _as_list(self.get("sticker_ids", []))
         if not sticker_ids:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_stickers"],
                 reply_markup=[
                     [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "primary"}],
@@ -653,7 +656,8 @@ class Rofls(loader.Module):
             documents = _as_list(sticker_set.documents)
             if not documents:
                 self.set("sticker_ids", [])
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["no_stickers"],
                     reply_markup=[
                         [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "primary"}],
@@ -673,14 +677,15 @@ class Rofls(loader.Module):
             await client(RemoveStickerFromSetRequest(inp))
             sticker_ids.pop()
             self.set("sticker_ids", sticker_ids)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["last_removed"],
                 reply_markup=[
                     [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "primary"}],
                 ],
             )
         except Exception as e:
-            await call.edit(self.strings["error"].format(e))
+            await self._edit_rich(call, self.strings["error"].format(e))
 
     async def _cb_close(self, call):
         await call.delete()
@@ -710,3 +715,13 @@ class Rofls(loader.Module):
     async def on_unload(self):
         if getattr(self, "_tmp_uid", None):
             await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

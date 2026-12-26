@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 2)
+__version__ = (1, 5, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -14,6 +14,7 @@ import typing
 import aiohttp
 from telethon import events
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader
 from ..inline.types import InlineCall
 
@@ -403,7 +404,8 @@ class VKCalls(loader.Module):
         return await self._vk.auth(token)
 
     async def _cb_main_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=[
                 [
@@ -433,7 +435,8 @@ class VKCalls(loader.Module):
     async def _cb_auth_menu(self, call: InlineCall):
         bot_uname = getattr(getattr(self, "inline", None), "bot_username", None) or "bot"
         deeplink = f"https://t.me/{bot_uname}?start=vk_auth"
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["auth_menu"],
             reply_markup=[
                 [{"text": self.strings["auth_open"], "url": VK_HOST_URL}],
@@ -450,7 +453,8 @@ class VKCalls(loader.Module):
 
     async def _cb_create_call(self, call: InlineCall):
         if not await self._ensure_vk():
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["not_authorized"],
                 reply_markup=[
                     [
@@ -464,7 +468,7 @@ class VKCalls(loader.Module):
             )
             return
 
-        await call.edit(self.strings["loading"])
+        await self._edit_rich(call, self.strings["loading"])
 
         try:
             resp = await self._vk.start_call()
@@ -490,7 +494,8 @@ class VKCalls(loader.Module):
 
             ok_line = f"\nOK Link: <code>{ok_join_link}</code>" if ok_join_link else ""
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["call_created"].format(
                     call_id=call_id or "?",
                     join_link=join_link or "?",
@@ -512,7 +517,8 @@ class VKCalls(loader.Module):
         except VKAPIError as e:
             code = e.error.get("error_code")
             msg = e.error.get("error_msg")
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["call_create_failed"].format(error=f"{code}: {msg}"),
                 reply_markup=[
                     [
@@ -525,7 +531,8 @@ class VKCalls(loader.Module):
                 ],
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["call_create_failed"].format(error=str(e)[:200]),
                 reply_markup=[
                     [
@@ -543,7 +550,8 @@ class VKCalls(loader.Module):
         calls = list(calls_dict.values())
 
         if not calls:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_active_calls"],
                 reply_markup=[
                     [
@@ -617,7 +625,8 @@ class VKCalls(loader.Module):
         if total_pages > 1:
             pager = f"\n{self.strings['pager']} {page + 1}/{total_pages}"
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["active_calls"].format(count=total, pager=pager),
             reply_markup=buttons,
         )
@@ -627,7 +636,8 @@ class VKCalls(loader.Module):
         call_data = calls_dict.get(call_id)
 
         if not call_data:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["call_not_found"],
                 reply_markup=[
                     [
@@ -641,7 +651,7 @@ class VKCalls(loader.Module):
             )
             return
 
-        await call.edit(self.strings["fetching"])
+        await self._edit_rich(call, self.strings["fetching"])
 
         join_link = call_data.get("join_link", "N/A")
         short_id = "N/A"
@@ -668,7 +678,8 @@ class VKCalls(loader.Module):
             mdate = re.search(r"(\d{2}\.\d{2}\.\d{4})", title)
             created = mdate.group(1) if mdate else "?"
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["call_info"].format(
                 call_id=call_id,
                 join_link=join_link,
@@ -700,7 +711,7 @@ class VKCalls(loader.Module):
     @loader.command(ru_doc="Менеджер VK звонков", en_doc="VK calls manager")
     async def vkc(self, message):
         """VK calls manager"""
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["main_menu"],
             message=message,
             reply_markup=[
@@ -728,3 +739,13 @@ class VKCalls(loader.Module):
             ],
             silent=True,
         )
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 2)
+__version__ = (1, 2, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -14,6 +14,7 @@ import os
 import random
 import re
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -423,7 +424,8 @@ class PackDumper(loader.Module):
         await call.delete()
 
     async def _cb_main_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["main_menu"],
             reply_markup=[
                 [{"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"}],
@@ -435,7 +437,8 @@ class PackDumper(loader.Module):
         short_name, pack_type = self._parse_url(query)
 
         if not short_name:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["invalid_url"],
                 reply_markup=[
                     [{"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"}],
@@ -444,19 +447,21 @@ class PackDumper(loader.Module):
             )
             return
 
-        await call.edit(self.strings["resolving"], reply_markup=[])
+        await self._edit_rich(call, self.strings["resolving"], reply_markup=[])
 
         try:
             result = await self._resolve_pack(short_name)
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(error=str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
             return
 
         if not result or not result.documents:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["not_found"],
                 reply_markup=[
                     [{"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"}],
@@ -496,7 +501,8 @@ class PackDumper(loader.Module):
                 except Exception:
                     pass
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["done"].format(
                     title=title,
                     pack_type=pack_type_label,
@@ -510,7 +516,8 @@ class PackDumper(loader.Module):
 
         except Exception as e:
             logger.exception("[PackDumper] build/send error")
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(error=str(e)),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
@@ -524,7 +531,7 @@ class PackDumper(loader.Module):
         is_forum = await self._is_forum_chat(message)
         topic_id = self._get_topic_id(message) if is_forum else None
 
-        form = await self.inline.form(
+        form = await self._form_rich(
             text=self.strings["main_menu"],
             message=message,
             reply_markup=[
@@ -553,7 +560,7 @@ class PackDumper(loader.Module):
             await utils.answer(message, self.strings["error"].format(error=str(e)))
             return
 
-        await self.inline.form(
+        await self._form_rich(
             text=text,
             message=message,
             reply_markup=[
@@ -565,3 +572,13 @@ class PackDumper(loader.Module):
     async def on_unload(self):
         if getattr(self, "_tmp_uid", None):
             await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

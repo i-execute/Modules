@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 4, 3)
+__version__ = (1, 4, 4)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -53,6 +53,7 @@ from telethon.tl.types import (
     MessageMediaPhoto,
 )
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -742,14 +743,14 @@ class CoverEditor(loader.Module):
         sess = await self._get(call, sid)
         if sess:
             text, markup = self._render_covers(sess, page)
-            await call.edit(text, reply_markup=markup)
+            await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_pick(self, call: InlineCall, sid, cover, page):
         sess = await self._get(call, sid)
         if sess:
             sess["cover"] = cover
             text, markup = self._render_covers(sess, page)
-            await call.edit(text, reply_markup=markup)
+            await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_clear(self, call: InlineCall, sid):
         sess = await self._get(call, sid)
@@ -764,7 +765,7 @@ class CoverEditor(loader.Module):
             if other["cover"].startswith("cache:"):
                 other["cover"] = "orig"
         text, markup = self._render_covers(sess, 0)
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_back(self, call: InlineCall, sid):
         sess = await self._get(call, sid)
@@ -791,16 +792,16 @@ class CoverEditor(loader.Module):
         try:
             text = await self._process(sess, call)
             self._sessions.pop(sid, None)
-            await call.edit(text, reply_markup=close)
+            await self._edit_rich(call, text, reply_markup=close)
         except Exception as e:
             logger.exception("[CoverEditor] apply failed")
             sess["busy"] = False
             text, markup = self._render(sess)
-            await call.edit(self._s("failed", error=_esc(str(e)[:300])) + "\n\n" + text, reply_markup=markup)
+            await self._edit_rich(call, self._s("failed", error=_esc(str(e)[:300])) + "\n\n" + text, reply_markup=markup)
 
     async def _status(self, call, text):
         try:
-            await call.edit(text, reply_markup=[])
+            await self._edit_rich(call, text, reply_markup=[])
         except Exception as e:
             logger.debug("[CoverEditor] status edit failed: %s", e)
 
@@ -1070,7 +1071,7 @@ class CoverEditor(loader.Module):
             "is_forum": await self._is_forum(message),
         }
         text, markup = self._render(sess)
-        form = await self.inline.form(text=text, message=message, reply_markup=markup, silent=True)
+        form = await self._form_rich(text=text, message=message, reply_markup=markup, silent=True)
         if not form:
             return
         sess["form"] = form
@@ -1149,3 +1150,13 @@ class CoverEditor(loader.Module):
                 return
             reply = message
         await self._start(message, reply)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

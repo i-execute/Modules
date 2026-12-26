@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 2)
+__version__ = (1, 1, 3)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -15,6 +15,7 @@ import os
 import sqlite3
 import time
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -330,7 +331,7 @@ class SQLDumper(loader.Module):
                 file_name = attr.file_name
                 break
 
-        status_msg = await self.inline.form(
+        status_msg = await self._form_rich(
             text=self.strings["downloading"].format(progress=""),
             message=message,
             reply_markup=[[{"text": "...", "callback": lambda c: None}]],
@@ -464,3 +465,10 @@ class SQLDumper(loader.Module):
     async def on_unload(self):
         if getattr(self, "_tmp_uid", None):
             await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)

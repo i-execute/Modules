@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 0)
+__version__ = (1, 2, 1)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -13,6 +13,7 @@ import random
 import re
 import sys
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -433,7 +434,7 @@ class EmojiClone(loader.Module):
                 extra = random.randint(1, 10)
                 logger.info(f"[EmojiClone] FloodWait {wait}s, sleeping {wait + extra}s")
                 try:
-                    await call.edit(text + self.strings["floodwait"].format(wait=wait, rand=extra))
+                    await self._edit_rich(call, text + self.strings["floodwait"].format(wait=wait, rand=extra))
                 except Exception:
                     pass
                 await asyncio.sleep(wait + extra)
@@ -622,7 +623,7 @@ class EmojiClone(loader.Module):
         return rows
 
     async def _cb_state_menu(self, call: InlineCall):
-        await call.edit(self._format_state_menu(), reply_markup=self._get_state_markup())
+        await self._edit_rich(call, self._format_state_menu(), reply_markup=self._get_state_markup())
 
     async def _cb_close(self, call: InlineCall):
         await call.delete()
@@ -632,7 +633,8 @@ class EmojiClone(loader.Module):
         short_name = self._extract_short_name(link)
 
         if not short_name:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["source_invalid_format"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"}],
@@ -641,11 +643,12 @@ class EmojiClone(loader.Module):
             )
             return
 
-        await call.edit(self.strings["checking"])
+        await self._edit_rich(call, self.strings["checking"])
         result = await self._try_resolve_pack(short_name)
 
         if not result or not result.documents:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["source_invalid_resolve"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"}],
@@ -655,7 +658,8 @@ class EmojiClone(loader.Module):
             return
 
         if not getattr(result.set, "emojis", False):
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["source_not_emoji"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"}],
@@ -668,7 +672,8 @@ class EmojiClone(loader.Module):
         self._state["source_short"] = short_name
         self._state["source_documents"] = result.documents
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["source_set"].format(link=link, count=len(result.documents)),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}]],
         )
@@ -678,7 +683,8 @@ class EmojiClone(loader.Module):
         short_name = self._extract_short_name(link)
 
         if not short_name:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["short_invalid_format"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["input_short"], "handler": self._cb_set_short, "style": "primary"}],
@@ -687,11 +693,12 @@ class EmojiClone(loader.Module):
             )
             return
 
-        await call.edit(self.strings["checking"])
+        await self._edit_rich(call, self.strings["checking"])
         result = await self._try_resolve_pack(short_name)
 
         if result is not None:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["short_occupied"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["input_short"], "handler": self._cb_set_short, "style": "primary"}],
@@ -702,7 +709,8 @@ class EmojiClone(loader.Module):
 
         self._state["new_short"] = short_name
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["short_set"].format(link=link),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}]],
         )
@@ -710,28 +718,32 @@ class EmojiClone(loader.Module):
     async def _cb_set_name(self, call: InlineCall, query: str):
         name = query.strip()
         self._state["name"] = name if name else None
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["name_set"].format(name=name),
             reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}]],
         )
 
     async def _cb_start(self, call: InlineCall):
         if not self._state["source_documents"]:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_source"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}]],
             )
             return
 
         if not self._state["new_short"]:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_short"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}]],
             )
             return
 
         if not self._state["name"]:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["no_name"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}]],
             )
@@ -753,7 +765,7 @@ class EmojiClone(loader.Module):
         for i, doc in enumerate(documents, 1):
             text = self.strings["copying"].format(current=i, total=total, name=pack_title)
             try:
-                await call.edit(text)
+                await self._edit_rich(call, text)
             except Exception:
                 pass
 
@@ -764,7 +776,8 @@ class EmojiClone(loader.Module):
                     text,
                 )
             except PackShortNameOccupiedError:
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["short_occupied"],
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}]],
                 )
@@ -781,7 +794,8 @@ class EmojiClone(loader.Module):
             copied += 1
 
         if not pack_created:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["copy_failed"].format(failed=failed),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}]],
             )
@@ -803,12 +817,14 @@ class EmojiClone(loader.Module):
         }
 
         if failed == 0:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["done"].format(name=pack_title, count=copied, short=short_name),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
         else:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["done_partial"].format(
                     name=pack_title, copied=copied, total=total, failed=failed, short=short_name
                 ),
@@ -821,7 +837,7 @@ class EmojiClone(loader.Module):
             await call.answer()
             return
         s["page"] -= 1
-        await call.edit(self._format_eadd_list(), reply_markup=self._get_eadd_list_markup())
+        await self._edit_rich(call, self._format_eadd_list(), reply_markup=self._get_eadd_list_markup())
 
     async def _cb_eadd_page_right(self, call: InlineCall):
         s = self._eadd_state
@@ -831,12 +847,13 @@ class EmojiClone(loader.Module):
             await call.answer()
             return
         s["page"] += 1
-        await call.edit(self._format_eadd_list(), reply_markup=self._get_eadd_list_markup())
+        await self._edit_rich(call, self._format_eadd_list(), reply_markup=self._get_eadd_list_markup())
 
     async def _cb_eadd_pack_btn(self, call: InlineCall, pack_index: int):
         s = self._eadd_state
         pack = s["packs"][pack_index]
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["eadd_pack_detail"].format(
                 title=utils.escape_html(pack.title),
                 short=pack.short_name,
@@ -849,7 +866,7 @@ class EmojiClone(loader.Module):
         )
 
     async def _cb_eadd_back_list(self, call: InlineCall):
-        await call.edit(self._format_eadd_list(), reply_markup=self._get_eadd_list_markup())
+        await self._edit_rich(call, self._format_eadd_list(), reply_markup=self._get_eadd_list_markup())
 
     async def _cb_eadd_confirm_select(self, call: InlineCall, pack_index: int):
         s = self._eadd_state
@@ -864,7 +881,8 @@ class EmojiClone(loader.Module):
             await self._eadd_do_add_reply(call, reply_doc)
             return
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["eadd_ask_source"].format(title=pack.title),
             reply_markup=[
                 [{"text": self.strings["btn_set_source"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"}],
@@ -878,7 +896,7 @@ class EmojiClone(loader.Module):
         target_title = s["target_title"]
         text = self.strings["eadd_adding"]
 
-        await call.edit(text)
+        await self._edit_rich(call, text)
 
         try:
             ok = await self._with_floodwait(
@@ -890,7 +908,8 @@ class EmojiClone(loader.Module):
                 raise Exception("upload failed")
         except Exception as e:
             logger.error(f"[EmojiClone] eadd reply add error: {e}")
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["eadd_fail"].format(error=str(e)),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
@@ -899,7 +918,8 @@ class EmojiClone(loader.Module):
         logger.info(f"[EmojiClone] eadd reply: added emoji {doc.id} to {target_short}")
         s["reply_doc"] = None
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["eadd_done_reply"].format(title=target_title, short=target_short),
             reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
         )
@@ -909,7 +929,8 @@ class EmojiClone(loader.Module):
         short_name = self._extract_short_name(link)
 
         if not short_name:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["source_invalid_format"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"}],
@@ -918,11 +939,12 @@ class EmojiClone(loader.Module):
             )
             return
 
-        await call.edit(self.strings["checking"])
+        await self._edit_rich(call, self.strings["checking"])
         result = await self._try_resolve_pack(short_name)
 
         if not result or not result.documents:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["source_invalid_resolve"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"}],
@@ -932,7 +954,8 @@ class EmojiClone(loader.Module):
             return
 
         if not getattr(result.set, "emojis", False):
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["source_not_emoji"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"}],
@@ -946,7 +969,8 @@ class EmojiClone(loader.Module):
         s["source_documents"] = {doc.id: doc for doc in result.documents}
         logger.info(f"[EmojiClone] eadd source resolved: {short_name}, {len(result.documents)} emoji")
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["eadd_source_set"].format(link=link, count=len(result.documents)),
             reply_markup=[
                 [{"text": self.strings["eadd_btn_id"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"}],
@@ -961,7 +985,8 @@ class EmojiClone(loader.Module):
         try:
             emoji_id = int(raw_id)
         except ValueError:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["eadd_id_invalid"],
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"}],
@@ -972,7 +997,8 @@ class EmojiClone(loader.Module):
 
         doc = (s["source_documents"] or {}).get(emoji_id)
         if not doc:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["eadd_id_not_found"].format(id=emoji_id),
                 reply_markup=[
                     [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"}],
@@ -983,7 +1009,7 @@ class EmojiClone(loader.Module):
 
         target_short = s["target_short"]
         text = self.strings["eadd_adding"]
-        await call.edit(text)
+        await self._edit_rich(call, text)
 
         try:
             ok = await self._with_floodwait(
@@ -995,7 +1021,8 @@ class EmojiClone(loader.Module):
                 raise Exception("upload failed")
         except Exception as e:
             logger.error(f"[EmojiClone] eadd add error: {e}")
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["eadd_fail"].format(error=str(e)),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
@@ -1003,7 +1030,8 @@ class EmojiClone(loader.Module):
 
         logger.info(f"[EmojiClone] eadd: added emoji {emoji_id} to {target_short}")
 
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["eadd_done"].format(title=s["target_title"], id=emoji_id, short=target_short),
             reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
         )
@@ -1014,7 +1042,7 @@ class EmojiClone(loader.Module):
     )
     async def eclone(self, message):
         """Open emoji pack cloner menu"""
-        await self.inline.form(
+        await self._form_rich(
             text=self._format_state_menu(),
             message=message,
             reply_markup=self._get_state_markup(),
@@ -1054,7 +1082,7 @@ class EmojiClone(loader.Module):
         }
 
         if not packs:
-            await self.inline.form(
+            await self._form_rich(
                 text=self.strings["eadd_no_packs"],
                 message=message,
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
@@ -1062,9 +1090,18 @@ class EmojiClone(loader.Module):
             )
             return
 
-        await self.inline.form(
+        await self._form_rich(
             text=self._format_eadd_list(),
             message=message,
             reply_markup=self._get_eadd_list_markup(),
             silent=True,
         )
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

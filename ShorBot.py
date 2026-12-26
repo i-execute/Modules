@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 
 import time
@@ -12,6 +12,7 @@ import aiohttp
 import asyncio
 import logging
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader
 
 logger = logging.getLogger(__name__)
@@ -603,7 +604,7 @@ class ShorBot(loader.Module):
     )
     async def sb(self, message):
         """ShorBot control panel"""
-        await self.inline.form(
+        await self._form_rich(
             text=self._fmt_menu(),
             message=message,
             reply_markup=self._main_markup(),
@@ -625,7 +626,7 @@ class ShorBot(loader.Module):
         await call.answer(self.strings["status_off"], show_alert=True)
 
     async def _cb_back_main(self, call):
-        await call.edit(text=self._fmt_menu(), reply_markup=self._main_markup())
+        await self._edit_rich(call, text=self._fmt_menu(), reply_markup=self._main_markup())
 
     async def _cb_close(self, call):
         await call.delete()
@@ -640,10 +641,11 @@ class ShorBot(loader.Module):
                     await self._launch(token)
                 except Exception as e:
                     await call.answer(str(e)[:200], show_alert=True)
-        await call.edit(text=self._fmt_menu(), reply_markup=self._main_markup())
+        await self._edit_rich(call, text=self._fmt_menu(), reply_markup=self._main_markup())
 
     async def _cb_token_menu(self, call):
-        await call.edit(
+        await self._edit_rich(
+            call,
             text=self.strings["token_menu"],
             reply_markup=[
                 [
@@ -666,7 +668,8 @@ class ShorBot(loader.Module):
         try:
             me = await self._launch(token)
             self.set("token", token)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self.strings["token_started"].format(
                     log=f"@{me['username']} ({me['id']}): OK"
                 ),
@@ -675,7 +678,8 @@ class ShorBot(loader.Module):
                 ]],
             )
         except Exception as e:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self.strings["start_failed"].format(error=str(e)[:200]),
                 reply_markup=[[
                     {"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}
@@ -684,3 +688,13 @@ class ShorBot(loader.Module):
 
     async def on_unload(self):
         await self._stop()
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

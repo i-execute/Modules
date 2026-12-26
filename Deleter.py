@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 2)
+__version__ = (2, 10, 3)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/MetaBanner.jpeg
 
@@ -27,6 +27,7 @@ from telethon.tl.types import (
     ChatParticipantCreator, ChatParticipantAdmin,
 )
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -674,11 +675,12 @@ class Deleter(loader.Module):
         ]
 
     async def _cb_main_menu(self, call: InlineCall):
-        await call.edit(self.strings["main_menu"], reply_markup=self._main_markup())
+        await self._edit_rich(call, self.strings["main_menu"], reply_markup=self._main_markup())
 
     async def _cb_usage(self, call: InlineCall):
         prefix = self.get_prefix()
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["help"].format(prefix=prefix),
             reply_markup=[
                 [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}],
@@ -759,7 +761,8 @@ class Deleter(loader.Module):
         topics = dict(self.get("purger_topics", {}) or {})
         topics.pop(str(chat_id), None)
         self.set("purger_topics", topics)
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["purger_stopped"],
             reply_markup=[
                 [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
@@ -852,7 +855,7 @@ class Deleter(loader.Module):
                 if text == self._purge_last_text.get(chat_id):
                     continue
                 try:
-                    await form.edit(text, reply_markup=markup)
+                    await self._edit_rich(form, text, reply_markup=markup)
                     self._purge_last_text[chat_id] = text
                 except Exception as e:
                     logger.error("[Deleter] Purge stats edit error: %s", e)
@@ -1025,7 +1028,8 @@ class Deleter(loader.Module):
                 await asyncio.sleep(2)
 
     async def _cb_del_today_confirm(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["del_today_confirm"],
             reply_markup=[
                 [
@@ -1043,7 +1047,7 @@ class Deleter(loader.Module):
         now = datetime.now(tz)
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
-        await call.edit(self.strings["del_today_progress"].format(count=0))
+        await self._edit_rich(call, self.strings["del_today_progress"].format(count=0))
 
         try:
             ids = []
@@ -1058,12 +1062,13 @@ class Deleter(loader.Module):
                 count += 1
 
                 if count % 100 == 0:
-                    await call.edit(self.strings["del_today_progress"].format(count=count))
+                    await self._edit_rich(call, self.strings["del_today_progress"].format(count=count))
 
             if ids:
                 await self._bulk_delete(self._client, chat_id, ids)
 
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["del_today_done"].format(count=count),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}],
@@ -1072,7 +1077,8 @@ class Deleter(loader.Module):
 
         except Exception as e:
             logger.error("[Deleter] del today execute error: %s", e)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["error"].format(error=str(e)),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}],
@@ -1100,7 +1106,7 @@ class Deleter(loader.Module):
 
     async def _cb_wipe_confirm(self, call: InlineCall, target_chat=None, topic_id=None):
         if target_chat is None:
-            await call.edit(self.strings["fetching_chat"], reply_markup=[])
+            await self._edit_rich(call, self.strings["fetching_chat"], reply_markup=[])
             target_chat = call.form["chat"]
             if topic_id is None:
                 topic_id = call.form.get("top_msg_id")
@@ -1126,10 +1132,10 @@ class Deleter(loader.Module):
                 {"text": self.strings["btn_cancel"], "callback": self._cb_main_menu, "style": "primary"},
             ],
         ]
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _ih_wipe_chat_id(self, call: InlineCall, raw_id: str):
-        await call.edit(self.strings["fetching_chat"], reply_markup=[])
+        await self._edit_rich(call, self.strings["fetching_chat"], reply_markup=[])
         raw_id = raw_id.strip()
         target = raw_id
         if re.match(r"^-?\d+$", raw_id):
@@ -1138,7 +1144,8 @@ class Deleter(loader.Module):
             entity = await self._client.get_entity(target)
             await self._cb_wipe_confirm(call, target_chat=utils.get_chat_id(entity), topic_id=None)
         except Exception:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["wipe_chat_not_found"].format(chat=utils.escape_html(raw_id)),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_wipe_confirm, "style": "primary"}],
@@ -1165,9 +1172,10 @@ class Deleter(loader.Module):
         if task and not task.done():
             await call.answer(self.strings["wipe_running"], show_alert=True)
             return
-        await call.edit(self.strings["checking_access"], reply_markup=[])
+        await self._edit_rich(call, self.strings["checking_access"], reply_markup=[])
         if not await self._wipe_allowed(chat_id):
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["wipe_no_rights"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}]],
             )
@@ -1273,7 +1281,7 @@ class Deleter(loader.Module):
         markup = [[{"text": self.strings["btn_stop"], "callback": self._cb_wipe_stop, "args": (chat_id,), "style": "danger"}]]
         while True:
             try:
-                await call.edit(self._wipe_text("wipe_progress", state, spool), reply_markup=markup)
+                await self._edit_rich(call, self._wipe_text("wipe_progress", state, spool), reply_markup=markup)
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -1311,19 +1319,19 @@ class Deleter(loader.Module):
             ticker.cancel()
             text = self._wipe_text("wipe_done", state, spool, chat=utils.escape_html(title))
             try:
-                await call.edit(text, reply_markup=back)
+                await self._edit_rich(call, text, reply_markup=back)
             except Exception:
                 pass
             await self._send_log(text)
         except asyncio.CancelledError:
             try:
-                await call.edit(self._wipe_text("wipe_stopped", state, spool), reply_markup=back)
+                await self._edit_rich(call, self._wipe_text("wipe_stopped", state, spool), reply_markup=back)
             except Exception:
                 pass
         except Exception as e:
             logger.error("[Deleter] wipe error: %s", e)
             try:
-                await call.edit(self.strings["error"].format(error=utils.escape_html(str(e))), reply_markup=back)
+                await self._edit_rich(call, self.strings["error"].format(error=utils.escape_html(str(e))), reply_markup=back)
             except Exception:
                 pass
         finally:
@@ -1344,7 +1352,7 @@ class Deleter(loader.Module):
         args_list = args.split() if args else []
 
         if not args_list:
-            await self.inline.form(
+            await self._form_rich(
                 text=self.strings["main_menu"],
                 message=message,
                 reply_markup=self._main_markup(),
@@ -1378,7 +1386,7 @@ class Deleter(loader.Module):
             except Exception:
                 pass
 
-            await self.inline.form(
+            await self._form_rich(
                 text=self.strings["main_menu"],
                 message=message,
                 reply_markup=self._main_markup(),
@@ -1404,7 +1412,7 @@ class Deleter(loader.Module):
                 self._purger_save(chat_id, top, create=True)
             self._start_purger(chat_id)
 
-            form = await self.inline.form(
+            form = await self._form_rich(
                 text=self._purge_panel_text(chat_id),
                 message=message,
                 reply_markup=[
@@ -1761,6 +1769,16 @@ class Deleter(loader.Module):
             await message.client.send_message(
                 chat_id, self.strings["error"].format(error=str(e))
             )
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)
 
 
 setattr(Deleter, "del", Deleter._del_impl)

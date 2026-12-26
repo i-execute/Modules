@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 1, 1)
+__version__ = (2, 1, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -16,6 +16,7 @@ from telethon.tl.functions.account import UpdateProfileRequest, UpdateStatusRequ
 from telethon.tl.types import Message
 from telethon.errors import AuthKeyUnregisteredError, UserDeactivatedBanError
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -610,7 +611,8 @@ class Twin(loader.Module):
         )
 
     async def _cb_main_menu(self, call: InlineCall):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._format_main_text(),
             reply_markup=self._get_main_markup()
         )
@@ -633,7 +635,8 @@ class Twin(loader.Module):
             ],
         ]
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["session_menu"].format(status=status, info=info),
             reply_markup=markup
         )
@@ -674,7 +677,8 @@ class Twin(loader.Module):
             ],
         ]
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["settings_menu"].format(
                 nickname=nickname,
                 timezone=tz_str,
@@ -696,7 +700,8 @@ class Twin(loader.Module):
             ],
         ]
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["nickname_menu"].format(nickname=nickname),
             reply_markup=markup
         )
@@ -714,7 +719,8 @@ class Twin(loader.Module):
             ],
         ]
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["timezone_menu"].format(timezone=tz_str),
             reply_markup=markup
         )
@@ -731,7 +737,8 @@ class Twin(loader.Module):
             ],
         ]
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["text_menu"].format(text=text),
             reply_markup=markup
         )
@@ -754,7 +761,8 @@ class Twin(loader.Module):
             {"text": self.strings["btn_back"], "callback": self._cb_settings_menu, "style": "danger"}
         ])
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["media_menu"].format(status=status),
             reply_markup=markup
         )
@@ -797,7 +805,7 @@ class Twin(loader.Module):
     async def _replace_media(self, call, url):
         old_msg_id = self._get_saved_msg_id()
         if old_msg_id:
-            await call.edit(self.strings["media_updating"], reply_markup=[])
+            await self._edit_rich(call, self.strings["media_updating"], reply_markup=[])
             try:
                 old_msg = await self._client.get_messages("me", ids=old_msg_id)
                 if old_msg:
@@ -834,7 +842,8 @@ class Twin(loader.Module):
             {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}
         ])
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["triggers_menu"].format(count=count, triggers=triggers_text),
             reply_markup=markup
         )
@@ -875,22 +884,24 @@ class Twin(loader.Module):
         is_online = self._get_keep_online()
         
         if is_online:
-            await call.edit(self.strings["online_disabling"])
+            await self._edit_rich(call, self.strings["online_disabling"])
             self._set_keep_online(False)
             await self._stop_online_loop()
             await self._twin_client(UpdateStatusRequest(offline=True))
             await asyncio.sleep(1)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self._format_main_text(),
                 reply_markup=self._get_main_markup()
             )
         else:
-            await call.edit(self.strings["online_enabling"])
+            await self._edit_rich(call, self.strings["online_enabling"])
             await self._twin_client(UpdateStatusRequest(offline=False))
             self._set_keep_online(True)
             await self._start_online_loop()
             await asyncio.sleep(1)
-            await call.edit(
+            await self._edit_rich(
+                call,
                 text=self._format_main_text(),
                 reply_markup=self._get_main_markup()
             )
@@ -915,7 +926,7 @@ class Twin(loader.Module):
                 success = await self._connect_twin()
                 
                 if success:
-                    await self.inline.form(
+                    await self._form_rich(
                         text=self.strings["session_success"].format(
                             name=self._twin_me.first_name,
                             id=self._twin_me.id
@@ -941,9 +952,18 @@ class Twin(loader.Module):
             await utils.answer(message, self.strings["no_session"])
             return
         
-        await self.inline.form(
+        await self._form_rich(
             text=self._format_main_text(),
             message=message,
             reply_markup=self._get_main_markup(),
             silent=True,
         )
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

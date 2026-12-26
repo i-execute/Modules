@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -65,6 +65,7 @@ from telethon.tl.types import (
     MessageMediaPhoto,
 )
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -1024,7 +1025,7 @@ class Pic2Emoji(loader.Module):
         }
         await self._analyze(sess)
         text, markup = self._render(sess)
-        form = await self.inline.form(text=text, message=message, reply_markup=markup, silent=True)
+        form = await self._form_rich(text=text, message=message, reply_markup=markup, silent=True)
         if not form:
             return
         sess["form"] = form
@@ -1032,3 +1033,9 @@ class Pic2Emoji(loader.Module):
         while len(self._sessions) > 10:
             _, old = self._sessions.popitem(last=False)
             old["stop"].set()
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)

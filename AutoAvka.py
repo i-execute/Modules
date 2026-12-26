@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 3)
+__version__ = (1, 0, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AutoAvka/MetaBanner.jpeg
 
@@ -110,6 +110,7 @@ from datetime import datetime, timezone
 from telethon import functions, types
 from telethon.errors import FloodWaitError
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -544,7 +545,7 @@ class AutoAvka(loader.Module):
                 await asyncio.sleep(self.config["REQUEST_RETRY"])
 
     async def _testflight(self, call):
-        await call.edit(self.strings("testflight_wait"))
+        await self._edit_rich(call, self.strings("testflight_wait"))
         errors = []
         offline_data = await self._download_file(self.config["OFFLINE_AVKA_URL"])
         online_data = await self._download_file(self.config["ONLINE_AVKA_URL"])
@@ -567,14 +568,14 @@ class AutoAvka(loader.Module):
             await self._delete_avatars()
             self._set_started(True)
             await self._start_monitor()
-            await call.edit(self.strings("testflight_success"))
+            await self._edit_rich(call, self.strings("testflight_success"))
         elif offline_ok or online_ok:
             await self._delete_avatars()
             log = "\n".join(errors)
-            await call.edit(self.strings("testflight_partial").format(log))
+            await self._edit_rich(call, self.strings("testflight_partial").format(log))
         else:
             log = "\n".join(errors)
-            await call.edit(self.strings("testflight_fail").format(log))
+            await self._edit_rich(call, self.strings("testflight_fail").format(log))
 
     async def _cb_toggle(self, call):
         self._set_enabled(not self._get_enabled())
@@ -604,19 +605,20 @@ class AutoAvka(loader.Module):
             markup.append([{"text": toggle_text, "callback": self._cb_toggle, "style": toggle_style}])
         markup.append([{"text": self.strings("btn_select"), "callback": self._cb_select_session, "style": "primary"}])
         markup.append([{"text": self.strings("btn_cancel"), "callback": self._cb_cancel, "style": "danger"}])
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_select_session(self, call):
         await self._show_session_list(call, 0)
 
     async def _menu_sessions(self, call):
-        await call.edit(self.strings("sessions_loading"), reply_markup=[])
+        await self._edit_rich(call, self.strings("sessions_loading"), reply_markup=[])
         try:
             auths = await self._get_authorizations()
         except FloodWaitError:
             auths = []
         if not auths:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings("sessions_empty"),
                 reply_markup=[[{"text": self.strings("btn_back"), "callback": self._show_main_menu, "style": "primary"}]],
             )
@@ -648,7 +650,7 @@ class AutoAvka(loader.Module):
             markup.append(nav_row)
 
         markup.append([{"text": self.strings("btn_cancel"), "callback": self._show_main_menu, "style": "danger"}])
-        await call.edit(self.strings("session_list_title"), reply_markup=markup)
+        await self._edit_rich(call, self.strings("session_list_title"), reply_markup=markup)
 
     async def _cb_session_page(self, call, page):
         await self._show_session_list(call, page)
@@ -664,7 +666,8 @@ class AutoAvka(loader.Module):
                 break
 
         if not target:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings("session_missing"),
                 reply_markup=[[{"text": self.strings("btn_back"), "callback": self._cb_select_session, "style": "primary"}]],
             )
@@ -695,7 +698,7 @@ class AutoAvka(loader.Module):
             [{"text": self.strings("btn_cancel"), "callback": self._cb_cancel, "style": "danger"}],
         ]
 
-        await call.edit(self.strings("session_info_title").format(utils.escape_html(info)), reply_markup=markup)
+        await self._edit_rich(call, self.strings("session_info_title").format(utils.escape_html(info)), reply_markup=markup)
 
     async def _cb_confirm_select(self, call, session_hash):
         self._set_session_hash(session_hash)
@@ -721,7 +724,7 @@ class AutoAvka(loader.Module):
             markup.append([{"text": toggle_text, "callback": self._cb_toggle, "style": toggle_style}])
         markup.append([{"text": self.strings("btn_select"), "callback": self._cb_select_session, "style": "primary"}])
         markup.append([{"text": self.strings("btn_cancel"), "callback": self._cb_cancel, "style": "danger"}])
-        await self.inline.form(text=text, message=message, reply_markup=markup, silent=True)
+        await self._form_rich(text=text, message=message, reply_markup=markup, silent=True)
 
     @loader.command(
         ru_doc="Скачать и показать аватарки",
@@ -757,3 +760,13 @@ class AutoAvka(loader.Module):
             files.append(f)
 
         await self._client.send_file(message.chat_id, files, caption=self.strings("avatars_sent"))
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)

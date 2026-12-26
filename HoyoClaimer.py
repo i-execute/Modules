@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 2)
+__version__ = (1, 2, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -21,6 +21,7 @@ import aiohttp
 from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
 from telethon.tl.types import InputMediaWebPage
 
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -1037,7 +1038,7 @@ class HoyoClaimer(loader.Module):
             return
         if raw is None:
             text, markup = self._menu()
-            await self.inline.form(text=text, message=message, reply_markup=markup, silent=True)
+            await self._form_rich(text=text, message=message, reply_markup=markup, silent=True)
             return
         status = await utils.answer(message, self.strings["reading"])
         cookies, domains, kind = parse_cookies(raw)
@@ -1098,7 +1099,7 @@ class HoyoClaimer(loader.Module):
             [{"text": self.strings["btn_claim"], "callback": self._cb_claim, "args": (uid,), "style": "success"}],
             [{"text": self.strings["btn_menu"], "callback": self._cb_menu, "style": "primary"}],
         ]
-        await self.inline.form(
+        await self._form_rich(
             text=self._s("updated" if existed else "added", **fields),
             message=status,
             reply_markup=markup,
@@ -1343,7 +1344,7 @@ class HoyoClaimer(loader.Module):
 
     async def _cb_menu(self, call: InlineCall):
         text, markup = self._menu()
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_toggle(self, call: InlineCall):
         self.config["AUTO_CLAIM"] = not self.config["AUTO_CLAIM"]
@@ -1354,15 +1355,15 @@ class HoyoClaimer(loader.Module):
             await call.answer(self.strings["not_found"], show_alert=True)
             return
         text, markup = self._account_view(uid)
-        await call.edit(text, reply_markup=markup)
+        await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_claim_all(self, call: InlineCall):
         if self._claim_lock.locked():
             await call.answer(self.strings["busy"], show_alert=True)
             return
-        await call.edit(self.strings["claiming"])
+        await self._edit_rich(call, self.strings["claiming"])
         text = await self._claim_all()
-        await call.edit(text, reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_menu}]])
+        await self._edit_rich(call, text, reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_menu}]])
 
     async def _cb_claim(self, call: InlineCall, uid):
         if uid not in self._acc:
@@ -1371,9 +1372,9 @@ class HoyoClaimer(loader.Module):
         if self._claim_lock.locked():
             await call.answer(self.strings["busy"], show_alert=True)
             return
-        await call.edit(self.strings["claiming"])
+        await self._edit_rich(call, self.strings["claiming"])
         text = await self._claim_all(only=[uid])
-        await call.edit(text, reply_markup=self._back(uid))
+        await self._edit_rich(call, text, reply_markup=self._back(uid))
 
     async def _cb_status(self, call: InlineCall, uid):
         if uid not in self._acc:
@@ -1403,7 +1404,8 @@ class HoyoClaimer(loader.Module):
                 ))
             except Exception as e:
                 lines.append(self._s("info_err", game=GAME_NAMES[game], error=_esc(self._err(e)[:200])))
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._s("info_title", nick=_esc(acc["nick"]), lines="\n".join(lines)),
             reply_markup=self._back(uid),
         )
@@ -1432,7 +1434,8 @@ class HoyoClaimer(loader.Module):
             except Exception as e:
                 lines = self._s("st_error", error=_esc(self._err(e)[:200]))
             blocks.append(self._s("history_block", game=GAME_NAMES[game], lines=lines))
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._s("history_title", nick=_esc(acc["nick"]), blocks="\n".join(blocks)),
             reply_markup=self._back(uid),
         )
@@ -1442,7 +1445,8 @@ class HoyoClaimer(loader.Module):
             await call.answer(self.strings["not_found"], show_alert=True)
             return
         acc = self._acc[uid]
-        await call.edit(
+        await self._edit_rich(
+            call,
             self._s("confirm_delete", nick=_esc(acc["nick"]), hid=acc["hid"]),
             reply_markup=[[
                 {"text": self.strings["btn_confirm"], "callback": self._cb_delete_ok, "args": (uid,), "style": "danger"},
@@ -1457,3 +1461,13 @@ class HoyoClaimer(loader.Module):
             await self._log(self._s("log_deleted", nick=_esc(acc["nick"]), hid=acc["hid"]))
         await call.answer(self.strings["deleted"])
         await self._cb_menu(call)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _form_rich(self, *, text, **kwargs):
+        return await self.inline.form(text=text, rich_message=self._rich_message(text), **kwargs)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        return await call.edit(rich_message=self._rich_message(text), **kwargs)
