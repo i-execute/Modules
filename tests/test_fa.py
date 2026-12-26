@@ -40,7 +40,7 @@ def test_promote_flow(monkeypatch, arg):
         form = m.inline.form.return_value
         assert m.inline.form.await_args.kwargs["force_me"]
         form.sender_id = 1
-        assert "A &amp; B" in form.edit.await_args.args[0]
+        assert "A &amp; B" in form.edit.await_args.kwargs["rich_message"].html
         rows = form.edit.await_args.kwargs["reply_markup"]
         if not arg:
             assert [len(row[0]["args"][4]) for row in rows[:3]] == [1, 3, 5]
@@ -105,14 +105,43 @@ def test_promote_custom_title(language):
         call.edit.assert_not_awaited()
         call.sender_id = 1
         await edit["handler"](call, "x" * 17, *edit["args"])
-        assert m.strings["title_error"] in call.edit.await_args.args[0]
+        assert m.strings["title_error"] in call.edit.await_args.kwargs["rich_message"].html
         await edit["handler"](call, "A & B", *edit["args"])
-        assert "A &amp; B" in call.edit.await_args.args[0]
+        assert "A &amp; B" in call.edit.await_args.kwargs["rich_message"].html
         toggle = buttons()[1]
         await toggle["callback"](call, *toggle["args"])
         grant = next(b for b in buttons() if b.get("callback") == m._grant)
         await grant["callback"](call, *grant["args"])
         request = m._client.await_args.args[0]
         assert request.rank == "A & B" and request.admin_rights.delete_messages and request.admin_rights.ban_users
+
+    asyncio.run(scenario())
+
+def test_full_admin_includes_group_rights_without_anonymity():
+    async def scenario():
+        module, _ = await setup()
+        chat_id = -1000000000042
+        allowed, error = await module._grantable(chat_id, 77)
+        assert not error
+        rights = tl.ChatAdminRights()
+        expected = {
+            "manage_ranks", "post_stories", "edit_stories",
+            "delete_stories", "manage_welcome_messages",
+        }
+        assert {name for name in expected if hasattr(rights, name)} <= set(allowed)
+        assert "anonymous" not in allowed
+        _, rows = module._promotion(chat_id, 77, "User", allowed, None)
+        full = next(b for row in rows for b in row if b["text"] == module.strings["full_admin"])
+        call = AsyncMock()
+        call.sender_id = 1
+        await full["callback"](call, *full["args"])
+        rows = call.edit.await_args.kwargs["reply_markup"]
+        grant = next(b for row in rows for b in row if b.get("callback") == module._grant)
+        await grant["callback"](call, *grant["args"])
+        request = module._client.await_args.args[0]
+        assert isinstance(request, fa.EditAdminRequest)
+        assert request.admin_rights.anonymous is False
+        assert all(getattr(request.admin_rights, name) for name in allowed)
+        assert bytes(request)
 
     asyncio.run(scenario())
