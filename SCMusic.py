@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 3)
+__version__ = (2, 2, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
@@ -275,8 +275,8 @@ class SCMusic(loader.Module):
         "scs_via_query": "Via query",
         "scs_enter_link": "Enter SoundCloud link:",
         "scs_enter_query": "Enter search query:",
-        "btn_left": "«",
-        "btn_right": "»",
+        "btn_left": "\u2b05\ufe0f",
+        "btn_right": "\u27a1\ufe0f",
     }
 
     strings_ru = {
@@ -298,8 +298,8 @@ class SCMusic(loader.Module):
         "scs_via_query": "По запросу",
         "scs_enter_link": "Введите ссылку на SoundCloud:",
         "scs_enter_query": "Введите поисковый запрос:",
-        "btn_left": "«",
-        "btn_right": "»",
+        "btn_left": "\u2b05\ufe0f",
+        "btn_right": "\u27a1\ufe0f",
     }
 
     def __init__(self):
