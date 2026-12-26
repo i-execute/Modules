@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 6)
+__version__ = (1, 0, 7)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -262,7 +262,11 @@ class Voices(loader.Module):
         is_forum = await self._is_forum_chat(message)
         topic_id = self._get_topic_id(message) if is_forum else None
 
-        status = await utils.answer(message, self._s("processing"))
+        progress = self._s("processing")
+        status = await utils.answer(
+            message, progress,
+            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+        ) or message
 
         work_dir = _tmp_job(self._mk_tmp_dir())
         ext = _get_ext(reply)

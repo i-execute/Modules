@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 2)
+__version__ = (1, 1, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -243,10 +243,11 @@ class ServerlessChecker(loader.Module):
                 return
             parsed.append(target)
 
+        progress = self.strings["checking"].format(count=len(parsed))
         status = await utils.answer(
-            message,
-            self.strings["checking"].format(count=len(parsed)),
-        )
+            message, progress,
+            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+        ) or message
 
         resolved = []
         for target in parsed:

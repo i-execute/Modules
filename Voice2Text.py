@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -118,7 +118,11 @@ class Voice2Text(loader.Module):
         if not self._pick_media_type(reply):
             await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["wrong_media"].replace("\n", "<br>"), noautolink=True))
             return
-        message = await utils.answer(message, self.strings["working"])
+        progress = self.strings["working"]
+        message = await utils.answer(
+            message, progress,
+            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+        ) or message
         try:
             text = await self._transcribe_msg(reply)
         except Exception as e:

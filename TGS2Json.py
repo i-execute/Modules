@@ -2,11 +2,12 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 1)
+__version__ = (1, 0, 2)
 # meta developer: Execute_forge.t.me
 
 import gzip
 import io
+from html import escape
 import json
 
 from telethon.tl.types import Message
@@ -116,7 +117,11 @@ class TGS2Json(loader.Module):
             await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_doc"].replace("\n", "<br>"), noautolink=True))
             return
 
-        status = await utils.answer(message, self.strings["loading"])
+        progress = self.strings["loading"]
+        status = await utils.answer(
+            message, progress,
+            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+        ) or message
 
         try:
             data = await self._client.download_media(reply, bytes)
@@ -130,7 +135,7 @@ class TGS2Json(loader.Module):
         try:
             json_bytes = _tgs_bytes_to_json_bytes(data)
         except Exception as e:
-            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_not_tgs"].format(error=str(e)).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_not_tgs"].format(error=escape(str(e))).replace("\n", "<br>"), noautolink=True))
             return
 
         base_name = "animation"
@@ -168,7 +173,11 @@ class TGS2Json(loader.Module):
             await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_doc"].replace("\n", "<br>"), noautolink=True))
             return
 
-        status = await utils.answer(message, self.strings["loading"])
+        progress = self.strings["loading"]
+        status = await utils.answer(
+            message, progress,
+            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+        ) or message
 
         try:
             data = await self._client.download_media(reply, bytes)
@@ -182,7 +191,7 @@ class TGS2Json(loader.Module):
         try:
             tgs_bytes = _json_bytes_to_tgs_bytes(data)
         except Exception as e:
-            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_not_json"].format(error=str(e)).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_not_json"].format(error=escape(str(e))).replace("\n", "<br>"), noautolink=True))
             return
 
         base_name = "animation"
