@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 7)
+__version__ = (4, 2, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -1969,10 +1969,9 @@ class Grabber(loader.Module):
                 except Exception as e:
                     err_text = str(e)[:150]
                     try:
-                        await self._bot.edit_message(
+                        await self._edit_rich_status(
                             chat_id, msg_id,
-                            self.strings["grab_failed"].format(error=err_text[:1024]),
-                            parse_mode="html",
+                            self.strings["grab_failed"].format(error=_escape_html(err_text)),
                         )
                     except Exception:
                         pass
@@ -2138,7 +2137,9 @@ class Grabber(loader.Module):
 
         await self._set_reaction(ev, self.strings["react_ok"])
         topic_id = self._get_topic_id(ev) if not is_private else None
-        msg = await ev.reply(self.strings["analyzing"], parse_mode="html")
+        msg = await self._send_bot_panel(chat_id, self.strings["analyzing"], ev.id, topic_id)
+        if not msg:
+            return
 
         try:
             info = await self._get_info(link)
@@ -2168,6 +2169,18 @@ class Grabber(loader.Module):
                 await self._edit_bot_panel(msg, self.strings["grab_failed"].format(error=_escape_html(str(e)[:1024])))
             except Exception:
                 pass
+
+    async def _send_bot_panel(self, chat_id, text, reply_to=None, topic_id=None):
+        bot = self._bot
+        peer = await bot.get_input_entity(chat_id)
+        plain, entities = await bot._parse_message_text(text, "html")
+        reply = tl.InputReplyToMessage(reply_to or topic_id, top_msg_id=topic_id) if reply_to or topic_id else None
+        request = functions.messages.SendMessageRequest(
+            peer, plain, no_webpage=True, entities=entities, reply_to=reply,
+            rich_message=self._rich_menu(text),
+        )
+        result = await bot(request)
+        return bot._get_response_message(request, result, peer)
 
     async def _edit_bot_panel(self, target, text, buttons=None):
         msg_id = getattr(target, "message_id", None) or target.id
@@ -2749,25 +2762,25 @@ class Grabber(loader.Module):
             return sent_msg
 
         if filesize > USER_LIMIT:
-            await self._bot.send_message(
+            await self._send_bot_panel(
                 chat_id, self.strings["too_large_over_limit"].format(size_mb=filesize),
-                parse_mode="html",
+                topic_id=reply_to_topic,
             )
             return None
 
         me = await self._client.get_me()
         if not getattr(me, "premium", False):
-            await self._bot.send_message(
+            await self._send_bot_panel(
                 chat_id, self.strings["too_large_no_premium"].format(size_mb=filesize),
-                parse_mode="html",
+                topic_id=reply_to_topic,
             )
             return None
 
         asset_channel = self._db.get("heroku.forums", "channel_id", None)
         if not asset_channel or not self._grabber_topic_id:
-            await self._bot.send_message(
+            await self._send_bot_panel(
                 chat_id, self.strings["too_large_no_premium"].format(size_mb=filesize),
-                parse_mode="html",
+                topic_id=reply_to_topic,
             )
             return None
 
