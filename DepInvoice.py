@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 1)
+__version__ = (2, 0, 2)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
 
@@ -75,6 +75,7 @@ class DepInvoice(loader.Module):
             "<blockquote>Example: <code>{prefix}refund 123456789 charge_abc123</code></blockquote>"
         ),
         
+        "refund_progress": "<b>Processing refund...</b>",
         "refund_success": "<blockquote><b>Success:</b> Refund completed successfully.</blockquote>",
         
         "refund_error": (
@@ -134,6 +135,7 @@ class DepInvoice(loader.Module):
             "<blockquote>Пример: <code>{prefix}refund 123456789 charge_abc123</code></blockquote>"
         ),
         
+        "refund_progress": "<b>Выполняю возврат...</b>",
         "refund_success": "<blockquote><b>Успешно:</b> Возврат выполнен успешно.</blockquote>",
         
         "refund_error": (
@@ -362,11 +364,9 @@ class DepInvoice(loader.Module):
             return
         try:
             await _retry_topic_send(
-                lambda: self.inline.bot.send_message(
+                lambda: self.inline.bot.send_rich_message(
                     int(f"-100{self._asset_channel}"),
-                    text,
-                    disable_web_page_preview=True,
-                    parse_mode="HTML",
+                    rich_message=InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True),
                     message_thread_id=self._logger_topic.id,
                 ),
                 self._refresh_invoice_topic,
@@ -408,15 +408,19 @@ class DepInvoice(loader.Module):
             await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["refund_invalid_args"].replace("\n", "<br>"), noautolink=True))
             return
         charge_id = args[1].strip()
-        status_msg = await utils.answer(message, "<blockquote><b>Processing refund...</b></blockquote>")
+        progress = self.strings["refund_progress"]
+        status_msg = await utils.answer(
+            message, progress,
+            rich_message=InputRichMessageHTML(progress, noautolink=True),
+        ) or message
         success, error = await self._refund_via_api(user_id, charge_id)
         if success:
             await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["refund_success"].replace("\n", "<br>"), noautolink=True))
-            await self._send_log(self.strings["log_refund_success"].format(user_id=user_id, charge_id=charge_id))
+            await self._send_log(self.strings["log_refund_success"].format(user_id=user_id, charge_id=utils.escape_html(charge_id)))
         else:
             await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["refund_error"].format(error=utils.escape_html(str(error))).replace("\n", "<br>"), noautolink=True))
             await self._send_log(self.strings["log_refund_error"].format(
-                user_id=user_id, charge_id=charge_id, error=utils.escape_html(str(error))
+                user_id=user_id, charge_id=utils.escape_html(charge_id), error=utils.escape_html(str(error))
             ))
 
     def _get_invoice_text(self, field: str, stars: int) -> str:

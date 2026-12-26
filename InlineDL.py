@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 7)
+__version__ = (3, 5, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -2241,7 +2241,11 @@ class InlineDL(loader.Module):
     )
     async def dlupd(self, message):
         """Update yt-dlp to the latest version"""
-        message = await utils.answer(message, self.strings["upd_running"])
+        progress = self.strings["upd_running"]
+        message = await utils.answer(
+            message, progress,
+            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+        ) or message
         old = yt_dlp.version.__version__
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "pip", "install", "-U", "-q", "yt-dlp",
