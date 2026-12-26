@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 1)
+__version__ = (1, 5, 2)
 # meta developer: Execute_forge.t.me
 
 import random
@@ -87,7 +87,9 @@ def _fmt_duration(seconds):
 
 
 PROMOTE_RIGHTS = ("delete_messages", "ban_users", "pin_messages", "invite_users", "manage_call",
-                  "manage_topics", "change_info", "add_admins")
+                  "manage_topics", "change_info", "add_admins", "manage_ranks",
+                  "post_stories", "edit_stories", "delete_stories", "manage_welcome_messages",
+                  "manage_linked_peers")
 
 
 @loader.tds
@@ -99,7 +101,8 @@ class FA(loader.Module):
         "supergroup": "<b>Supergroups only</b>",
         "already_admin": "<b>Already an administrator</b>",
         "promoting": "Promote",
-        "permissions": "Delete messages|Ban users|Pin|Invite|Calls|Topics|Chat info|Add admins",
+        "permissions": "Delete messages|Ban users|Pin|Invite|Calls|Topics|Chat info|Add admins|Edit member tags|Post stories|Edit stories|Delete stories|Welcome messages|Linked chats",
+        "full_admin": "Full admin without anonymity",
         "ranks": "Helper|Moderator|Manager",
         "custom": "Custom",
         "choose_rights": "Permissions",
@@ -239,7 +242,8 @@ class FA(loader.Module):
         "supergroup": "<b>Нужна супергруппа</b>",
         "already_admin": "<b>Уже администратор</b>",
         "promoting": "Назначение",
-        "permissions": "Удалять сообщения|Блокировки|Закрепление|Приглашения|Звонки|Темы|Инфо чата|Назначение админов",
+        "permissions": "Удалять сообщения|Блокировки|Закрепление|Приглашения|Звонки|Темы|Инфо чата|Назначение админов|Теги участников|Публикация историй|Редактирование историй|Удаление историй|Приветствия|Связанные чаты",
+        "full_admin": "Все права без анонимности",
         "ranks": "Помощник|Модератор|Управляющий",
         "custom": "Выбрать права",
         "choose_rights": "Права",
@@ -800,9 +804,12 @@ class FA(loader.Module):
             return (), "ineligible"
         if member.is_admin or member.is_creator:
             return (), "already_admin"
+        supported = ChatAdminRights()
         allowed = tuple(
             name for name in PROMOTE_RIGHTS
-            if (name != "manage_topics" or chat.forum) and (chat.creator or getattr(rights, name, False))
+            if hasattr(supported, name)
+            and (name != "manage_topics" or chat.forum)
+            and (chat.creator or getattr(rights, name, False))
         )
         return allowed, None if allowed else "no_rights"
 
@@ -824,6 +831,7 @@ class FA(loader.Module):
                 seen.add(grants)
                 rows.append([{"text": title, "callback": self._promote_menu, "args": (*args, grants, rank)}])
                 text += f"\n<blockquote><b>{title}</b> · {', '.join(labels[k] for k in grants)}</blockquote>"
+            rows.append([{"text": t["full_admin"], "callback": self._promote_menu, "args": (*args, allowed, rank)}])
             rows.append([{"text": t["custom"], "callback": self._promote_menu, "args": (*args, (), rank)}])
         else:
             text += f"\n<blockquote>{t['choose_rights']} · <b>{len(selected)}/{len(allowed)}</b></blockquote>"
@@ -877,7 +885,7 @@ class FA(loader.Module):
                 if error or not set(selected).issubset(allowed):
                     return await self._edit_rich(call, self.strings[error or "no_rights"], reply_markup=[])
                 user = await self._client.get_entity(uid)
-                rights = ChatAdminRights(**dict.fromkeys(selected, True))
+                rights = ChatAdminRights(anonymous=False, **dict.fromkeys(selected, True))
                 await self._client(EditAdminRequest(chat_id, user, rights, rank))
         except Exception as exc:
             return await self._edit_rich(call, self.strings["fail"].format(error=_escape(type(exc).__name__)), reply_markup=[])
