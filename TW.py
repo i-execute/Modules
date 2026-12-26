@@ -2,16 +2,15 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 1)
+__version__ = (2, 0, 2)
 # meta developer: Execute_forge.t.me
 
-import asyncio
 import html
 import logging
 import re
 
 from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
-from telethon.tl.types import InputMediaWebPage, Message
+from telethon.tl.types import InputMediaWebPage, InputRichMessageHTML, Message
 
 from .. import loader, utils
 
@@ -46,8 +45,6 @@ class TW(loader.Module):
         "off_label": "OFF",
         "toggle_notify_tags": "Tag watcher",
         "toggle_pm_autoread": "Auto-read DMs",
-        "trans_on": "<b>Turning ON: {what}</b>\n<blockquote>Please wait...</blockquote>",
-        "trans_off": "<b>Turning OFF: {what}</b>\n<blockquote>Please wait...</blockquote>",
         "btn_close": "Close",
         "greeting": (
             "<blockquote><b>TW is ready</b></blockquote>\n<blockquote>Mentions: <b>{mentions}</b>\nAuto-read DMs: <b>{pm}</b>\n<b>Settings:</b> <code>{prefix}tw</code>\nEverything works</blockquote>"
@@ -93,8 +90,6 @@ class TW(loader.Module):
         "off_label": "ВЫКЛ",
         "toggle_notify_tags": "Тэгвотчер",
         "toggle_pm_autoread": "Авторид ЛС",
-        "trans_on": "<b>Включаю: {what}</b>\n<blockquote>Подождите...</blockquote>",
-        "trans_off": "<b>Выключаю: {what}</b>\n<blockquote>Подождите...</blockquote>",
         "btn_close": "Закрыть",
         "greeting": (
             "<blockquote><b>TW готов к работе</b></blockquote>\n<blockquote>Упоминания: <b>{mentions}</b>\nАвто-прочтение ЛС: <b>{pm}</b>\n<b>Настройки:</b> <code>{prefix}tw</code>\nВсё работает</blockquote>"
@@ -261,8 +256,10 @@ class TW(loader.Module):
 
     def _main_markup(self):
         return [
-            [self._toggle_button("NOTIFY_TAGS", "toggle_notify_tags")],
-            [self._toggle_button("PM_AUTOREAD", "toggle_pm_autoread")],
+            [
+                self._toggle_button("NOTIFY_TAGS", "toggle_notify_tags"),
+                self._toggle_button("PM_AUTOREAD", "toggle_pm_autoread"),
+            ],
             [{"text": self.strings["btn_close"], "action": "close", "style": "primary"}],
         ]
 
@@ -305,10 +302,8 @@ class TW(loader.Module):
             return
         turning_on = not bool(self.config[key])
         what = self.strings[allowed[key]]
-        await call.edit((self.strings["trans_on"] if turning_on else self.strings["trans_off"]).format(what=what))
-        await asyncio.sleep(0.8)
         self.config[key] = turning_on
-        await call.edit(self._panel_text(), reply_markup=self._main_markup())
+        await call.edit(rich_message=self._rich_panel(), reply_markup=self._main_markup())
         await self._log_event(
             self.strings["log_toggle"].format(
                 name=self._log_safe(what),
@@ -316,10 +311,13 @@ class TW(loader.Module):
             )
         )
 
+    def _rich_panel(self):
+        return InputRichMessageHTML(self._panel_text().replace("\n", "<br>"), noautolink=True)
+
     @loader.command(ru_doc="Открыть панель управления Tag Watcher", en_doc="Open Tag Watcher controls")
     async def tw(self, message: Message):
         """Open Tag Watcher controls"""
-        await self.inline.form(text=self._panel_text(), message=message, reply_markup=self._main_markup(), silent=True)
+        await self.inline.form(text=self._panel_text(), rich_message=self._rich_panel(), message=message, reply_markup=self._main_markup(), silent=True)
 
     @loader.watcher("only_pm")
     async def pm_reader(self, message: Message):

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 
 try:
@@ -99,6 +99,8 @@ from datetime import datetime, timezone
 
 from telethon import functions
 from telethon.errors import FloodWaitError
+from telethon.tl.types import InputRichMessageHTML
+from html import escape
 
 from .. import loader, utils
 from ..inline.types import InlineCall
@@ -295,17 +297,25 @@ class SessionKiller(loader.Module):
         end = min(start + SESSIONS_PER_PAGE, total)
         page_sessions = sessions[start:end]
 
-        rows = []
+        buttons = []
         for i, auth in enumerate(page_sessions):
             label = auth.app_name or self.strings["unknown"]
             if auth.current:
                 label = f"☆ {label}"
-            rows.append([{
+            buttons.append({
                 "text": label[:32],
                 "callback": self._cb_session_detail,
                 "args": (start + i,),
                 "style": "primary",
-            }])
+            })
+
+        rows = []
+        offset = 0
+        while offset < len(buttons):
+            remaining = len(buttons) - offset
+            width = 2 if remaining == 4 else min(3, remaining)
+            rows.append(buttons[offset:offset + width])
+            offset += width
 
         nav_row = []
         if page > 0:
@@ -328,13 +338,13 @@ class SessionKiller(loader.Module):
 
     def _fmt_session_detail(self, auth) -> str:
         return self.strings["session_detail"].format(
-            app_name=auth.app_name or self.strings["unknown"],
-            device_model=auth.device_model or self.strings["unknown"],
-            platform=auth.platform or self.strings["unknown"],
-            system_version=auth.system_version or self.strings["unknown"],
+            app_name=escape(auth.app_name or self.strings["unknown"]),
+            device_model=escape(auth.device_model or self.strings["unknown"]),
+            platform=escape(auth.platform or self.strings["unknown"]),
+            system_version=escape(auth.system_version or self.strings["unknown"]),
             api_id=auth.api_id,
-            country=auth.country or self.strings["unknown"],
-            ip=auth.ip or self.strings["unknown"],
+            country=escape(auth.country or self.strings["unknown"]),
+            ip=escape(auth.ip or self.strings["unknown"]),
             last_active=self._fmt_date(auth.date_active),
             date_created=self._fmt_date(auth.date_created),
             current=self.strings["yes"] if auth.current else self.strings["no"],
@@ -356,6 +366,13 @@ class SessionKiller(loader.Module):
         }])
         return rows
 
+    @staticmethod
+    def _rich_panel(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _edit_panel(self, call, text, reply_markup=None):
+        await call.edit(rich_message=self._rich_panel(text), reply_markup=reply_markup or [])
+
     async def _cb_close(self, call: InlineCall):
         await call.delete()
 
@@ -364,7 +381,7 @@ class SessionKiller(loader.Module):
             await call.answer()
             return
         self._state["page"] -= 1
-        await call.edit(self._fmt_list(), reply_markup=self._get_list_markup())
+        await self._edit_panel(call, self._fmt_list(), reply_markup=self._get_list_markup())
 
     async def _cb_page_right(self, call: InlineCall):
         total = len(self._state["sessions"])
@@ -373,10 +390,10 @@ class SessionKiller(loader.Module):
             await call.answer()
             return
         self._state["page"] += 1
-        await call.edit(self._fmt_list(), reply_markup=self._get_list_markup())
+        await self._edit_panel(call, self._fmt_list(), reply_markup=self._get_list_markup())
 
     async def _cb_back_list(self, call: InlineCall):
-        await call.edit(self._fmt_list(), reply_markup=self._get_list_markup())
+        await self._edit_panel(call, self._fmt_list(), reply_markup=self._get_list_markup())
 
     async def _cb_session_detail(self, call: InlineCall, session_index: int):
         sessions = self._state["sessions"]
@@ -384,7 +401,8 @@ class SessionKiller(loader.Module):
             await call.answer()
             return
         auth = sessions[session_index]
-        await call.edit(
+        await self._edit_panel(
+            call,
             self._fmt_session_detail(auth),
             reply_markup=self._get_detail_markup(session_index, auth.current),
         )
@@ -397,13 +415,14 @@ class SessionKiller(loader.Module):
         auth = sessions[session_index]
 
         if auth.current:
-            await call.edit(
+            await self._edit_panel(
+                call,
                 self.strings["current_session"],
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_list, "style": "primary"}]],
             )
             return
 
-        await call.edit(self.strings["killing"])
+        await self._edit_panel(call, self.strings["killing"])
 
         try:
             await self._client(
@@ -415,17 +434,19 @@ class SessionKiller(loader.Module):
                 total_pages = max(1, (total + SESSIONS_PER_PAGE - 1) // SESSIONS_PER_PAGE)
                 if self._state["page"] >= total_pages:
                     self._state["page"] = total_pages - 1
-            await call.edit(
+            await self._edit_panel(
+                call,
                 self.strings["killed"].format(
-                    app_name=auth.app_name or self.strings["unknown"],
-                    device_model=auth.device_model or self.strings["unknown"],
+                    app_name=escape(auth.app_name or self.strings["unknown"]),
+                    device_model=escape(auth.device_model or self.strings["unknown"]),
                 ),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_list, "style": "primary"}]],
             )
         except Exception as e:
             logger.error(f"[SessionKiller] ResetAuthorization error: {e}")
-            await call.edit(
-                self.strings["kill_error"].format(error=str(e)[:200]),
+            await self._edit_panel(
+                call,
+                self.strings["kill_error"].format(error=escape(str(e)[:200])),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_list, "style": "primary"}]],
             )
 
@@ -457,6 +478,7 @@ class SessionKiller(loader.Module):
 
         await self.inline.form(
             text=self._fmt_list(),
+            rich_message=self._rich_panel(self._fmt_list()),
             message=message,
             reply_markup=self._get_list_markup(),
             silent=True,
