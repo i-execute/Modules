@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (5, 0, 1)
+__version__ = (5, 0, 2)
 # meta developer: Execute_forge.t.me
 
 from copy import deepcopy
@@ -586,8 +586,13 @@ class Note(loader.Module):
             page = min(menu["page"], max(0, (len(items) - 1) // PAGE_SIZE))
             menu["page"] = page
             start = page * PAGE_SIZE
-            for index in range(start, min(start + PAGE_SIZE, len(items))):
-                rows.append([make(index, items[index])])
+            buttons = [make(index, items[index]) for index in range(start, min(start + PAGE_SIZE, len(items)))]
+            offset = 0
+            while offset < len(buttons):
+                remaining = len(buttons) - offset
+                width = 2 if remaining == 4 else min(3, remaining)
+                rows.append(buttons[offset:offset + width])
+                offset += width
             if not items:
                 lines.append(t["empty"])
             if len(items) > PAGE_SIZE:

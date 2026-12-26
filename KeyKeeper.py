@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 0, 2)
+__version__ = (4, 0, 3)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -714,6 +714,17 @@ class KeyKeeper(loader.Module):
             keys=self._total_keys(),
         )
 
+    @staticmethod
+    def _list_rows(buttons):
+        rows = []
+        offset = 0
+        while offset < len(buttons):
+            remaining = len(buttons) - offset
+            width = 2 if remaining == 4 else min(3, remaining)
+            rows.append(buttons[offset:offset + width])
+            offset += width
+        return rows
+
     def _markup_main(self) -> list:
         return [
             [
@@ -809,10 +820,11 @@ class KeyKeeper(loader.Module):
             )
             handler = self._cb_model_selected_change
 
-        rows = []
+        buttons = []
         for m in chunk:
-            rows.append([{"text": m, "callback": handler, "args": (pending_id, m), "style": "primary"}])
+            buttons.append({"text": m, "callback": handler, "args": (pending_id, m), "style": "primary"})
 
+        rows = self._list_rows(buttons)
         nav_row = []
         if page > 0:
             nav_row.append({"text": self.strings["btn_left"], "callback": self._cb_model_page, "args": (pending_id, page - 1, mode), "style": "primary"})
@@ -894,16 +906,17 @@ class KeyKeeper(loader.Module):
         start = page * ITEMS_PER_PAGE
         chunk = self._providers[start:start + ITEMS_PER_PAGE]
 
-        rows = []
+        buttons = []
         for p in chunk:
             key_count = len(p.get("keys", []))
-            rows.append([{
+            buttons.append({
                 "text": f"{p['name']} ({key_count})",
                 "callback": self._cb_provider_menu,
                 "args": (p["id"],),
                 "style": "primary",
-            }])
+            })
 
+        rows = self._list_rows(buttons)
         nav_row = []
         if page > 0:
             nav_row.append({"text": self.strings["btn_left"], "callback": self._cb_providers_list, "args": (page - 1,), "style": "primary"})
@@ -1083,18 +1096,19 @@ class KeyKeeper(loader.Module):
         start = page * ITEMS_PER_PAGE
         chunk = keys[start:start + ITEMS_PER_PAGE]
 
-        rows = []
+        buttons = []
         for k in chunk:
             num = k.get("num")
             masked = _mask(k.get("value", ""))
             status = self._status_label(k.get("status", ""))
-            rows.append([{
+            buttons.append({
                 "text": f"#{num} {masked} [{status}]",
                 "callback": self._cb_key_detail,
                 "args": (pid, num),
                 "style": "primary",
-            }])
+            })
 
+        rows = self._list_rows(buttons)
         nav_row = []
         if page > 0:
             nav_row.append({"text": self.strings["btn_left"], "callback": self._cb_keys_list, "args": (pid, page - 1), "style": "primary"})
