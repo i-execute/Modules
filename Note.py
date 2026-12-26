@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (5, 0, 2)
+__version__ = (5, 0, 3)
 # meta developer: Execute_forge.t.me
 
 from copy import deepcopy
@@ -629,7 +629,6 @@ class Note(loader.Module):
             )
             if self._total_notes():
                 row("existing", "open", "pick")
-            row("choose_folder", "open", "folders")
         elif screen == "home":
             lines.extend(
                 [
@@ -640,8 +639,6 @@ class Note(loader.Module):
                 ]
             )
             row("folders", "open", "folders")
-            if self._total_notes():
-                row("check", "check", style="success")
             list_albums(self._entries())
         elif screen in ("pick", "matches", "report"):
             if screen == "report":
@@ -1070,8 +1067,6 @@ class Note(loader.Module):
             notice = "duplicate" if matches else "missing"
         elif self._valid_media(reply):
             source = (reply.chat_id, reply.id, reply.grouped_id)
-        elif reply:
-            notice = "no_media"
         token = utils.rand(16)
         menu = dict(
             id=token,

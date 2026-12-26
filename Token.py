@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 4)
+__version__ = (2, 6, 0)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -10,6 +10,7 @@ import base64
 import json
 import logging
 import os
+import tempfile
 import random
 import re
 import shutil
@@ -79,7 +80,7 @@ pre{margin-top:16px;background:#17212b;padding:12px;border-radius:12px;font-size
 <script>
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 try{window.Telegram.WebApp.ready();window.Telegram.WebApp.expand()}catch(e){}
-window.Telegram.WebApp.Serverless.call('health',{},function(res,err){
+window.Telegram.WebApp.Serverless.call('health',{},function(err,res){
 if(err){document.getElementById('err').textContent='Error: '+(err.message||err);document.getElementById('meta').textContent='Open this page inside Telegram as the dump owner.';return}
 var rows=res.dumps.map(function(d){
 var cls=d.token_status==='active'?'ok':(d.token_status==='dead'?'dead':'unknown');
@@ -205,6 +206,7 @@ class Token(loader.Module):
         "btn_back": "Back",
         "btn_close": "Close",
         "btn_open_app": "Open Mini App",
+        "deploy_failed": "<b>Serverless deployment failed</b>",
         "btn_redump": "Re-dump",
         "btn_delete": "Delete",
         "btn_cancel": "Cancel",
@@ -280,6 +282,7 @@ class Token(loader.Module):
         "btn_back": "Назад",
         "btn_close": "Закрыть",
         "btn_open_app": "Открыть Mini App",
+        "deploy_failed": "<b>Не удалось опубликовать Serverless</b>",
         "btn_redump": "Передампить",
         "btn_delete": "Удалить",
         "btn_cancel": "Отмена",
@@ -359,6 +362,54 @@ class Token(loader.Module):
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
+        if self._get_cli_token():
+            owner = getattr(client, "tg_id", None) or (await client.get_me()).id
+            try:
+                await asyncio.to_thread(self._migrate_legacy_dumps, owner)
+            except Exception:
+                logger.exception("Token legacy dump migration failed")
+
+    def _migrate_legacy_dumps(self, owner):
+        project = os.path.join(self._get_user_tmp_dir(owner), "serverless")
+        dist = os.path.join(project, "dist")
+        dumps = os.path.join(dist, "Token", "dumps")
+        if not os.path.isdir(dumps):
+            return
+        marker = os.path.join(project, ".secure-dump-deploy")
+        entries = [
+            entry for entry in os.scandir(dumps)
+            if entry.name.isascii() and entry.name.isdigit() and entry.is_dir(follow_symlinks=False)
+        ]
+        legacy = [entry for entry in entries if os.path.isfile(os.path.join(entry.path, "data.json"))]
+        if not legacy and not os.path.isfile(marker):
+            return
+        template = self._get_html_template()
+        if 'await Gl("dump_"+ne' not in template:
+            raise RuntimeError("Protected dump frontend unavailable")
+        endpoints = os.path.join(project, "tgcloud", "endpoints")
+        os.makedirs(endpoints, exist_ok=True)
+        for entry in legacy:
+            try:
+                with open(os.path.join(entry.path, "data.json"), encoding="utf-8") as file:
+                    archive = json.load(file)
+                payload = archive.get("encrypted")
+                if isinstance(payload, str) and str(archive.get("owner_id")) == str(owner):
+                    self._write_dump_endpoints(endpoints, entry.name, owner, payload)
+            except (OSError, ValueError, AttributeError):
+                logger.warning("Token could not migrate legacy dump %s", entry.name)
+        with open(marker, "w", encoding="utf-8"):
+            pass
+        self._replace_dump_pages(dist, template)
+        config = os.path.join(project, "tgcloud.jsonc")
+        if os.path.isfile(config):
+            with open(config, encoding="utf-8") as file:
+                settings = file.read()
+            with open(config, "w", encoding="utf-8") as file:
+                file.write(settings.replace('"spa": true', '"spa": false'))
+        if self._deploy_serverless(project):
+            os.unlink(marker)
+        else:
+            logger.warning("Token could not publish the protected legacy dumps")
 
     def _s(self, key, **kwargs):
         try:
@@ -547,6 +598,28 @@ class Token(loader.Module):
             curr += step
         return all_msgs
 
+    async def _dump_previews(self, client, messages):
+        previews = {}
+        used = 0
+        attempts = 0
+        for message in reversed(messages):
+            if not (message.photo or message.document):
+                continue
+            if attempts >= 100 or used >= 4_000_000:
+                break
+            attempts += 1
+            try:
+                data = await asyncio.wait_for(client.download_media(message, bytes, thumb=0), 5)
+            except FloodWaitError:
+                break
+            except Exception:
+                continue
+            if not data or len(data) > 80_000 or not data.startswith(b"\xff\xd8\xff"):
+                continue
+            previews[(self._get_chat_id(message), message.id)] = base64.b64encode(data).decode("ascii")
+            used += len(data)
+        return previews
+
     def _get_html_template(self) -> str:
         local_path = self._find_web_file("index.html")
         if local_path:
@@ -563,6 +636,44 @@ class Token(loader.Module):
         except Exception:
             pass
         return ""
+
+    @staticmethod
+    def _replace_dump_pages(dist_dir, template):
+        app = os.path.join(dist_dir, "Token")
+        dumps = os.path.join(app, "dumps")
+        pages = [dist_dir, app]
+        if os.path.isdir(dumps):
+            pages.extend(entry.path for entry in os.scandir(dumps) if entry.is_dir(follow_symlinks=False))
+        for page in pages:
+            stale = os.path.join(page, "data.json")
+            if os.path.lexists(stale):
+                os.unlink(stale)
+            with open(os.path.join(page, "index.html"), "w", encoding="utf-8") as file:
+                file.write(template)
+
+    @staticmethod
+    def _write_dump_endpoints(directory, bot_id, owner, payload):
+        if not bot_id.isascii() or not bot_id.isdigit():
+            raise ValueError("Invalid bot ID")
+        prefix = f"dump_{bot_id}"
+        guard = (
+            "import { EndpointError } from 'sdk'\n"
+            "export default async function (input, ctx) {\n"
+            f"  if (String(ctx.initData?.user?.id ?? '') !== '{int(owner)}') "
+            "throw new EndpointError('Access denied', { code: 'FORBIDDEN' })\n"
+        )
+        for filename in os.listdir(directory):
+            if filename.startswith(prefix + "_") and filename.endswith(".js"):
+                os.unlink(os.path.join(directory, filename))
+        names = []
+        for offset in range(0, len(payload), 750_000):
+            name = f"{prefix}_{len(names)}"
+            names.append(name)
+            content = json.dumps({"chunk": payload[offset:offset + 750_000]})
+            with open(os.path.join(directory, name + ".js"), "w", encoding="utf-8") as file:
+                file.write(guard + f"  return {content}\n}}\n")
+        with open(os.path.join(directory, prefix + ".js"), "w", encoding="utf-8") as file:
+            file.write(guard + f"  return {json.dumps({'parts': names})}\n}}\n")
 
     def _deploy_serverless(self, project_dir: str) -> bool:
         tgcloud_token = self._get_cli_token()
@@ -852,6 +963,7 @@ class Token(loader.Module):
         api_id, api_hash = self._get_api_creds()
         client = TelegramClient(session_file, api_id, api_hash)
         raw_msgs = []
+        previews = {}
         entities = {}
         messages_by_chat = {}
         chats_list = []
@@ -868,6 +980,7 @@ class Token(loader.Module):
                     chat_ids.add(cid)
 
             entities = await self._resolve_entities(client, chat_ids)
+            previews = await self._dump_previews(client, raw_msgs)
             await client.disconnect()
         except FloodWaitError as e:
             try:
@@ -876,7 +989,7 @@ class Token(loader.Module):
                 pass
             found_cache = False
             candidates = [
-                os.path.join(bot_dist_dir, "data.json"),
+                os.path.join(bot_dir, "dump-cache.json"),
             ]
             for c_path in candidates:
                 if c_path and os.path.isfile(c_path):
@@ -955,6 +1068,7 @@ class Token(loader.Module):
                         "html": m_html,
                         "date": m_date,
                         "media": m_media,
+                        "preview": previews.get((cid, m.id)),
                         "reply_to": reply_id,
                     }
                 )
@@ -993,35 +1107,15 @@ class Token(loader.Module):
         dump_json = json.dumps(dump_data, ensure_ascii=False)
         enc_payload = _encrypt_payload(dump_json, user_id)
 
-        with open(os.path.join(bot_dist_dir, "data.json"), "w", encoding="utf-8") as f:
-            json.dump({"encrypted": enc_payload, "owner_id": user_id, "pin": pin}, f, ensure_ascii=False, indent=2)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=bot_dir, delete=False) as cache:
+            cache.write(dump_json)
+        os.replace(cache.name, os.path.join(bot_dir, "dump-cache.json"))
 
         template = self._get_html_template()
-        if template:
-            injected_script = (
-                f"<script>\n"
-                f"window.ENCRYPTED_DUMP = {json.dumps(enc_payload)};\n"
-                f"window.DUMP_OWNER_ID = {user_id};\n"
-                f"</script>"
-            )
-            if "</head>" in template:
-                final_html = template.replace("</head>", f"{injected_script}\n</head>", 1)
-            else:
-                final_html = f"{injected_script}\n{template}"
-
-            with open(os.path.join(bot_dist_dir, "index.html"), "w", encoding="utf-8") as f:
-                f.write(final_html)
-
-            with open(os.path.join(app_dist_dir, "index.html"), "w", encoding="utf-8") as f:
-                f.write(template)
-
-            with open(os.path.join(dist_dir, "index.html"), "w", encoding="utf-8") as f:
-                f.write(
-                    "<!doctype html><html><head><meta charset=\"utf-8\">"
-                    "<meta http-equiv=\"refresh\" content=\"0; url=/Token/\">"
-                    "<title>Token Dumps</title></head>"
-                    "<body><a href=\"/Token/\">Token Dumps</a></body></html>"
-                )
+        if 'await Gl("dump_"+ne' not in template:
+            raise RuntimeError("Protected dump frontend unavailable")
+        self._replace_dump_pages(dist_dir, template)
+        self._write_dump_endpoints(endpoints_dir, str(bot_id), user_id, enc_payload)
 
         all_bots = self._get_bots()
         bots_to_endpoint = set(all_bots.keys())
@@ -1040,7 +1134,7 @@ class Token(loader.Module):
                 continue
             endpoint_file = os.path.join(endpoints_dir, f"b{bid}.js")
             endpoint_code = (
-                "import { EndpointError } from 'sdk'\n\n"
+                "import { EndpointError, fetch } from 'sdk'\n\n"
                 f"const TOKEN = '{ep_token}'\n"
                 f"const OWNER = {user_id}\n\n"
                 "export default async function (input, ctx) {\n"
@@ -1090,7 +1184,7 @@ class Token(loader.Module):
                 '  "$schema": "https://raw.githubusercontent.com/telegram-cloud/tgcloud/main/schema.json",\n'
                 '  "static": {\n'
                 '    "source": "dist",\n'
-                '    "spa": true\n'
+                '    "spa": false\n'
                 '  },\n'
                 '  "schedules": {\n'
                 '    "validate-tokens": {\n'
@@ -1118,7 +1212,9 @@ class Token(loader.Module):
             )
             return
 
-        self._deploy_serverless(serverless_dir)
+        if not await asyncio.to_thread(self._deploy_serverless, serverless_dir):
+            await self._edit_rich(call, self._s("deploy_failed"), reply_markup=[])
+            return
 
         app_url = self._get_app_url(bot_id)
         bot_info = {
@@ -1276,17 +1372,20 @@ class Token(loader.Module):
                     shutil.rmtree(d)
                 except Exception:
                     pass
-        for ep_name in (f"b{bot_id}.js", f"bot_{bot_id}.js"):
-            endpoint_file = os.path.join(serverless_dir, "tgcloud", "endpoints", ep_name)
-            if os.path.isfile(endpoint_file):
-                try:
-                    os.remove(endpoint_file)
-                except Exception:
-                    pass
+        endpoint_dir = os.path.join(serverless_dir, "tgcloud", "endpoints")
+        if os.path.isdir(endpoint_dir):
+            for filename in os.listdir(endpoint_dir):
+                if filename in {f"b{bot_id}.js", f"bot_{bot_id}.js", f"dump_{bot_id}.js"} or (
+                    filename.startswith(f"dump_{bot_id}_") and filename.endswith(".js")
+                ):
+                    os.unlink(os.path.join(endpoint_dir, filename))
         try:
             self._write_serverless_extras(serverless_dir, dist_dir, owner_id=user_id)
         except Exception:
             pass
+        if not await asyncio.to_thread(self._deploy_serverless, serverless_dir):
+            await self._edit_rich(call, self._s("deploy_failed"), reply_markup=[])
+            return
         await self._edit_rich(
             call,
             self._s("deleted"),
