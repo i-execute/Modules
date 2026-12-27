@@ -103,3 +103,39 @@ class InlineDLControlTests(TestCase):
         self.assertIsInstance(result.args[0][-1], ButtonRow)
         self.assertEqual(result.documents, [file.id])
         self.assertEqual(result.args[0][-1].args[0][0].args[1].args[0], b"again")
+
+    def test_real_telethon_constructors_and_serialization(self):
+        import re
+        from telethon.extensions import BinaryReader
+        from telethon.tl import types
+
+        path = ROOT / "InlineDL.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        module = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "InlineDL")
+        methods = [node for node in module.body if isinstance(node, ast.FunctionDef)
+                   and node.name in {"_make_article", "_rich_media_result"}]
+        namespace = {"_topic_types": types, "InputBotInlineMessageRichMessage": types.InputBotInlineMessageRichMessage,
+                     "InputRichMessageHTML": types.InputRichMessageHTML, "InputBotInlineResult": types.InputBotInlineResult,
+                     "BANNER": "https://example.com/image.jpg", "JPG_RE": re.compile(r"\.jpg$"),
+                     "html_lib": html, "re": re}
+        exec(compile(ast.Module(body=methods, type_ignores=[]), str(path), "exec"), namespace)
+        instance = SimpleNamespace(_rich_controls=lambda value: "<tg-button>Download</tg-button>",
+                                   _web_doc=lambda url, mime: types.InputWebDocument(url, 0, mime, []))
+        article = namespace["_make_article"](instance, "idl|123|v0|0", "Video", "Description", "Starting")
+        with BinaryReader(bytes(article)) as reader:
+            parsed = reader.tgread_object()
+        self.assertIsInstance(parsed.send_message.reply_markup.rows[0], types.KeyboardInlineButtonRow)
+        document = types.InputDocument(id=42, access_hash=100, file_reference=b"test")
+        media = types.InputMediaDocument(id=document)
+        button = types.KeyboardInlineButton("MP3", types.InlineButtonTypeCallback(b"again"))
+        markup = types.ReplyInlineMarkup([types.KeyboardInlineButtonRow([button])])
+        rich = namespace["_rich_media_result"](
+            None, '<blockquote><b><a href="https://example.com">Clip</a></b></blockquote>'
+            '\n<pre><code>1 MB</code></pre>', media, markup, "v0",
+        )
+        with BinaryReader(bytes(rich)) as reader:
+            parsed = reader.tgread_object()
+        self.assertIsInstance(parsed.blocks[0], types.PageBlockVideo)
+        self.assertIsInstance(parsed.blocks[-1], types.PageBlockButtonRow)
+        self.assertEqual(parsed.documents[0].id, 42)
+        self.assertEqual(parsed.blocks[-1].buttons[0].type.data, b"again")
