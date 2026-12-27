@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 11)
+__version__ = (3, 5, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -1546,30 +1546,39 @@ class InlineDL(loader.Module):
         job["task"] = asyncio.ensure_future(self._run_job(job))
         return job
 
-    async def _edit(self, mid, text, file=None, buttons=None, retries=3):
+    async def _edit(self, mid, text, file=None, buttons=None, retries=3, media_kind=None):
         for attempt in range(retries):
             try:
-                if file is not None:
-                    await self._bot().edit_message(
-                        mid, text, file=file, buttons=buttons, parse_mode="html", link_preview=False,
-                    )
-                else:
-                    rich = InputRichMessageHTML(
-                        text.replace("\n", "<br>") + self._rich_controls(buttons), noautolink=True,
-                    )
-                    request = functions.messages.EditInlineBotMessageRequest(
-                        id=mid, message="InlineDL", no_webpage=True,
-                        reply_markup=_topic_types.ReplyInlineMarkup([]), rich_message=rich,
-                    )
-                    bot = self._bot()
-                    if mid.dc_id == bot.session.dc_id:
-                        await bot(request)
+                body = text.replace("\n", "<br>")
+                files = None
+                if isinstance(file, _topic_types.InputMediaPhoto):
+                    body = '<figure><img src="tg://photo?id=pmedia"></figure>' + body
+                    files = [_topic_types.InputRichFilePhoto("pmedia", file.id)]
+                elif isinstance(file, _topic_types.InputMediaDocument):
+                    files = [_topic_types.InputRichFileDocument("dmedia", file.id)]
+                    if media_kind in ("audio", "ca"):
+                        media_html = '<audio src="tg://audio?id=dmedia"></audio>'
+                    elif media_kind == "raw":
+                        media_html = '<tg-document src="tg://document?id=dmedia"></tg-document>'
                     else:
-                        sender = await bot._borrow_exported_sender(mid.dc_id)
-                        try:
-                            await bot._call(sender, request)
-                        finally:
-                            await bot._return_exported_sender(sender)
+                        media_html = '<video src="tg://video?id=dmedia"></video>'
+                    body = media_html + body
+                elif file is not None:
+                    raise ValueError("Unsupported Rich media")
+                rich = InputRichMessageHTML(body + self._rich_controls(buttons), files=files, noautolink=True)
+                request = functions.messages.EditInlineBotMessageRequest(
+                    id=mid, message="InlineDL", no_webpage=True,
+                    reply_markup=_topic_types.ReplyInlineMarkup([]), rich_message=rich,
+                )
+                bot = self._bot()
+                if mid.dc_id == bot.session.dc_id:
+                    await bot(request)
+                else:
+                    sender = await bot._borrow_exported_sender(mid.dc_id)
+                    try:
+                        await bot._call(sender, request)
+                    finally:
+                        await bot._return_exported_sender(sender)
                 return True
             except MessageNotModifiedError:
                 return True
@@ -1577,6 +1586,14 @@ class InlineDL(loader.Module):
                 if attempt == retries - 1:
                     raise
                 await asyncio.sleep(min(int(e.seconds) + 1, 60))
+            except Exception:
+                if file is None:
+                    raise
+                logger.exception("[InlineDL] Rich media edit failed")
+                await self._bot().edit_message(
+                    mid, text, file=file, buttons=buttons, parse_mode="html", link_preview=False,
+                )
+                return True
         return False
 
     def _render(self, job):
@@ -1729,7 +1746,7 @@ class InlineDL(loader.Module):
                 if final:
                     text, media, buttons = final
                     try:
-                        await self._edit(job["mid"], text, file=media, buttons=buttons)
+                        await self._edit(job["mid"], text, file=media, buttons=buttons, media_kind=job["mode"])
                     except Exception as e:
                         if media is None:
                             raise
