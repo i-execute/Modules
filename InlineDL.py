@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 13)
+__version__ = (3, 5, 14)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -1176,13 +1176,16 @@ class InlineDL(loader.Module):
         for row in markup.rows:
             buttons = []
             for button in row.buttons:
-                if hasattr(button, "data"):
-                    data = button.data.decode("utf-8") if isinstance(button.data, bytes) else str(button.data)
+                button_type = getattr(button, "type", button)
+                data = getattr(button_type, "data", None)
+                url = getattr(button_type, "url", None)
+                if data is not None:
+                    data = data.decode("utf-8") if isinstance(data, bytes) else str(data)
                     attrs = f'type="callback_data" data="{html_lib.escape(data, quote=True)}"'
-                elif hasattr(button, "url"):
-                    attrs = f'type="url" url="{html_lib.escape(button.url, quote=True)}"'
+                elif url is not None:
+                    attrs = f'type="url" url="{html_lib.escape(url, quote=True)}"'
                 else:
-                    raise ValueError("Unsupported inline control")
+                    raise ValueError(f"Unsupported inline control: {type(button_type).__name__}")
                 buttons.append(f'<tg-button {attrs}>{html_lib.escape(button.text)}</tg-button>')
             rows.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
         return "".join(rows)
