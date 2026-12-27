@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 7)
+__version__ = (2, 2, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
@@ -20,6 +20,11 @@ import typing
 from telethon.tl.types import Message, DocumentAttributeAudio
 from telethon.tl import types as music_tl
 from telethon.tl.functions.messages import UploadMediaRequest as MusicUploadMediaRequest
+from html import escape as escape_attribute
+from telethon import utils as telethon_utils
+from telethon.tl import types as rich_types
+from telethon.tl.functions.messages import EditInlineBotMessageRequest
+from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -801,7 +806,7 @@ class SCMusic(loader.Module):
 
     async def _safe_form(self, **kwargs):
         photo = kwargs.pop("photo", None)
-        form = await self.inline.form(rich_message=self._rich_track(kwargs["text"]), **kwargs)
+        form = await self._form_rich(**kwargs)
         if form and photo:
             await self._safe_edit(form, text=kwargs["text"], photo=photo, reply_markup=kwargs.get("reply_markup"))
         return form
@@ -829,10 +834,10 @@ class SCMusic(loader.Module):
                     files=[music_tl.InputRichFilePhoto("pcover", ref)],
                     noautolink=True,
                 )
-                return await call.edit(rich_message=with_cover, reply_markup=rows)
+                return await self._edit_rich(call, text, rich=with_cover, reply_markup=rows)
             except Exception as exc:
                 _log("UPLOAD", f"Rich cover skipped ({type(exc).__name__})")
-        return await call.edit(rich_message=rich, reply_markup=rows)
+        return await self._edit_rich(call, text, rich=rich, reply_markup=rows)
 
     async def _scs_get_cover(self, session_id: str, idx: int) -> typing.Optional[bytes]:
         sess = self._scs_sessions.get(session_id)
@@ -1034,3 +1039,70 @@ class SCMusic(loader.Module):
         self._scs_sessions.pop(session_id, None)
         self._scs_locks.pop(session_id, None)
         await call.delete()
+
+    def _rich_message(self, text):
+        return self._rich_track(text)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        manager = self.inline
+        unit = manager._units.get(call.unit_id)
+        if unit is None:
+            return False
+        rows = [[dict(button) for button in row] for row in manager._normalize_markup(kwargs.get("reply_markup") or [])]
+        if manager._prepare_buttons(rows) is None:
+            raise ValueError("Invalid button markup")
+        controls = []
+        for row in rows:
+            buttons = []
+            for button in row:
+                if "callback" in button:
+                    kind, key, value = "callback_data", "data", button["_callback_data"]
+                elif "input" in button:
+                    kind, key, value = "switch_inline_query_current_chat", "query", button["_switch_query"] + " "
+                elif "url" in button:
+                    kind, key, value = "url", "url", button["url"]
+                else:
+                    raise ValueError("Unsupported button")
+                style = button.get("style")
+                style_attr = f' style="{style}"' if style in {"primary", "success", "danger"} else ""
+                buttons.append(
+                    f'<tg-button type="{kind}"{style_attr} {key}="{escape_attribute(str(value), quote=True)}">'
+                    f'{escape_attribute(str(button["text"]))}</tg-button>'
+                )
+            controls.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
+        base = kwargs.pop("rich", None) or self._rich_message(text)
+        rich = InputRichMessageHTML(base.html + "".join(controls), files=getattr(base, "files", None), noautolink=True)
+        inline_id = unit.get("inline_message_id") or call.inline_message_id
+        if isinstance(inline_id, str):
+            message_id, peer, dc_id, access_hash = telethon_utils.resolve_inline_message_id(inline_id)
+            if isinstance(peer, rich_types.PeerUser):
+                owner_id = peer.user_id
+            elif isinstance(peer, rich_types.PeerChannel):
+                owner_id = peer.channel_id
+            elif isinstance(peer, rich_types.PeerChat):
+                owner_id = peer.chat_id
+            else:
+                raise ValueError("Invalid inline message peer")
+            inline_id = rich_types.InputBotInlineMessageID64(dc_id, owner_id, message_id, access_hash)
+        bot = manager._bot_client
+        request = EditInlineBotMessageRequest(
+            id=inline_id, message=self.strings["name"], no_webpage=True,
+            reply_markup=rich_types.ReplyInlineMarkup([]), rich_message=rich,
+        )
+        if inline_id.dc_id == bot.session.dc_id:
+            await bot(request)
+        else:
+            sender = await bot._borrow_exported_sender(inline_id.dc_id)
+            try:
+                await bot._call(sender, request)
+            finally:
+                await bot._return_exported_sender(sender)
+        unit["buttons"] = rows
+        return call
+
+    async def _form_rich(self, *, text, **kwargs):
+        rows = kwargs.pop("reply_markup", [])
+        form = await self.inline.form(text=text, rich_message=self._rich_message(text), reply_markup=rows, **kwargs)
+        if form:
+            await self._edit_rich(form, text, reply_markup=rows)
+        return form
