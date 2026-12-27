@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULES = (
     'AntiAccessHash AntiLogin AutoAvka Chunker CoverEditor Deleter EmojiClone FA Gift '
     'Gift2Sticker HoyoClaimer KeyKeeper MetaDataDumper OnlineKeeper PackDumper ProxyScanner '
-    'Robber Rofls ShorBot StickerClone Stories TeleScan Token Twin Uploader VKCalls '
+    'Note RaidProtection Robber Rofls ShorBot StickerClone Stories TeleScan Token Twin Uploader VKCalls '
     'WebDeployer XRay'
 ).split()
 
