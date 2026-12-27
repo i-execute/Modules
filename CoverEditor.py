@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 4, 6)
+__version__ = (1, 4, 7)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -693,7 +693,7 @@ class CoverEditor(loader.Module):
         text, markup = self._render(sess)
         target = call or sess["form"]
         try:
-            await target.edit(text, reply_markup=markup)
+            await self._edit_rich(target, text, reply_markup=markup)
         except Exception as e:
             logger.debug("[CoverEditor] edit failed: %s", e)
 
