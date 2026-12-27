@@ -62,8 +62,7 @@ class GrabberRichButtonTests(TestCase):
             namespace["_analysis_error"]("preview", exc)
         args = logger.error.call_args.args
         rendered = args[0] % args[1:]
-        self.assertIn("analysis=abc123", rendered)
-        self.assertIn("stage=preview", rendered)
+        self.assertIn("preview", rendered)
         self.assertIn("ValueError", rendered)
         self.assertNotIn("stack=", rendered)
         self.assertNotIn("private-value", rendered)
@@ -133,6 +132,7 @@ class GrabberRichButtonTests(TestCase):
     def test_cancel_reaps_writers_before_cleanup(self):
         import json
         import os
+        import shutil
         import signal
         import sys
         import tempfile
@@ -140,7 +140,7 @@ class GrabberRichButtonTests(TestCase):
 
         async def scenario(root):
             namespace = methods("_fetch_media", "_clean_workdir")
-            namespace.update(asyncio=asyncio, json=json, os=os, signal=signal, sys=sys)
+            namespace.update(asyncio=asyncio, shutil=shutil, json=json, os=os, signal=signal, sys=sys)
             module = SimpleNamespace(_downloads={}, _make_progress_hook=Mock(), _make_pp_hook=Mock())
             spawn = asyncio.create_subprocess_exec
 

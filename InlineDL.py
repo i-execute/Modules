@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 17)
+__version__ = (3, 5, 18)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -932,12 +932,10 @@ class InlineDL(loader.Module):
         try:
             for job in list(self._tasks.values()):
                 job["cancel"] = True
-                task = job.get("task")
-                if task and not task.done():
-                    task.cancel()
             tasks = set(self._bg) | {job["task"] for job in self._tasks.values() if job.get("task")}
             for task in tasks:
-                task.cancel()
+                if not getattr(task, "cancelling", lambda: False)():
+                    task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             if getattr(self, "_tmp_uid", None):
@@ -1520,7 +1518,7 @@ class InlineDL(loader.Module):
         if job:
             job["cancel"] = True
             task = job.get("task")
-            if task and not task.done():
+            if task and not task.done() and not getattr(task, "cancelling", lambda: False)():
                 task.cancel()
         await call.answer(self.strings["cb_cancel"])
 
@@ -1883,6 +1881,7 @@ class InlineDL(loader.Module):
     def _download_sync(self, job, entry):
         progress, postprocess = self._hooks(job)
         opts = self._ydl_opts(job["mode"], job["dir"])
+        opts.update(nopart=True, keepvideo=False)
         opts["progress_hooks"] = [progress]
         opts["postprocessor_hooks"] = [postprocess]
         with yt_dlp.YoutubeDL(opts) as y:
@@ -1900,6 +1899,15 @@ class InlineDL(loader.Module):
             raise RuntimeError(self.strings["no_video"])
         return max(files, key=os.path.getsize)
 
+    async def _disk_job(self, job, func, *args):
+        writer = asyncio.create_task(asyncio.to_thread(func, *args))
+        try:
+            return await asyncio.shield(writer)
+        except asyncio.CancelledError:
+            job["cancel"] = True
+            await asyncio.gather(writer, return_exceptions=True)
+            raise
+
     async def _ytdl_download(self, job, entry):
         loop = asyncio.get_running_loop()
         selected = await loop.run_in_executor(None, self._select_sync, entry, [job["mode"]])
@@ -1907,7 +1915,7 @@ class InlineDL(loader.Module):
         self._check_size(job["st"]["dl_est"] / 1.1)
         job["st"]["stage"] = "download"
         try:
-            return await loop.run_in_executor(None, self._download_sync, job, entry)
+            return await self._disk_job(job, self._download_sync, job, entry)
         except yt_dlp.utils.DownloadCancelled:
             raise asyncio.CancelledError()
         except yt_dlp.utils.DownloadError:
@@ -1924,7 +1932,7 @@ class InlineDL(loader.Module):
             shutil.rmtree(job["dir"], ignore_errors=True)
             os.makedirs(job["dir"], exist_ok=True)
             try:
-                return await loop.run_in_executor(None, self._download_sync, job, entry)
+                return await self._disk_job(job, self._download_sync, job, entry)
             except yt_dlp.utils.DownloadCancelled:
                 raise asyncio.CancelledError()
 
@@ -2231,7 +2239,7 @@ class InlineDL(loader.Module):
             if not data:
                 raise RuntimeError(self.strings["no_video"])
             force_document = mode == "raw"
-            path, mime = await asyncio.to_thread(_save_photo, data, job["dir"], force_document)
+            path, mime = await self._disk_job(job, _save_photo, data, job["dir"], force_document)
             s["dl_done"] = True
             s["dl_cur"] = len(data)
             s["dl_total"] = len(data)

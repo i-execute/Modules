@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 12)
+__version__ = (2, 2, 13)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -500,6 +500,8 @@ class YTMusic(loader.Module):
         return self._tmp
 
     async def client_ready(self, client, db):
+        self._writers = set()
+        self._closing = False
         self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
         self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
@@ -511,6 +513,8 @@ class YTMusic(loader.Module):
 
     async def on_unload(self):
         try:
+            self._closing = True
+            await asyncio.gather(*self._writers, return_exceptions=True)
             self._yts_sessions.clear()
             self._yts_locks.clear()
             self._cover_cache.clear()
@@ -682,6 +686,9 @@ class YTMusic(loader.Module):
         def _download():
             opts = {
                 "outtmpl": out_tmpl,
+                "nopart": True,
+                "keepvideo": False,
+                "socket_timeout": 20,
                 "quiet": True,
                 "no_warnings": True,
                 "format": "bestaudio/best",
@@ -698,7 +705,16 @@ class YTMusic(loader.Module):
                 ydl.download([yt_url])
 
         try:
-            await loop.run_in_executor(None, _download)
+            if self._closing:
+                raise asyncio.CancelledError()
+            writer = loop.run_in_executor(None, _download)
+            self._writers.add(writer)
+            writer.add_done_callback(self._writers.discard)
+            try:
+                await asyncio.shield(writer)
+            except asyncio.CancelledError:
+                await asyncio.gather(writer, return_exceptions=True)
+                raise
         except Exception as e:
             return None, str(e)[:120]
 
@@ -1252,7 +1268,8 @@ class YTMusic(loader.Module):
                     f'<tg-button type="{kind}"{style_attr} {key}="{escape_attribute(str(value), quote=True)}">'
                     f'{escape_attribute(str(button["text"]))}</tg-button>'
                 )
-            controls.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
+            for offset in range(0, len(buttons), 8):
+                controls.append('<tg-button-row align="center">' + "".join(buttons[offset:offset + 8]) + "</tg-button-row>")
         base = kwargs.pop("rich", None) or self._rich_message(text)
         rich = InputRichMessageHTML(base.html + "".join(controls), files=getattr(base, "files", None), noautolink=True)
         inline_id = unit.get("inline_message_id") or call.inline_message_id
@@ -1270,7 +1287,7 @@ class YTMusic(loader.Module):
         bot = manager._bot_client
         request = EditInlineBotMessageRequest(
             id=inline_id, message=self.strings["name"], no_webpage=True,
-            reply_markup=rich_types.ReplyInlineMarkup([]), rich_message=rich,
+            rich_message=rich,
         )
         if inline_id.dc_id == bot.session.dc_id:
             await bot(request)
@@ -1290,7 +1307,12 @@ class YTMusic(loader.Module):
 
     async def _form_rich(self, *, text, **kwargs):
         rows = kwargs.pop("reply_markup", [])
-        form = await self.inline.form(text=text, rich_message=self._rich_message(text), reply_markup=rows, **kwargs)
+        rich = self._rich_message(text)
+        if hasattr(self.inline, "_rich_controls") and not getattr(rich, "files", None):
+            return await self.inline.form(
+                text=text, rich_message=rich.html, rich_controls=True, reply_markup=rows, **kwargs,
+            )
+        form = await self.inline.form(text=text, rich_message=rich, reply_markup=rows, **kwargs)
         if form:
             await self._edit_rich(form, text, reply_markup=rows)
         return form

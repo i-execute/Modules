@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 5)
+__version__ = (3, 0, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/QRAuthDumper/MetaBanner.jpeg
 
@@ -860,7 +860,8 @@ class QRAuthDumper(loader.Module):
                     f'<tg-button type="{kind}"{style_attr} {key}="{escape_attribute(str(value), quote=True)}">'
                     f'{escape_attribute(str(button["text"]))}</tg-button>'
                 )
-            controls.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
+            for offset in range(0, len(buttons), 8):
+                controls.append('<tg-button-row align="center">' + "".join(buttons[offset:offset + 8]) + "</tg-button-row>")
         base = kwargs.pop("rich", None) or self._rich_message(text)
         rich = InputRichMessageHTML(base.html + "".join(controls), files=getattr(base, "files", None), noautolink=True)
         inline_id = unit.get("inline_message_id") or call.inline_message_id
@@ -878,7 +879,7 @@ class QRAuthDumper(loader.Module):
         bot = manager._bot_client
         request = EditInlineBotMessageRequest(
             id=inline_id, message=self.strings["name"], no_webpage=True,
-            reply_markup=rich_types.ReplyInlineMarkup([]), rich_message=rich,
+            rich_message=rich,
         )
         if inline_id.dc_id == bot.session.dc_id:
             await bot(request)
@@ -898,7 +899,12 @@ class QRAuthDumper(loader.Module):
 
     async def _form_rich(self, *, text, **kwargs):
         rows = kwargs.pop("reply_markup", [])
-        form = await self.inline.form(text=text, rich_message=self._rich_message(text), reply_markup=rows, **kwargs)
+        rich = self._rich_message(text)
+        if hasattr(self.inline, "_rich_controls") and not getattr(rich, "files", None):
+            return await self.inline.form(
+                text=text, rich_message=rich.html, rich_controls=True, reply_markup=rows, **kwargs,
+            )
+        form = await self.inline.form(text=text, rich_message=rich, reply_markup=rows, **kwargs)
         if form:
             await self._edit_rich(form, text, reply_markup=rows)
         return form
