@@ -1,4 +1,4 @@
-__version__ = (1, 0, 0)
+__version__ = (1, 1, 0)
 
 import asyncio
 import base64
@@ -13,6 +13,8 @@ import zipfile
 from html import escape as escape_attribute
 from pathlib import Path
 
+from rlottie_python import LottieAnimation
+from PIL import Image
 from telethon import utils as telethon_utils
 from telethon.tl import types as rich_types
 from telethon.tl.functions.messages import EditInlineBotMessageRequest, GetCustomEmojiDocumentsRequest
@@ -134,14 +136,19 @@ async def _disk(fn, *args):
 
 def _archive_file(archive, item, path):
     folder, ext = _file_kind(item)
-    if folder == "stickers" and ext == ".webp":
+    if folder == "stickers" and ext == ".tgs":
+        animation = LottieAnimation.from_tgs(path)
+        frames = max(1, animation.lottie_animation_get_totalframe())
+        with animation.render_pillow_frame(frame_num=frames // 2) as image:
+            image.save(path + ".png", "PNG")
+        path, ext = path + ".png", ".png"
+    elif folder == "stickers" and ext == ".webp":
         try:
-            from PIL import Image
             with Image.open(path) as image:
                 if not getattr(image, "is_animated", False):
                     image.save(path + ".png", "PNG")
                     path, ext = path + ".png", ".png"
-        except (ImportError, OSError):
+        except OSError:
             pass
     member = f"{folder}/{item.id}{ext}"
     archive.write(path, member)
@@ -174,19 +181,22 @@ def _finish(archive, spool, offsets, work, chat_id):
 
 @loader.tds
 class ChatExport(loader.Module):
-    """Export chat history and attachments to Saved Messages."""
+    """Export chat history and attachments to ZIP."""
 
     strings = {
         "name": "ChatExport",
-        "choose": "Export the last <b>{}</b> messages to Saved Messages",
+        "count": "Message count",
+        "prompt": "Enter a positive number of messages",
+        "choose": "Last <b>{}</b> messages · ZIP will be posted here",
+
         "here": "Current chat",
         "other": "Other chat",
         "input": "Chat ID or @username",
         "close": "Close",
         "usage": "Use <code>{0}exp 100</code> or reply with <code>{0}exp after</code>",
-        "working": "Collecting messages and files · <b>{}</b>",
-        "sending": "Sending ZIP to Saved Messages",
-        "done": "Saved Messages · <b>{}</b> messages · <b>{}</b> files",
+        "working": "Messages · <b>{}</b>\nFiles · <b>{}</b> · {}",
+        "sending": "Sending ZIP to this chat",
+        "done": "ZIP sent · <b>{}</b> messages · <b>{}</b> files",
         "missing": "Unavailable attachments: <b>{}</b>",
         "empty": "No messages in this range",
         "error": "Export failed · <code>{}</code>",
@@ -195,15 +205,18 @@ class ChatExport(loader.Module):
         "large": "ZIP exceeds Telegram's file limit. Choose fewer messages.",
     }
     strings_ru = {
-        "choose": "Сохранить последние <b>{}</b> сообщений в Избранное",
+        "count": "Количество сообщений",
+        "prompt": "Введите целое число сообщений больше нуля",
+        "choose": "Последние сообщения · <b>{}</b>\nZIP будет отправлен в этот чат",
+
         "here": "Текущий чат",
         "other": "Другой чат",
         "input": "ID чата или @username",
         "close": "Закрыть",
         "usage": "Используйте <code>{0}exp 100</code> или ответьте на сообщение командой <code>{0}exp after</code>",
-        "working": "Собираю сообщения и файлы · <b>{}</b>",
-        "sending": "Отправляю ZIP в Избранное",
-        "done": "В Избранном · сообщений <b>{}</b> · файлов <b>{}</b>",
+        "working": "Сообщения · <b>{}</b>\nФайлы · <b>{}</b> · {}",
+        "sending": "Отправляю ZIP в этот чат",
+        "done": "ZIP отправлен · сообщений <b>{}</b> · файлов <b>{}</b>",
         "missing": "Недоступных вложений: <b>{}</b>",
         "empty": "В этом диапазоне нет сообщений",
         "error": "Ошибка экспорта · <code>{}</code>",
@@ -235,7 +248,7 @@ class ChatExport(loader.Module):
     )
     async def exp(self, message):
         """Export the last N messages or messages after a reply to ZIP"""
-        arg = utils.get_args_raw(message).strip().lower() or "100"
+        arg = utils.get_args_raw(message).strip().lower()
         reply = getattr(message, "reply_to", None)
         topic = None
         if getattr(reply, "forum_topic", False):
@@ -243,24 +256,41 @@ class ChatExport(loader.Module):
         after = arg == "after"
         if after and message.reply_to_msg_id:
             return await self._run(message, message.chat_id, None, message.id, topic, message.reply_to_msg_id)
-        if not re.fullmatch(r"[1-9][0-9]{0,8}", arg):
+        if arg and not re.fullmatch(r"[1-9][0-9]{0,8}", arg):
             return await utils.answer(message, rich_message=self._rich_message(self._text("usage", escape_attribute(self.get_prefix()))))
-        count = int(arg)
+        count = int(arg) if arg else None
         await self._form_rich(
-            text=self._text("choose", count), message=message, force_me=True, silent=True,
-            reply_markup=[[
-                {"text": self.strings["here"], "callback": self._current, "args": (message.chat_id, count, message.id, topic), "style": "primary"},
-                {"text": self.strings["other"], "input": self.strings["input"], "handler": self._other, "args": (count, message.chat_id, message.id)},
-            ], [{"text": self.strings["close"], "action": "close"}]],
+            text=self._text("choose", count) if count else self._text("prompt"),
+            message=message, force_me=True, silent=True,
+            reply_markup=self._rows(message.chat_id, message.id, topic, count),
         )
+
+    def _rows(self, origin, before, topic, count=None):
+        rows = []
+        if count:
+            rows.append([
+                {"text": self.strings["here"], "callback": self._current, "args": (origin, count, before, topic), "style": "primary"},
+                {"text": self.strings["other"], "input": self.strings["input"], "handler": self._other, "args": (count, origin, before, topic)},
+            ])
+        rows.append([
+            {"text": self.strings["count"], "input": self.strings["prompt"], "handler": self._count, "args": (origin, before, topic)},
+            {"text": self.strings["close"], "action": "close", "style": "danger"},
+        ])
+        return rows
+
+    async def _count(self, call, value, origin, before, topic):
+        value = value.strip()
+        count = int(value) if re.fullmatch(r"[1-9][0-9]{0,8}", value) else None
+        text = self._text("choose", count) if count else self._text("prompt")
+        await self._edit_rich(call, text, reply_markup=self._rows(origin, before, topic, count))
 
     async def _current(self, call, chat, count, before, topic):
         await self._run(call, chat, count, before, topic)
 
-    async def _other(self, call, value, count, origin, before):
+    async def _other(self, call, value, count, origin, before, topic):
         value = value.strip()
         target = int(value) if re.fullmatch(r"-?\d{1,20}", value) else value
-        await self._run(call, target, count, before, origin=origin)
+        await self._run(call, target, count, before, topic, origin=origin)
 
     async def _run(self, target, chat, count, before, topic=None, after=0, origin=None):
         async def status(text, final=False):
@@ -279,7 +309,7 @@ class ChatExport(loader.Module):
         self._active = asyncio.current_task()
         work = None
         try:
-            await status(self._text("working", 0))
+            await status(self._text("working", f"0 / {count}" if count else "0", 0, "0 MB"))
             entity = await self._client.get_entity(chat)
             if getattr(entity, "noforwards", False):
                 return await status(self._text("private"), True)
@@ -287,8 +317,8 @@ class ChatExport(loader.Module):
             opts = {"limit": count, "min_id": after}
             if origin is None or cid == origin:
                 opts["max_id"] = before
-            if topic:
-                opts["reply_to"] = topic
+                if topic:
+                    opts["reply_to"] = topic
             work = _tmp_job(self._tmp)
             path = _tmp_file(work, "ChatExport.zip")
             total, files, missing = await self._build(entity, cid, opts, work, path, status)
@@ -300,7 +330,7 @@ class ChatExport(loader.Module):
             text = self._text("done", total, files)
             if missing:
                 text += "\n" + self.strings["missing"].format(missing)
-            await self._client.send_file("me", path, caption=text, parse_mode="html", force_document=True)
+            await self._client.send_file(origin if origin is not None else chat, path, reply_to=topic, caption=text, parse_mode="html", force_document=True)
             await status(text, True)
         except Exception as exc:
             await status(self._text("error", type(exc).__name__), True)
@@ -318,10 +348,21 @@ class ChatExport(loader.Module):
         last = time.monotonic()
         emoji = {}
         with zipfile.ZipFile(path, "w") as archive, open(_tmp_file(work, "index.jsonl"), "w+b") as spool:
+            async def progress(current=0, total=0):
+                nonlocal last
+                if time.monotonic() - last < 3:
+                    return
+                last = time.monotonic()
+                limit = opts.get("limit")
+                collected = f"{len(offsets)} / {limit}" if limit else str(len(offsets))
+                size = (archive.fp.tell() + current) / 1024**2
+                try:
+                    await status(self._text("working", collected, len(stored), f"{size:.1f} MB"))
+                except Exception:
+                    pass
+
             async for msg in self._client.iter_messages(entity, **opts):
-                if time.monotonic() - last >= 6:
-                    await status(self._text("working", len(offsets)))
-                    last = time.monotonic()
+                await progress()
                 raw = msg.to_dict()
                 rich = getattr(msg, "rich_message", None) or getattr(getattr(msg, "media", None), "rich_message", None)
                 text = getattr(msg, "message", "") or ""
@@ -362,7 +403,7 @@ class ChatExport(loader.Module):
                         temp = _tmp_file(work, "attachment.bin")
                         try:
                             with open(temp, "wb") as stream:
-                                await self._client.download_media(item, file=stream)
+                                await self._client.download_media(item, file=stream, progress_callback=progress)
                                 if not stream.tell():
                                     raise ValueError("Empty attachment")
                             ref["path"] = await _disk(_archive_file, archive, item, temp)

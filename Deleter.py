@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 11)
+__version__ = (2, 10, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/MetaBanner.jpeg
 
@@ -236,8 +236,8 @@ class Deleter(loader.Module):
             "<blockquote>Select action:</blockquote>"
         ),
         "btn_usage": "Usage",
-        "btn_del_today": "Delete All Today",
-        "btn_wipe": "Wipe Entire Chat",
+        "btn_del_today": "Clear today",
+        "btn_wipe": "Wipe chat",
         "btn_back": "Back",
         "btn_confirm": "Confirm",
         "btn_cancel": "Cancel",
@@ -383,8 +383,8 @@ class Deleter(loader.Module):
             "<blockquote>Выберите действие:</blockquote>"
         ),
         "btn_usage": "Инструкция",
-        "btn_del_today": "Удалить все за сегодня",
-        "btn_wipe": "Полная очистка чата",
+        "btn_del_today": "За сегодня",
+        "btn_wipe": "Очистить чат",
         "btn_back": "Назад",
         "btn_confirm": "Подтвердить",
         "btn_cancel": "Отмена",
@@ -678,9 +678,11 @@ class Deleter(loader.Module):
 
     def _main_markup(self):
         return [
+            [
+                {"text": self.strings["btn_del_today"], "callback": self._cb_del_today_confirm, "style": "danger"},
+                {"text": self.strings["btn_wipe"], "callback": self._cb_wipe_confirm, "style": "danger"},
+            ],
             [{"text": self.strings["btn_usage"], "callback": self._cb_usage, "style": "primary"}],
-            [{"text": self.strings["btn_del_today"], "callback": self._cb_del_today_confirm, "style": "danger"}],
-            [{"text": self.strings["btn_wipe"], "callback": self._cb_wipe_confirm, "style": "danger"}],
         ]
 
     async def _cb_main_menu(self, call: InlineCall):
