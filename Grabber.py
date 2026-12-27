@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 17)
+__version__ = (4, 2, 18)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -2263,7 +2263,7 @@ class Grabber(loader.Module):
         rich = tl.InputRichMessageHTML(self._rich_menu(text).html + "".join(rows), noautolink=True)
         await self._bot(EditMessageRequest(
             peer, msg_id, message=plain, entities=entities,
-            reply_markup=tl.ReplyInlineMarkup([]), rich_message=rich,
+            rich_message=rich,
         ))
 
     async def _rich_status(self, text):
@@ -2278,7 +2278,6 @@ class Grabber(loader.Module):
         plain, entities, blocks = await self._rich_status(text)
         await self._bot(EditMessageRequest(
             peer, msg_id, message=plain, entities=entities,
-            reply_markup=self._bot.build_reply_markup([]),
             rich_message=tl.InputRichMessage(blocks, noautolink=True),
         ))
 
@@ -2311,13 +2310,12 @@ class Grabber(loader.Module):
         ]
         if controls:
             blocks.append(tl.PageBlockButtonRow(controls, align_center=True))
-        markup = tl.ReplyInlineMarkup([])
         if photos:
             caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
             try:
                 logger.info("[GRABBER] analysis=%s stage=edit_with_photo", request_id)
                 await self._bot(EditMessageRequest(
-                    peer, msg_id, message=plain, entities=entities, reply_markup=markup,
+                    peer, msg_id, message=plain, entities=entities,
                     rich_message=tl.InputRichMessage(
                         [tl.PageBlockPhoto(photos[0].id, caption), *blocks], photos=photos, noautolink=True,
                     ),
@@ -2331,7 +2329,7 @@ class Grabber(loader.Module):
                 _analysis_error(request_id, "edit_with_photo", exc)
         logger.info("[GRABBER] analysis=%s stage=edit_without_photo", request_id)
         await self._bot(EditMessageRequest(
-            peer, msg_id, message=plain, entities=entities, reply_markup=markup,
+            peer, msg_id, message=plain, entities=entities,
             rich_message=tl.InputRichMessage(blocks, noautolink=True),
         ))
         logger.info("[GRABBER] analysis=%s stage=edit_without_photo_complete", request_id)

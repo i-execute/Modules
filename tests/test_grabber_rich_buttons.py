@@ -71,3 +71,43 @@ class GrabberRichButtonTests(TestCase):
         self.assertIn("test_grabber_rich_buttons.py", rendered)
         self.assertNotIn("private-value", rendered)
         self.assertNotIn("https://", rendered)
+
+    def test_analysis_menu_edits_without_empty_inline_keyboard(self):
+        import io
+        from types import MethodType
+
+        async def scenario(with_photo):
+            namespace = methods("_button_data", "_rich_status", "_edit_with_preview", "_edit_bot_panel")
+            namespace.update({
+                "asyncio": asyncio,
+                "io": io,
+                "_fetch_og_image": AsyncMock(return_value="https://example.com/image.jpg" if with_photo else None),
+                "_download_url": AsyncMock(return_value=b"image"),
+                "normalize_cover": lambda image, force_jpeg: image,
+                "_analysis_error": Mock(),
+                "MessageNotModifiedError": type("MessageNotModifiedError", (Exception,), {}),
+                "escape_attribute": __import__("html").escape,
+            })
+            bot = AsyncMock()
+            bot.get_input_entity.return_value = tl.InputPeerUser(10, 20)
+            bot._parse_message_text.return_value = ("Title\nDetails", [])
+            bot.upload_file.return_value = tl.InputFile(1, 1, "preview.jpg", "checksum")
+            photo = SimpleNamespace(id=55, access_hash=66, file_reference=b"ref")
+            bot.side_effect = lambda request: SimpleNamespace(photo=photo) if isinstance(
+                request, functions.messages.UploadMediaRequest
+            ) else True
+            module = SimpleNamespace(_bot=bot, _button_data=namespace["_button_data"])
+            module._rich_status = MethodType(namespace["_rich_status"], module)
+            buttons = [[Button.inline("Video", data=b"menu:video:42")]]
+            await namespace["_edit_with_preview"](module, 10, 73, "Title", buttons, "https://example.com")
+            request = bot.await_args.args[0]
+            self.assertIsInstance(request, functions.messages.EditMessageRequest)
+            self.assertIsNone(request.reply_markup)
+            self.assertIsInstance(request.rich_message, tl.InputRichMessage)
+            self.assertIsInstance(request.rich_message.blocks[-1], tl.PageBlockButtonRow)
+            self.assertEqual(request.rich_message.blocks[-1].buttons[0].type.data, b"menu:video:42")
+            self.assertEqual(bool(request.rich_message.photos), with_photo)
+            self.assertTrue(bytes(request))
+
+        asyncio.run(scenario(False))
+        asyncio.run(scenario(True))
