@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 3)
+__version__ = (1, 1, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
 
@@ -69,6 +69,8 @@ async def _apply_topic_icon(client, peer, topic, icon_id):
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
+    text = "\n".join(line for line in text.split("\n") if line.strip())
+    text = text.replace("</blockquote>\n<blockquote", "</blockquote><blockquote")
     markup = text.replace("\n", "<br>")
     files = None
     if image_url:
