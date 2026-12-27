@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 14)
+__version__ = (3, 5, 15)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -1195,8 +1195,14 @@ class InlineDL(loader.Module):
         if preview_url:
             body = f'<figure><img src="{html_lib.escape(preview_url, quote=True)}"></figure>' + body
         body += self._rich_controls(markup)
+        anchor = None
+        if uid.startswith("idl|"):
+            placeholder = _topic_types.KeyboardInlineButton(
+                "\u00ad", _topic_types.InlineButtonTypeCallback(b"idl-anchor"),
+            )
+            anchor = _topic_types.ReplyInlineMarkup([_topic_types.KeyboardInlineButtonRow([placeholder])])
         send_message = InputBotInlineMessageRichMessage(
-            InputRichMessageHTML(body, noautolink=True),
+            InputRichMessageHTML(body, noautolink=True), reply_markup=anchor,
         )
         thumb_url = thumb_url or BANNER
         mime = "image/jpeg" if JPG_RE.search(thumb_url) else "image/png"
@@ -1551,26 +1557,67 @@ class InlineDL(loader.Module):
         job["task"] = asyncio.ensure_future(self._run_job(job))
         return job
 
+    def _rich_media_result(self, text, file, buttons, media_kind):
+        caption = _topic_types.PageCaption(_topic_types.TextEmpty(), _topic_types.TextEmpty())
+        photos = []
+        documents = []
+        if isinstance(file, _topic_types.InputMediaPhoto):
+            photos.append(file.id)
+            media = _topic_types.PageBlockPhoto(file.id.id, caption)
+        elif isinstance(file, _topic_types.InputMediaDocument):
+            documents.append(file.id)
+            if media_kind in ("audio", "ca"):
+                media = _topic_types.PageBlockAudio(file.id.id, caption)
+            elif media_kind == "raw":
+                media = _topic_types.PageBlockDocument(file.id.id, caption)
+            else:
+                media = _topic_types.PageBlockVideo(file.id.id, caption)
+        else:
+            raise ValueError("Unsupported Rich media")
+        blocks = [media]
+        link = re.search(r'<a\s+href="([^"]*)"[^>]*>(.*?)</a>', text, re.DOTALL | re.IGNORECASE)
+        details = re.search(r'<pre\b[^>]*>\s*<code\b[^>]*>(.*?)</code>\s*</pre>', text, re.DOTALL | re.IGNORECASE)
+        if link:
+            title = html_lib.unescape(re.sub(r"<[^>]+>", "", link.group(2)))
+            target = html_lib.unescape(link.group(1))
+            heading = _topic_types.TextUrl(_topic_types.TextBold(_topic_types.TextPlain(title)), target, 0)
+            blocks.append(_topic_types.PageBlockBlockquote(heading, _topic_types.TextEmpty()))
+        if details:
+            info = html_lib.unescape(re.sub(r"<[^>]+>", "", details.group(1)))
+            blocks.append(_topic_types.PageBlockPreformatted(_topic_types.TextPlain(info), "inlinedl"))
+        if not link and not details:
+            plain = html_lib.unescape(re.sub(r"<[^>]+>", "", text))
+            blocks.append(_topic_types.PageBlockParagraph(_topic_types.TextPlain(plain)))
+        if buttons:
+            markup = buttons if hasattr(buttons, "rows") else self._bot().build_reply_markup(buttons)
+            for row in markup.rows:
+                controls = []
+                for button in row.buttons:
+                    kind = getattr(button, "type", button)
+                    data = getattr(kind, "data", None)
+                    url = getattr(kind, "url", None)
+                    if data is not None:
+                        if isinstance(data, str):
+                            data = data.encode("utf-8")
+                        action = _topic_types.InlineButtonTypeCallback(data)
+                    elif url is not None:
+                        action = _topic_types.InlineButtonTypeUrl(url)
+                    else:
+                        raise ValueError(f"Unsupported inline control: {type(kind).__name__}")
+                    controls.append(_topic_types.PageButton(_topic_types.TextPlain(button.text), action))
+                if controls:
+                    blocks.append(_topic_types.PageBlockButtonRow(controls, align_center=True))
+        return _topic_types.InputRichMessage(blocks, photos=photos or None, documents=documents or None, noautolink=True)
+
     async def _edit(self, mid, text, file=None, buttons=None, retries=3, media_kind=None):
         for attempt in range(retries):
             try:
-                body = text.replace("\n", "<br>")
-                files = None
-                if isinstance(file, _topic_types.InputMediaPhoto):
-                    body = '<figure><img src="tg://photo?id=pmedia"></figure>' + body
-                    files = [_topic_types.InputRichFilePhoto("pmedia", file.id)]
-                elif isinstance(file, _topic_types.InputMediaDocument):
-                    files = [_topic_types.InputRichFileDocument("dmedia", file.id)]
-                    if media_kind in ("audio", "ca"):
-                        media_html = '<audio src="tg://audio?id=dmedia"></audio>'
-                    elif media_kind == "raw":
-                        media_html = '<tg-document src="tg://document?id=dmedia"></tg-document>'
-                    else:
-                        media_html = '<video src="tg://video?id=dmedia"></video>'
-                    body = media_html + body
-                elif file is not None:
-                    raise ValueError("Unsupported Rich media")
-                rich = InputRichMessageHTML(body + self._rich_controls(buttons), files=files, noautolink=True)
+                if file is None:
+                    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
+                    body = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+                    rich = InputRichMessageHTML(body + self._rich_controls(buttons), noautolink=True)
+                else:
+                    rich = self._rich_media_result(text, file, buttons, media_kind)
                 request = functions.messages.EditInlineBotMessageRequest(
                     id=mid, message="InlineDL", no_webpage=True,
                     reply_markup=_topic_types.ReplyInlineMarkup([]), rich_message=rich,
@@ -1592,13 +1639,9 @@ class InlineDL(loader.Module):
                     raise
                 await asyncio.sleep(min(int(e.seconds) + 1, 60))
             except Exception:
-                if file is None:
-                    raise
-                logger.exception("[InlineDL] Rich media edit failed")
-                await self._bot().edit_message(
-                    mid, text, file=file, buttons=buttons, parse_mode="html", link_preview=False,
-                )
-                return True
+                if file is not None:
+                    logger.exception("[InlineDL] Rich media edit failed")
+                raise
         return False
 
     def _render(self, job):

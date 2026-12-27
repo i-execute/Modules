@@ -26,3 +26,80 @@ class InlineDLControlTests(TestCase):
         self.assertIn('data="old-456"', result)
         self.assertIn("Download &amp; save", result)
         self.assertIn('url="https://example.com/?a=1&amp;b=2"', result)
+
+    def test_selected_result_contains_feedback_anchor(self):
+        import re
+
+        path = ROOT / "InlineDL.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        module = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "InlineDL")
+        method = next(node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == "_make_article")
+
+        class Value:
+            def __init__(self, *args, **kwargs):
+                self.args = args
+                self.__dict__.update(kwargs)
+
+        class AnchorRow(Value):
+            pass
+
+        types = SimpleNamespace(KeyboardInlineButton=Value, InlineButtonTypeCallback=Value,
+                                ReplyInlineMarkup=Value, KeyboardInlineButtonRow=AnchorRow)
+        namespace = {"_topic_types": types, "InputBotInlineMessageRichMessage": Value,
+                     "InputRichMessageHTML": Value, "InputBotInlineResult": Value,
+                     "BANNER": "https://example.com/image.jpg", "JPG_RE": re.compile(r"\.jpg$")}
+        exec(compile(ast.Module(body=[method], type_ignores=[]), str(path), "exec"), namespace)
+        instance = SimpleNamespace(_rich_controls=lambda value: "<tg-button>Download</tg-button>",
+                                   _web_doc=lambda url, mime: url)
+        result = namespace["_make_article"](instance, "idl|123|v0|0", "Video", "Description", "Starting")
+        self.assertIsInstance(result.send_message.reply_markup.args[0][0], AnchorRow)
+        self.assertIn("<tg-button>Download</tg-button>", result.send_message.args[0].args[0])
+        hint = namespace["_make_article"](instance, "hint", "Hint", "Description", "Hint")
+        self.assertIsNone(hint.send_message.reply_markup)
+
+    def test_media_result_uses_rich_blocks_and_callbacks(self):
+        import re
+
+        path = ROOT / "InlineDL.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        module = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "InlineDL")
+        method = next(node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == "_rich_media_result")
+
+        class Value:
+            def __init__(self, *args, **kwargs):
+                self.args = args
+                self.__dict__.update(kwargs)
+
+        class Photo(Value):
+            pass
+
+        class Document(Value):
+            pass
+
+        class VideoBlock(Value):
+            pass
+
+        class ButtonRow(Value):
+            pass
+
+        names = ("PageCaption TextEmpty TextPlain TextBold TextUrl PageBlockBlockquote "
+                 "PageBlockPreformatted PageBlockParagraph InlineButtonTypeCallback "
+                 "InlineButtonTypeUrl PageButton InputRichMessage").split()
+        types = SimpleNamespace(**{name: Value for name in names})
+        types.InputMediaPhoto = Photo
+        types.InputMediaDocument = Document
+        types.PageBlockVideo = VideoBlock
+        types.PageBlockButtonRow = ButtonRow
+        namespace = {"_topic_types": types, "re": re, "html_lib": html}
+        exec(compile(ast.Module(body=[method], type_ignores=[]), str(path), "exec"), namespace)
+        file = Document(id=SimpleNamespace(id=42))
+        button = SimpleNamespace(text="MP3", type=SimpleNamespace(data=b"again"))
+        markup = SimpleNamespace(rows=[SimpleNamespace(buttons=[button])])
+        result = namespace["_rich_media_result"](
+            None, '<blockquote><b><a href="https://example.com">Clip</a></b></blockquote>'
+            '\n<pre><code>1 MB</code></pre>', file, markup, "v0",
+        )
+        self.assertIsInstance(result.args[0][0], VideoBlock)
+        self.assertIsInstance(result.args[0][-1], ButtonRow)
+        self.assertEqual(result.documents, [file.id])
+        self.assertEqual(result.args[0][-1].args[0][0].args[1].args[0], b"again")
