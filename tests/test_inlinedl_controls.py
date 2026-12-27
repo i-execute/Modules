@@ -27,7 +27,7 @@ class InlineDLControlTests(TestCase):
         self.assertIn("Download &amp; save", result)
         self.assertIn('url="https://example.com/?a=1&amp;b=2"', result)
 
-    def test_selected_result_contains_feedback_anchor(self):
+    def test_selected_result_only_has_rich_controls(self):
         import re
 
         path = ROOT / "InlineDL.py"
@@ -53,7 +53,7 @@ class InlineDLControlTests(TestCase):
         instance = SimpleNamespace(_rich_controls=lambda value: "<tg-button>Download</tg-button>",
                                    _web_doc=lambda url, mime: url)
         result = namespace["_make_article"](instance, "idl|123|v0|0", "Video", "Description", "Starting")
-        self.assertIsInstance(result.send_message.reply_markup.args[0][0], AnchorRow)
+        self.assertIsNone(result.send_message.reply_markup)
         self.assertIn("<tg-button>Download</tg-button>", result.send_message.args[0].args[0])
         hint = namespace["_make_article"](instance, "hint", "Hint", "Description", "Hint")
         self.assertIsNone(hint.send_message.reply_markup)
@@ -126,7 +126,7 @@ class InlineDLControlTests(TestCase):
         article = namespace["_make_article"](instance, "idl|123|v0|0", "Video", "Description", "Starting")
         with BinaryReader(bytes(article)) as reader:
             parsed = reader.tgread_object()
-        self.assertIsInstance(parsed.send_message.reply_markup.rows[0], types.KeyboardInlineButtonRow)
+        self.assertIsNone(parsed.send_message.reply_markup)
         document = types.InputDocument(id=42, access_hash=100, file_reference=b"test")
         media = types.InputMediaDocument(id=document)
         button = types.KeyboardInlineButton("MP3", types.InlineButtonTypeCallback(b"again"))
@@ -141,3 +141,32 @@ class InlineDLControlTests(TestCase):
         self.assertIsInstance(parsed.blocks[-1], types.PageBlockButtonRow)
         self.assertEqual(parsed.documents[0].id, 42)
         self.assertEqual(parsed.blocks[-1].buttons[0].type.data, b"again")
+
+    def test_download_callback_owner_and_expiry(self):
+        import asyncio
+        from unittest.mock import AsyncMock, Mock
+        from telethon.tl import types
+
+        tree = ast.parse((ROOT / "InlineDL.py").read_text())
+        cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "InlineDL")
+        nodes = [node for node in cls.body if getattr(node, "name", "") in ("_start_markup", "on_download_button")]
+        for node in nodes:
+            node.decorator_list = []
+        ns = {"_topic_types": types}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), "InlineDL.py", "exec"), ns)
+        cache = {"abc": {"url": "https://example.test/clip"}}
+        module = SimpleNamespace(_cache_get=cache.get, _owners=set, _start=Mock(), strings={
+            "btn_download": "Download", "cb_started": "Started", "cb_expired": "Expired",
+        })
+        markup = ns["_start_markup"](module, "abc", "v0", 0, 123)
+        mid = types.InputBotInlineMessageID(2, 1, 3)
+        event = SimpleNamespace(data=markup.rows[0].buttons[0].type.data, sender_id=456,
+                                query=SimpleNamespace(msg_id=mid), answer=AsyncMock())
+        asyncio.run(ns["on_download_button"](module, event))
+        module._start.assert_not_called()
+        event.sender_id = 123
+        asyncio.run(ns["on_download_button"](module, event))
+        module._start.assert_called_once_with(mid, "abc", "v0", 0, cache["abc"]["url"], 123)
+        cache.clear()
+        asyncio.run(ns["on_download_button"](module, event))
+        event.answer.assert_called_with("Expired", alert=True)

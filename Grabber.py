@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 21)
+__version__ = (4, 2, 22)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -16,6 +16,7 @@ import asyncio
 import logging
 import shutil
 import sys
+import signal
 import concurrent.futures
 import threading
 
@@ -349,7 +350,15 @@ async def _embed_cover_ffmpeg(audio_path, cover_path, output_path):
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        await proc.communicate()
+        try:
+            await proc.communicate()
+        finally:
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                await proc.communicate()
         return proc.returncode == 0
     except Exception:
         return False
@@ -401,6 +410,19 @@ def _install_deps():
 
 
 
+def _warn_deleted(root):
+    try:
+        for fd in os.listdir("/proc/self/fd"):
+            try:
+                path = os.readlink(f"/proc/self/fd/{fd}")
+            except OSError:
+                continue
+            if path.startswith(root + "/") and path.endswith(" (deleted)"):
+                logger.warning("[Grabber] Open deleted file fd=%s path=%s", fd, path)
+    except OSError:
+        return
+
+
 def _reset_tmp(uid):
     if type(uid) is not int or uid <= 0:
         raise ValueError("Invalid Telegram owner ID")
@@ -422,6 +444,7 @@ def _reset_tmp(uid):
                     pass
     finally:
         os.close(fd)
+    _warn_deleted(path)
     return path
 
 
@@ -937,7 +960,6 @@ class Grabber(loader.Module):
         self._edit_lock = asyncio.Lock()
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
         self._active_worker_count = 0
-        self._active_processes = []
 
         self._edit_state = {}
         self._active_groups = set()
@@ -945,6 +967,11 @@ class Grabber(loader.Module):
 
         self._current_downloads = {}
         self._panel_photos = {}
+        self._previews = {}
+        self._preview_views = {}
+        self._downloads = {}
+        self._fetch_tasks = {}
+        self._requesters = {}
         self._grabber_topic_id = None
         self._watchdog_task = None
 
@@ -964,12 +991,10 @@ class Grabber(loader.Module):
         current_workers = len(self._worker_tasks)
         if num_workers == current_workers:
             return
-        for t in self._worker_tasks:
-            t.cancel()
-            try:
-                await t
-            except Exception:
-                pass
+        workers = tuple(self._worker_tasks)
+        for task in workers:
+            task.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
         self._worker_tasks.clear()
         try:
             self._executor.shutdown(wait=False)
@@ -1151,6 +1176,9 @@ class Grabber(loader.Module):
             except Exception:
                 pass
 
+        if self._cache_dir:
+            _warn_deleted(os.path.dirname(self._cache_dir))
+
     def _clean_session(self):
         if self._session_dir and os.path.exists(self._session_dir):
             try:
@@ -1193,19 +1221,6 @@ class Grabber(loader.Module):
             self._active_topics = {int(k): set(v) for k, v in saved.items()}
         else:
             self._active_topics = {}
-
-    def _kill_active_processes(self):
-        for proc in self._active_processes:
-            try:
-                if proc and proc.poll() is None:
-                    proc.terminate()
-                    proc.wait(timeout=5)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-        self._active_processes.clear()
 
     def _validate_cookies(self, content):
         if not content:
@@ -1732,7 +1747,6 @@ class Grabber(loader.Module):
     async def _cb_do_reboot(self, call):
         await self._edit_panel(call, text=self.strings["reboot_start"])
         await self._shutdown()
-        self._kill_active_processes()
         self._clean_cache()
         self._clean_session()
         os.makedirs(self._cache_dir, exist_ok=True)
@@ -1935,13 +1949,16 @@ class Grabber(loader.Module):
 
     async def _shutdown(self):
         self._running = False
-        self._kill_active_processes()
-        for t in self._worker_tasks:
-            t.cancel()
-            try:
-                await t
-            except Exception:
-                pass
+        previews = tuple(self._previews.values())
+        for task in previews:
+            task.cancel()
+        await asyncio.gather(*previews, return_exceptions=True)
+        self._previews.clear()
+        self._preview_views.clear()
+        workers = tuple(self._worker_tasks)
+        for task in workers:
+            task.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
         self._worker_tasks.clear()
         if self._bot:
             try:
@@ -1956,6 +1973,11 @@ class Grabber(loader.Module):
                 pass
             await asyncio.sleep(1.0)
             self._bot = None
+        while not self._download_queue.empty():
+            pending = self._download_queue.get_nowait()
+            self._requesters.pop(pending[0], None)
+            self._clean_workdir(pending[5])
+            self._download_queue.task_done()
         self._download_queue = asyncio.Queue()
         self._queue_items.clear()
         self._processed_buttons.clear()
@@ -1978,11 +2000,12 @@ class Grabber(loader.Module):
 
                 try:
                     self._active_worker_count += 1
-                    await self._process_download(
+                    completed = await self._process_download(
                         task_id, chat_id, msg_id, url, mode,
                         workdir, info, meta_dict, reply_to_topic, orig_msg_id,
                     )
-                    self._stats["completed"] += 1
+                    if completed:
+                        self._stats["completed"] += 1
                 except Exception as e:
                     err_text = str(e)[:150]
                     try:
@@ -1997,6 +2020,7 @@ class Grabber(loader.Module):
                 finally:
                     self._active_worker_count = max(0, self._active_worker_count - 1)
                     self._panel_photos.pop((chat_id, msg_id), None)
+                    self._requesters.pop(task_id, None)
                     self._current_downloads.pop(task_id, None)
                     self._clean_workdir(workdir)
                     self._download_queue.task_done()
@@ -2038,6 +2062,10 @@ class Grabber(loader.Module):
         return False
 
     async def _safe_delete(self, chat_id, msg_id):
+        task = self._previews.get((chat_id, msg_id))
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         try:
             if self._bot:
                 await self._bot.delete_messages(chat_id, msg_id)
@@ -2227,6 +2255,9 @@ class Grabber(loader.Module):
 
     async def _edit_bot_panel(self, target, text, buttons=None):
         msg_id = getattr(target, "message_id", None) or target.id
+        key = (target.chat_id, msg_id)
+        if key in self._previews:
+            self._preview_views[key] = (target, text, buttons)
         peer = await self._bot.get_input_entity(target.chat_id)
         plain, entities = await self._bot._parse_message_text(text, "html")
         controls = [button for row in (buttons or []) for button in row]
@@ -2267,8 +2298,16 @@ class Grabber(loader.Module):
         return plain, entities, blocks
 
     async def _edit_rich_status(self, chat_id, msg_id, text):
+        key = (chat_id, msg_id)
+        if key in self._previews:
+            self._preview_views[key] = (None, text, None)
         peer = await self._bot.get_input_entity(chat_id)
         plain, entities, blocks = await self._rich_status(text)
+        if text == self.strings["cancelled"]:
+            blocks = [tl.PageBlockBlockquote(tl.TextPlain(plain), tl.TextEmpty())]
+        if (chat_id, msg_id) in self._fetch_tasks:
+            cancel = tl.PageButton(tl.TextPlain(self.strings["btn_cancel"]), tl.InlineButtonTypeCallback(b"g:abort"))
+            blocks.append(tl.PageBlockButtonRow([cancel], align_center=True))
         photo = self._panel_photos.get((chat_id, msg_id))
         if photo:
             blocks.insert(0, tl.PageBlockPhoto(photo.id, tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())))
@@ -2280,47 +2319,52 @@ class Grabber(loader.Module):
     async def _edit_with_preview(self, chat_id, msg_id, text, buttons, url):
         peer = await self._bot.get_input_entity(chat_id)
         plain, entities, blocks = await self._rich_status(text)
-        photos = []
-        try:
-            image_url = await _fetch_og_image(url)
-            image = await _download_url(image_url, timeout=15) if image_url else None
-            cover = await asyncio.to_thread(normalize_cover, image, force_jpeg=True) if image else None
-            if cover:
-                with io.BytesIO(cover) as buffer:
-                    file = await self._bot.upload_file(buffer, file_name="preview.jpg")
-                result = await self._bot(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
-                photo = result.photo
-                photos.append(tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference))
-        except Exception as exc:
-            _analysis_error("preview", exc)
-
         controls = [
             tl.PageButton(tl.TextPlain(button.text), tl.InlineButtonTypeCallback(self._button_data(button)))
             for row in buttons for button in row
         ]
         if controls:
             blocks.append(tl.PageBlockButtonRow(controls, align_center=True))
-        if photos:
-            caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
-            try:
-                await self._bot(EditMessageRequest(
-                    peer, msg_id, message=plain, entities=entities,
-                    rich_message=tl.InputRichMessage(
-                        [tl.PageBlockPhoto(photos[0].id, caption), *blocks], photos=photos, noautolink=True,
-                    ),
-                ))
-                if len(self._panel_photos) >= 1024:
-                    self._panel_photos.pop(next(iter(self._panel_photos)))
-                self._panel_photos[chat_id, msg_id] = photos[0]
-                return
-            except MessageNotModifiedError:
-                return
-            except Exception as exc:
-                _analysis_error("edit_with_photo", exc)
+        key = (chat_id, msg_id)
         await self._bot(EditMessageRequest(
             peer, msg_id, message=plain, entities=entities,
             rich_message=tl.InputRichMessage(blocks, noautolink=True),
         ))
+        self._preview_views[key] = (None, text, buttons)
+        if key in self._previews:
+            return
+        self._previews[key] = asyncio.create_task(self._load_preview(key, peer, url))
+
+    async def _load_preview(self, key, peer, url):
+        from types import SimpleNamespace
+
+        try:
+            image_url = await _fetch_og_image(url)
+            image = await _download_url(image_url, timeout=15) if image_url else None
+            cover = await asyncio.to_thread(normalize_cover, image, force_jpeg=True) if image else None
+            if not cover:
+                return
+            with io.BytesIO(cover) as buffer:
+                file = await self._bot.upload_file(buffer, file_name="preview.jpg")
+            result = await self._bot(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
+            photo = result.photo
+            if len(self._panel_photos) >= 1024:
+                self._panel_photos.pop(next(iter(self._panel_photos)))
+            self._panel_photos[key] = tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
+            target, text, buttons = self._preview_views[key]
+            if target is None and buttons is None:
+                await self._edit_rich_status(*key, text)
+            else:
+                target = target or SimpleNamespace(chat_id=key[0], id=key[1])
+                await self._edit_bot_panel(target, text, buttons)
+        except MessageNotModifiedError:
+            pass
+        except Exception as exc:
+            self._panel_photos.pop(key, None)
+            _analysis_error("preview", exc)
+        finally:
+            self._previews.pop(key, None)
+            self._preview_views.pop(key, None)
 
     async def _h_btn(self, ev):
         if not self._running or not self._bot:
@@ -2334,6 +2378,14 @@ class Grabber(loader.Module):
         action = parts[1]
         is_private = ev.is_private
         current_topic_id = self._get_topic_id(ev) if not is_private else None
+
+        if prefix == "g" and action == "abort":
+            active = self._fetch_tasks.get((ev.chat_id, ev.message_id))
+            if active and ev.sender_id in (self._tmp_uid, self._requesters.get(active[0])):
+                if not active[1].done() and not getattr(active[1], "cancelling", lambda: False)():
+                    active[1].cancel()
+            await ev.answer()
+            return
 
         if prefix == "g" and action == "cancel":
             self._processed_buttons.add((ev.chat_id, ev.message_id))
@@ -2654,6 +2706,7 @@ class Grabber(loader.Module):
         workdir = self._make_workdir()
         title = (info.get("title") or "Media")[:50]
         task_id = f"{ev.chat_id}_{ev.message_id}_{int(time.time() * 1000)}"
+        self._requesters[task_id] = ev.sender_id
         self._queue_items.append({"title": title, "url": url})
 
         num_workers = max(1, self._get_setting("MAX_WORKERS"))
@@ -2751,12 +2804,9 @@ class Grabber(loader.Module):
         os.replace(output, filepath)
         return filepath
 
-    def _fetch_media(self, backend, url, options, is_audio, height):
-        output = []
-        options = {
-            **options, "post_hooks": [output.append], "noplaylist": True,
-            "skip_unavailable_fragments": False, "ignoreerrors": False,
-        }
+    async def _fetch_media(self, task_id, url, options, is_audio, height):
+        options.update(nopart=True, keepvideo=False, noplaylist=True, socket_timeout=25,
+                       skip_unavailable_fragments=False, ignoreerrors=False)
         if is_audio:
             options.update(
                 format="bestaudio/best",
@@ -2768,10 +2818,68 @@ class Grabber(loader.Module):
                 merge_output_format="mp4",
                 postprocessors=[{"key": "FFmpegVideoConvertor", "preferedformat": "mp4"}],
             )
-        with backend.YoutubeDL(options) as ydl:
-            if ydl.download([url]) or len(output) != 1 or not os.path.isfile(output[0]):
+        worker = r"""
+import json, sys, yt_dlp
+url, options = json.load(sys.stdin)
+out = []
+def report(kind, data):
+    fields = ("status", "total_bytes", "total_bytes_estimate", "downloaded_bytes", "speed")
+    print(json.dumps([kind, {k: data[k] for k in fields if k in data}]), flush=True)
+options.update(progress_hooks=[lambda d: report("dl", d)], postprocessor_hooks=[lambda d: report("pp", d)], post_hooks=[out.append])
+with yt_dlp.YoutubeDL(options) as client:
+    if client.download([url]) or len(out) != 1:
+        sys.exit(1)
+print(json.dumps(["file", out[0]]), flush=True)
+"""
+        spawn = asyncio.create_task(asyncio.create_subprocess_exec(
+            sys.executable, "-c", worker, start_new_session=True,
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        ))
+        try:
+            proc = await asyncio.shield(spawn)
+        except asyncio.CancelledError:
+            proc = await spawn
+            proc.stdin.close()
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+            await proc.wait()
+            raise
+        self._downloads[task_id] = proc
+        path = None
+        try:
+            proc.stdin.write(json.dumps([url, options]).encode())
+            proc.stdin.close()
+            hooks = {"dl": self._make_progress_hook(task_id), "pp": self._make_pp_hook(task_id)}
+            async for line in proc.stdout:
+                try:
+                    kind, value = json.loads(line)
+                except (ValueError, TypeError):
+                    continue
+                if kind == "file":
+                    path = value
+                elif kind in hooks:
+                    hooks[kind](value)
+            if await proc.wait() or not path or not os.path.isfile(path):
                 raise RuntimeError(self.strings["media_missing"])
-        return output[0] if is_audio else self._check_video_audio(output[0])
+        finally:
+            if proc.returncode is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                await proc.stdout.read()
+                await proc.wait()
+            self._downloads.pop(task_id, None)
+        if is_audio:
+            return path
+        check = asyncio.create_task(asyncio.to_thread(self._check_video_audio, path))
+        try:
+            return await asyncio.shield(check)
+        finally:
+            await asyncio.gather(check, return_exceptions=True)
 
     async def _progress_loop(self, task_id, chat_id, msg_id, done_event):
         delay = max(1, self._get_setting("ACTION_DELAY"))
@@ -2916,12 +3024,6 @@ class Grabber(loader.Module):
         reply_to_topic=None,
         orig_msg_id=None,
     ):
-        try:
-            import yt_dlp
-            _patch_vk_extractor()
-        except ImportError:
-            raise Exception("yt-dlp not installed")
-
         if not self._bot or not self._running:
             return
 
@@ -2948,30 +3050,39 @@ class Grabber(loader.Module):
             user=str(chat_id),
             url=url[:120],
         ))
-        await self._edit_progress(task_id, chat_id, msg_id)
 
         safe_title = re.sub(r'[\\/*?:"<>|]', "", title).replace(" ", "_")[:50]
-        loop = asyncio.get_event_loop()
         base_opts = {"quiet": True, "no_warnings": True, "restrictfilenames": True}
         if os.path.exists(self._cookie_path) and self._get_setting("COOKIES_ENABLED"):
             base_opts["cookiefile"] = self._cookie_path
 
         base_opts.update(
             outtmpl=_tmp_file(workdir, "media.%(ext)s"),
-            progress_hooks=[self._make_progress_hook(task_id)],
-            postprocessor_hooks=[self._make_pp_hook(task_id)],
         )
         done = asyncio.Event()
         progress = asyncio.create_task(self._progress_loop(task_id, chat_id, msg_id, done))
+        fetch = asyncio.create_task(self._fetch_media(task_id, url, base_opts, is_audio, None if is_audio else int(mode)))
+        self._fetch_tasks[chat_id, msg_id] = (task_id, fetch)
         try:
-            filepath = await loop.run_in_executor(
-                self._executor, self._fetch_media, yt_dlp, url, base_opts, is_audio, None if is_audio else int(mode)
-            )
+            await self._edit_progress(task_id, chat_id, msg_id)
+            try:
+                filepath = await asyncio.shield(fetch)
+            except asyncio.CancelledError:
+                if not fetch.cancelled() or not self._running:
+                    raise
+                filepath = None
         finally:
+            self._fetch_tasks.pop((chat_id, msg_id), None)
+            if not fetch.done() and not getattr(fetch, "cancelling", lambda: False)():
+                fetch.cancel()
+            await asyncio.gather(fetch, return_exceptions=True)
             done.set()
             progress.cancel()
             await asyncio.gather(progress, return_exceptions=True)
 
+        if not filepath:
+            await self._edit_rich_status(chat_id, msg_id, self.strings["cancelled"])
+            return
         filesize = os.path.getsize(filepath) / (1024 * 1024)
         dl["dl_done"] = True
         dl["final_size"] = filesize
@@ -3096,6 +3207,7 @@ class Grabber(loader.Module):
         await asyncio.sleep(3)
         await self._safe_delete(chat_id, msg_id)
         await self._try_delete_orig(chat_id, orig_msg_id)
+        return True
 
     def _get_video_info_ffprobe(self, filepath):
         try:
@@ -3154,16 +3266,16 @@ class Grabber(loader.Module):
                 except BaseException:
                     pass
             await self._shutdown()
-            await asyncio.sleep(0.5)
-            self._clean_cache()
             try:
-                await asyncio.to_thread(self._executor.shutdown, wait=True, cancel_futures=True)
-            except Exception:
-                pass
-            logger.info("[GRABBER] Unloaded")
-        finally:
+                await asyncio.wait_for(asyncio.to_thread(self._executor.shutdown, wait=True, cancel_futures=True), 30)
+            except asyncio.TimeoutError:
+                logger.warning("[Grabber] Executor still active, skipping temporary directory reset")
+                return
+            self._clean_cache()
             if getattr(self, "_tmp_uid", None):
                 await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+        finally:
+            logger.info("[GRABBER] Unloaded")
 
     def _rich_message(self, text):
         return self._rich_menu(text)

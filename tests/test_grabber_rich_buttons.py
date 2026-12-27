@@ -74,7 +74,7 @@ class GrabberRichButtonTests(TestCase):
         from types import MethodType
 
         async def scenario(with_photo):
-            namespace = methods("_button_data", "_rich_status", "_edit_with_preview", "_edit_bot_panel", "_edit_rich_status", "_safe_delete")
+            namespace = methods("_button_data", "_rich_status", "_edit_with_preview", "_edit_bot_panel", "_edit_rich_status", "_safe_delete", "_load_preview")
             namespace.update({
                 "asyncio": asyncio,
                 "EditMessageRequest": functions.messages.EditMessageRequest,
@@ -94,7 +94,9 @@ class GrabberRichButtonTests(TestCase):
             bot.side_effect = lambda request: SimpleNamespace(photo=photo) if isinstance(
                 request, functions.messages.UploadMediaRequest
             ) else True
-            module = SimpleNamespace(_bot=bot, _button_data=namespace["_button_data"], _panel_photos={}, _rich_menu=tl.InputRichMessageHTML)
+            module = SimpleNamespace(_bot=bot, _button_data=namespace["_button_data"], strings={"cancelled": "Cancelled"}, _fetch_tasks={}, _panel_photos={}, _previews={}, _preview_views={}, _rich_menu=tl.InputRichMessageHTML)
+            module._load_preview = MethodType(namespace["_load_preview"], module)
+            module._edit_bot_panel = MethodType(namespace["_edit_bot_panel"], module)
             module._rich_status = MethodType(namespace["_rich_status"], module)
             buttons = [[Button.inline("Video", data=b"menu:video:42")]]
             await namespace["_edit_with_preview"](module, 10, 73, "Title", buttons, "https://example.com")
@@ -105,7 +107,9 @@ class GrabberRichButtonTests(TestCase):
             self.assertIsInstance(request.rich_message.blocks[-2], tl.PageBlockBlockquote)
             self.assertIsInstance(request.rich_message.blocks[-1], tl.PageBlockButtonRow)
             self.assertEqual(request.rich_message.blocks[-1].buttons[0].type.data, b"menu:video:42")
-            self.assertEqual(bool(request.rich_message.photos), with_photo)
+            self.assertFalse(request.rich_message.photos)
+            bot.upload_file.assert_not_awaited()
+            await module._previews[10, 73]
             self.assertTrue(bytes(request))
             target = SimpleNamespace(chat_id=10, message_id=73)
             await namespace["_edit_bot_panel"](module, target, "Quality", buttons)
@@ -125,3 +129,47 @@ class GrabberRichButtonTests(TestCase):
 
         asyncio.run(scenario(False))
         asyncio.run(scenario(True))
+
+    def test_cancel_reaps_writers_before_cleanup(self):
+        import json
+        import os
+        import signal
+        import sys
+        import tempfile
+        from unittest.mock import patch
+
+        async def scenario(root):
+            namespace = methods("_fetch_media", "_clean_workdir")
+            namespace.update(asyncio=asyncio, json=json, os=os, signal=signal, sys=sys)
+            module = SimpleNamespace(_downloads={}, _make_progress_hook=Mock(), _make_pp_hook=Mock())
+            spawn = asyncio.create_subprocess_exec
+
+            async def writer(*args, **kwargs):
+                code = "import json,sys,time; path=json.load(sys.stdin)[1]['outtmpl']; f=open(path,'wb'); f.write(bytes(65536)); f.flush(); time.sleep(60)"
+                return await spawn(sys.executable, "-c", code, **kwargs)
+
+            paths = [root / str(i) / "media.mp4.part" for i in range(3)]
+            for path in paths:
+                path.parent.mkdir()
+            with patch.object(asyncio, "create_subprocess_exec", writer):
+                tasks = [asyncio.create_task(namespace["_fetch_media"](module, i, "url", {"outtmpl": str(path)}, True, None)) for i, path in enumerate(paths)]
+                try:
+                    for _ in range(200):
+                        if all(path.exists() and path.stat().st_size for path in paths):
+                            break
+                        await asyncio.sleep(0.025)
+                    self.assertTrue(all(path.exists() for path in paths))
+                    processes = list(module._downloads.values())
+                    self.assertEqual(len(processes), 3)
+                finally:
+                    for task in tasks:
+                        task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+            self.assertFalse(module._downloads)
+            self.assertTrue(all(proc.returncode is not None for proc in processes))
+            for path in paths:
+                namespace["_clean_workdir"](module, path.parent)
+                self.assertFalse(path.parent.exists())
+
+        with tempfile.TemporaryDirectory() as folder:
+            asyncio.run(scenario(Path(folder)))

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 16)
+__version__ = (3, 5, 17)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -1203,14 +1203,8 @@ class InlineDL(loader.Module):
         if preview_url:
             body = f'<figure><img src="{html_lib.escape(preview_url, quote=True)}"></figure>' + body
         body += self._rich_controls(markup)
-        anchor = None
-        if uid.startswith("idl|"):
-            placeholder = _topic_types.KeyboardInlineButton(
-                "\u00ad", _topic_types.InlineButtonTypeCallback(b"idl-anchor"),
-            )
-            anchor = _topic_types.ReplyInlineMarkup([_topic_types.KeyboardInlineButtonRow([placeholder])])
         send_message = InputBotInlineMessageRichMessage(
-            InputRichMessageHTML(body, noautolink=True), reply_markup=anchor,
+            InputRichMessageHTML(body, noautolink=True), reply_markup=None,
         )
         thumb_url = thumb_url or BANNER
         mime = "image/jpeg" if JPG_RE.search(thumb_url) else "image/png"
@@ -1236,15 +1230,34 @@ class InlineDL(loader.Module):
             private=True,
         )
 
-    def _start_markup(self, cid, mode, idx, url, user_id):
-        rows = self.inline.generate_markup([[{
-            "text": self.strings["btn_download"],
-            "callback": self._cb_start,
-            "args": (cid, mode, idx, url),
-            "always_allow": [user_id],
-            "style": "success",
-        }]])
-        return self._bot().build_reply_markup(rows)
+    def _start_markup(self, cid, mode, idx, user_id):
+        entry = self._cache_get(cid)
+        data = f"idl:{cid}:{mode}:{idx}:{user_id}".encode()
+        if entry:
+            entry.setdefault("controls", {})[data] = (mode, idx, user_id)
+        button = _topic_types.KeyboardInlineButton(
+            self.strings["btn_download"], _topic_types.InlineButtonTypeCallback(data),
+        )
+        return _topic_types.ReplyInlineMarkup([_topic_types.KeyboardInlineButtonRow([button])])
+
+    @loader.need_update("callback_query")
+    async def on_download_button(self, event):
+        data = event.data or b""
+        if not data.startswith(b"idl:"):
+            return
+        mid = getattr(event.query, "msg_id", None)
+        if not getattr(mid, "dc_id", None):
+            await event.answer(self.strings["cb_no_id"], alert=True)
+            return
+        cid = data.split(b":", 2)[1].decode("ascii", "ignore")
+        entry = self._cache_get(cid)
+        action = entry.get("controls", {}).get(data) if entry else None
+        if action and (event.sender_id == action[2] or event.sender_id in self._owners()):
+            mode, idx, _ = action
+            job = self._start(mid, cid, mode, idx, entry["url"], event.sender_id)
+            await event.answer(self.strings["cb_started" if job else "cb_running"])
+            return
+        await event.answer(self.strings["cb_expired"], alert=True)
 
     def _result(self, cid, mode, idx, url, title, desc, thumb, user_id, label=None):
         label = label or self._mode_title(mode)
@@ -1258,7 +1271,7 @@ class InlineDL(loader.Module):
             desc=desc,
             text=text,
             thumb_url=thumb,
-            markup=self._start_markup(cid, mode, idx, url, user_id),
+            markup=self._start_markup(cid, mode, idx, user_id),
         )
 
     async def _pinterest_preview(self, url):
@@ -1627,7 +1640,7 @@ class InlineDL(loader.Module):
                     rich = self._rich_media_result(text, file, buttons, media_kind)
                 request = functions.messages.EditInlineBotMessageRequest(
                     id=mid, message="InlineDL", no_webpage=True,
-                    reply_markup=_topic_types.ReplyInlineMarkup([]), rich_message=rich,
+                    rich_message=rich,
                 )
                 bot = self._bot()
                 if mid.dc_id == bot.session.dc_id:
@@ -1770,8 +1783,8 @@ class InlineDL(loader.Module):
         try:
             try:
                 await self._edit(job["mid"], self._render(job), buttons=job["cancel_markup"], retries=1)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("[InlineDL] Initial Rich edit failed: %s", type(exc).__name__)
             render = asyncio.ensure_future(self._render_loop(job))
             async with self._semaphore():
                 final = await self._process(job)
