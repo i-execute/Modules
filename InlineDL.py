@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 10)
+__version__ = (3, 5, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -79,15 +79,13 @@ from telethon.tl.types import (
     DocumentAttributeAudio,
     DocumentAttributeFilename,
     DocumentAttributeVideo,
-    InputBotInlineMessageMediaWebPage,
-    InputBotInlineMessageText,
+    InputBotInlineMessageRichMessage,
     InputBotInlineResult,
     InputMediaUploadedDocument,
     InputMediaUploadedPhoto,
     InputPeerSelf,
     InputWebDocument,
 )
-from telethon.utils import html as tl_html
 
 from telethon.tl.types import InputRichMessageHTML
 from telethon.tl import types as _topic_types, functions as _topic_functions
@@ -1167,24 +1165,34 @@ class InlineDL(loader.Module):
     def _web_doc(self, url, mime_type="image/png"):
         return InputWebDocument(url=url, size=0, mime_type=mime_type, attributes=[])
 
+    def _rich_controls(self, markup):
+        if not markup:
+            return ""
+        if not hasattr(markup, "rows"):
+            markup = self._bot().build_reply_markup(markup)
+        rows = []
+        for row in markup.rows:
+            buttons = []
+            for button in row.buttons:
+                if hasattr(button, "data"):
+                    data = button.data.decode("utf-8") if isinstance(button.data, bytes) else str(button.data)
+                    attrs = f'type="callback_data" data="{html_lib.escape(data, quote=True)}"'
+                elif hasattr(button, "url"):
+                    attrs = f'type="url" url="{html_lib.escape(button.url, quote=True)}"'
+                else:
+                    raise ValueError("Unsupported inline control")
+                buttons.append(f'<tg-button {attrs}>{html_lib.escape(button.text)}</tg-button>')
+            rows.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
+        return "".join(rows)
+
     def _make_article(self, uid, title, desc, text, preview_url=None, thumb_url=None, markup=None):
-        plain, entities = tl_html.parse(text)
+        body = text.replace("\n", "<br>")
         if preview_url:
-            send_message = InputBotInlineMessageMediaWebPage(
-                message=plain,
-                url=preview_url,
-                force_large_media=True,
-                invert_media=True,
-                entities=entities or None,
-                reply_markup=markup,
-            )
-        else:
-            send_message = InputBotInlineMessageText(
-                message=plain,
-                no_webpage=True,
-                entities=entities or None,
-                reply_markup=markup,
-            )
+            body = f'<figure><img src="{html_lib.escape(preview_url, quote=True)}"></figure>' + body
+        body += self._rich_controls(markup)
+        send_message = InputBotInlineMessageRichMessage(
+            InputRichMessageHTML(body, noautolink=True),
+        )
         thumb_url = thumb_url or BANNER
         mime = "image/jpeg" if JPG_RE.search(thumb_url) else "image/png"
         return InputBotInlineResult(
@@ -1541,14 +1549,27 @@ class InlineDL(loader.Module):
     async def _edit(self, mid, text, file=None, buttons=None, retries=3):
         for attempt in range(retries):
             try:
-                await self._bot().edit_message(
-                    mid,
-                    text,
-                    file=file,
-                    buttons=buttons,
-                    parse_mode="html",
-                    link_preview=False,
-                )
+                if file is not None:
+                    await self._bot().edit_message(
+                        mid, text, file=file, buttons=buttons, parse_mode="html", link_preview=False,
+                    )
+                else:
+                    rich = InputRichMessageHTML(
+                        text.replace("\n", "<br>") + self._rich_controls(buttons), noautolink=True,
+                    )
+                    request = functions.messages.EditInlineBotMessageRequest(
+                        id=mid, message="InlineDL", no_webpage=True,
+                        reply_markup=_topic_types.ReplyInlineMarkup([]), rich_message=rich,
+                    )
+                    bot = self._bot()
+                    if mid.dc_id == bot.session.dc_id:
+                        await bot(request)
+                    else:
+                        sender = await bot._borrow_exported_sender(mid.dc_id)
+                        try:
+                            await bot._call(sender, request)
+                        finally:
+                            await bot._return_exported_sender(sender)
                 return True
             except MessageNotModifiedError:
                 return True
@@ -1625,13 +1646,7 @@ class InlineDL(loader.Module):
                 continue
             job["last"] = text
             try:
-                await self._bot().edit_message(
-                    job["mid"],
-                    text,
-                    buttons=job["cancel_markup"],
-                    parse_mode="html",
-                    link_preview=False,
-                )
+                await self._edit(job["mid"], text, buttons=job["cancel_markup"], retries=1)
             except Exception:
                 pass
 
