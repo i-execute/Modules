@@ -20,3 +20,4 @@ jobs:
       - run: python -m unittest discover -s tests -p test_rich_controls.py
       - run: python -m unittest discover -s tests -p test_inlinedl_controls.py
       - run: python -m unittest discover -s tests -p test_grabber_rich_buttons.py
+      - run: python -m unittest discover -s tests -p test_chat_export.py

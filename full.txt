@@ -1,6 +1,7 @@
 AntiAccessHash
 AntiLogin
 AutoAvka
+ChatExport
 ChatRecovery
 Chunker
 CoverEditor
