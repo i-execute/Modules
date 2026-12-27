@@ -117,3 +117,74 @@ class RichControlTests(TestCase):
                             self.assertGreaterEqual(count, len(params.args) - len(params.defaults), location)
                             if not params.vararg:
                                 self.assertLessEqual(count, len(params.args), location)
+
+    def test_note_folder_navigation(self):
+        path = ROOT / "Note.py"
+        tree = ast.parse(path.read_text())
+        tree.body = [node for node in tree.body if not isinstance(node, ast.ImportFrom) or not node.level]
+        env = {
+            "__name__": "note_test",
+            "loader": SimpleNamespace(
+                Module=object, tds=lambda cls: cls, command=lambda **kwargs: lambda func: func,
+                ConfigValue=lambda key, value, description: (key, value),
+                ModuleConfig=lambda *pairs: dict(pairs),
+            ),
+            "utils": SimpleNamespace(rand=lambda size: "token", get_args_raw=lambda message: ""),
+        }
+        exec(compile(tree, str(path), "exec"), env)
+
+        async def verify(russian, native):
+            note = env["Note"]()
+            if russian:
+                note.strings = {**note.strings, **note.strings_ru}
+            note.config["FOLDERS"] = {"global": {}}
+            note._storage_topic = note._asset_channel = 1
+            note.get_prefix = lambda: "."
+            bot = Client()
+            unit = {"inline_message_id": types.InputBotInlineMessageID(2, 1, 3)}
+            call = SimpleNamespace(unit_id="panel", inline_message_id=unit["inline_message_id"],
+                                   answer=AsyncMock(), delete=AsyncMock())
+
+            def prepare(rows):
+                for i, button in enumerate(b for row in rows for b in row):
+                    button["_switch_query" if "input" in button else "_callback_data"] = f"token{i}"
+                return True
+
+            async def form(**kwargs):
+                self.assertEqual(kwargs.get("rich_controls", False), native)
+                unit["buttons"] = kwargs["reply_markup"]
+                prepare(unit["buttons"])
+                return call
+
+            note.inline = SimpleNamespace(form=form, _units={"panel": unit}, _bot_client=bot,
+                                          _custom_map={}, _prepare_buttons=prepare, _normalize_markup=lambda rows: rows)
+            if native:
+                note.inline._rich_controls = True
+
+            async def press(key, value=None):
+                button = next(b for row in unit["buttons"] for b in row if b["text"] == note.strings[key])
+                if value is None:
+                    await button["callback"](call, *button["args"])
+                else:
+                    await button["handler"](call, value, *button["args"])
+
+            await note.note(SimpleNamespace(is_private=True, chat_id=1, get_reply_message=AsyncMock(return_value=None)))
+            await press("folders")
+            self.assertIn("switch_inline_query_current_chat", bot.requests[-1].rich_message.html)
+            await press("new_folder", "A & <B>")
+            self.assertIn("A &amp; &lt;B&gt;", bot.requests[-1].rich_message.html)
+            await press("back")
+            await press("back")
+            await press("close")
+            call.delete.assert_awaited_once()
+            self.assertFalse(note._menus)
+            self.assertEqual(len(bot.requests), 4 if native else 5)
+            for request in bot.requests:
+                self.assertIsNone(request.reply_markup)
+                self.assertIn('type="callback_data"', request.rich_message.html)
+                self.assertTrue(bytes(request))
+
+        for russian in (False, True):
+            for native in (False, True):
+                with self.subTest(russian=russian, native=native):
+                    asyncio.run(verify(russian, native))
