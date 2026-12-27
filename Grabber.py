@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 15)
+__version__ = (4, 2, 16)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -549,6 +549,7 @@ class Grabber(loader.Module):
         "status_stopped": "Stopped",
         "no_active_process": "<b>No active process</b>",
         "analyzing": "<b>Analyzing...</b>",
+        "analysis_timeout": "Media analysis timed out",
         "found_media": "<b>{title}</b>\n<blockquote><b>Duration:</b> {duration}\nSelect format:</blockquote>",
         "found_media_group": "<b>{title}</b>\n<blockquote><b>Duration:</b> {duration}</blockquote>",
         "grab_failed": "<b>Error</b>\n<blockquote><code>{error}</code></blockquote>",
@@ -748,6 +749,7 @@ class Grabber(loader.Module):
         "status_stopped": "Остановлен",
         "no_active_process": "<b>Нет активного процесса</b>",
         "analyzing": "<b>Анализ...</b>",
+        "analysis_timeout": "Время анализа медиа истекло",
         "found_media": "<b>{title}</b>\n<blockquote><b>Длительность:</b> {duration}\nВыберите формат:</blockquote>",
         "found_media_group": "<b>{title}</b>\n<blockquote><b>Длительность:</b> {duration}</blockquote>",
         "grab_failed": "<b>Ошибка</b>\n<blockquote><code>{error}</code></blockquote>",
@@ -2162,7 +2164,7 @@ class Grabber(loader.Module):
                 ]
                 t = self.strings["found_media_group"].format(title=_escape_html(title), duration=duration_str)
 
-            await self._edit_with_preview(msg.chat_id, msg.id, t, buttons, link)
+            await self._edit_with_preview(chat_id, msg.id, t, buttons, link)
         except Exception as e:
             try:
                 await self._edit_bot_panel(msg, self.strings["grab_failed"].format(error=_escape_html(str(e)[:1024])))
@@ -2179,7 +2181,23 @@ class Grabber(loader.Module):
             rich_message=self._rich_menu(text),
         )
         result = await bot(request)
-        return bot._get_response_message(request, result, peer)
+        message = bot._get_response_message(request, result, peer)
+        if message is not None:
+            return message
+        for update in getattr(result, "updates", ()):
+            if isinstance(update, tl.UpdateMessageID) and update.random_id == request.random_id:
+                return await bot.get_messages(chat_id, ids=update.id)
+        logger.error("Grabber: Telegram did not return the analysis message")
+        return None
+
+    @staticmethod
+    def _button_data(button):
+        data = getattr(getattr(button, "type", button), "data", None)
+        if isinstance(data, str):
+            return data.encode("utf-8")
+        if isinstance(data, bytes):
+            return data
+        raise ValueError(f"Unsupported callback button: {type(button).__name__}")
 
     async def _edit_bot_panel(self, target, text, buttons=None):
         msg_id = getattr(target, "message_id", None) or target.id
@@ -2194,7 +2212,7 @@ class Grabber(loader.Module):
             group = controls[offset:offset + width]
             items = []
             for button in group:
-                data = button.data.decode("utf-8") if isinstance(button.data, bytes) else str(button.data)
+                data = self._button_data(button).decode("utf-8")
                 items.append(
                     f'<tg-button type="callback_data" data="{escape_attribute(data, quote=True)}">'
                     f'{escape_attribute(button.text)}</tg-button>'
@@ -2241,7 +2259,7 @@ class Grabber(loader.Module):
             logger.debug("Grabber preview: %s", type(exc).__name__)
 
         controls = [
-            tl.PageButton(tl.TextPlain(button.text), tl.InlineButtonTypeCallback(button.data))
+            tl.PageButton(tl.TextPlain(button.text), tl.InlineButtonTypeCallback(self._button_data(button)))
             for row in buttons for button in row
         ]
         if controls:
@@ -2639,7 +2657,12 @@ class Grabber(loader.Module):
 
     async def _get_info(self, url):
         loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(self._executor, self._yt_extract_info, url)
+        try:
+            result = await asyncio.wait_for(
+                loop.run_in_executor(self._executor, self._yt_extract_info, url), timeout=90,
+            )
+        except asyncio.TimeoutError as exc:
+            raise TimeoutError(self.strings["analysis_timeout"]) from exc
         if isinstance(result, tuple):
             _, err = result
             raise Exception(err[:1024])
