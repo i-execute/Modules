@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 10)
+__version__ = (2, 2, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -594,7 +594,7 @@ class YTMusic(loader.Module):
                 "style": "danger",
             }])
 
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["ytcookies_menu_title"].format(status=status),
             message=message,
             reply_markup=markup,

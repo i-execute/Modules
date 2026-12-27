@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 8)
+__version__ = (3, 2, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 
@@ -1460,7 +1460,7 @@ class YNDXMusic(loader.Module):
             return
         session_id = str(id(message))
         self._ymauth_sessions[session_id] = {"chat_id": message.chat_id}
-        await self.inline.form(
+        await self._form_rich(
             text=self.strings["ymauth_menu_title"].format(ym_url=_build_ym_auth_url(self._get_client_id())),
             message=message,
             reply_markup=[[
