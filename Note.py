@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (5, 0, 12)
+__version__ = (5, 0, 13)
 # meta developer: Execute_forge.t.me
 
 from copy import deepcopy
@@ -1036,7 +1036,7 @@ class Note(loader.Module):
     async def note(self, message):
         """Open albums. Reply to media to save it or specify a name to send"""
         if not self._storage_topic or not self._asset_channel:
-            await utils.answer(message, rich_message=self._rich_message(self.strings["error"]))
+            await utils.answer(message, rich_message=_rich_html(self.strings["error"]))
             return
         name = utils.get_args_raw(message).strip()
         reply = await message.get_reply_message()
@@ -1059,12 +1059,12 @@ class Note(loader.Module):
                     )
                 except Exception:
                     logger.exception("Note send failed")
-                    await utils.answer(message, rich_message=self._rich_message(self.strings["error"]))
+                    await utils.answer(message, rich_message=_rich_html(self.strings["error"]))
                     return
                 if sent:
                     await message.delete()
                 else:
-                    await utils.answer(message, rich_message=self._rich_message(self.strings["broken"]))
+                    await utils.answer(message, rich_message=_rich_html(self.strings["broken"]))
                 return
             notice = "duplicate" if matches else "missing"
         elif self._valid_media(reply):

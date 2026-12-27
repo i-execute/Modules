@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 19)
+__version__ = (3, 5, 20)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -2352,7 +2352,7 @@ class InlineDL(loader.Module):
         progress = self.strings["upd_running"]
         message = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
+            rich_message=_rich_html(progress),
         ) or message
         old = yt_dlp.version.__version__
         proc = await asyncio.create_subprocess_exec(
@@ -2364,7 +2364,7 @@ class InlineDL(loader.Module):
         if proc.returncode != 0:
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["upd_fail"].format(error=utils.escape_html(err.decode(errors="ignore")[-800:]))), noautolink=True),
+                rich_message=_rich_html(self.strings["upd_fail"].format(error=utils.escape_html(err.decode(errors="ignore")[-800:]))),
             )
             return
         check = await asyncio.create_subprocess_exec(
@@ -2375,6 +2375,6 @@ class InlineDL(loader.Module):
         out, _ = await check.communicate()
         new = out.decode().strip() or old
         if new == old:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["upd_same"].format(ver=old)), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["upd_same"].format(ver=old)))
         else:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["upd_done"].format(old=old, new=new)), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["upd_done"].format(old=old, new=new)))

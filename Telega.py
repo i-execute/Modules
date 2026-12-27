@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 4)
+__version__ = (2, 0, 5)
 # meta developer: Execute_forge.t.me forked from @dev_angel_7553
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Telega/MetaBanner.jpeg
 
@@ -22,7 +22,6 @@ from telethon.tl.types import (
     ChannelParticipantsAdmins,
 )
 
-from telethon.tl.types import InputRichMessageHTML
 from html import escape
 from .. import loader, utils
 
@@ -167,7 +166,7 @@ class Telega(loader.Module):
         text = self.strings["checking"]
         return await utils.answer(
             message, text,
-            rich_message=InputRichMessageHTML(_rich_html(text), noautolink=True),
+            rich_message=_rich_html(text),
         ) or message
 
     async def _collect_members(self, entity, status_msg):
@@ -182,7 +181,7 @@ class Telega(loader.Module):
 
         await utils.answer(
             status_msg,
-            rich_message=InputRichMessageHTML(_rich_html(self.strings["searching"].format(count=len(users))), noautolink=True),
+            rich_message=_rich_html(self.strings["searching"].format(count=len(users))),
         )
 
         for filter_type in [ChannelParticipantsRecent(), ChannelParticipantsAdmins()]:
@@ -234,7 +233,7 @@ class Telega(loader.Module):
 
         await utils.answer(
             status_msg,
-            rich_message=InputRichMessageHTML(_rich_html(self.strings["searching"].format(count=len(users))), noautolink=True),
+            rich_message=_rich_html(self.strings["searching"].format(count=len(users))),
         )
 
         if len(users) < 300:
@@ -278,7 +277,7 @@ class Telega(loader.Module):
 
             await utils.answer(
                 status_msg,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["searching"].format(count=len(users))), noautolink=True),
+                rich_message=_rich_html(self.strings["searching"].format(count=len(users))),
             )
 
         return users
@@ -337,7 +336,7 @@ class Telega(loader.Module):
             prefix = self.get_prefix()
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["help"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["help"].format(prefix=prefix)),
             )
             return
 
@@ -349,19 +348,19 @@ class Telega(loader.Module):
             await self._cmd_all(message)
         elif cmd == "user":
             if len(parts) < 2 or not parts[1].lstrip("-").isdigit():
-                await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_id"]), noautolink=True))
+                await utils.answer(message, rich_message=_rich_html(self.strings["no_id"]))
                 return
             await self._cmd_user(message, int(parts[1]))
         elif cmd == "group":
             if len(parts) < 2 or not parts[1].lstrip("-").isdigit():
-                await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_id"]), noautolink=True))
+                await utils.answer(message, rich_message=_rich_html(self.strings["no_id"]))
                 return
             await self._cmd_group(message, int(parts[1]))
         else:
             prefix = self.get_prefix()
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["help"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["help"].format(prefix=prefix)),
             )
 
     async def _cmd_now(self, message):
@@ -371,19 +370,19 @@ class Telega(loader.Module):
             if message.is_private:
                 user = await self._client.get_entity(message.chat_id)
                 if getattr(user, "bot", False):
-                    await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["not_found"]), noautolink=True))
+                    await utils.answer(status_msg, rich_message=_rich_html(self.strings["not_found"]))
                     return
 
                 loop = asyncio.get_event_loop()
                 session_key = await loop.run_in_executor(self._executor, self._get_session_key)
                 if not session_key:
-                    await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["session_error"]), noautolink=True))
+                    await utils.answer(status_msg, rich_message=_rich_html(self.strings["session_error"]))
                     return
 
                 is_telega = await self._check_single_async(user.id, session_key)
 
                 if not is_telega:
-                    await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["not_found_private"]), noautolink=True))
+                    await utils.answer(status_msg, rich_message=_rich_html(self.strings["not_found_private"]))
                     return
 
                 name = f"{user.first_name or ''} {user.last_name or ''}".strip() or "No Name"
@@ -392,24 +391,24 @@ class Telega(loader.Module):
 
                 await utils.answer(
                     status_msg,
-                    rich_message=InputRichMessageHTML(_rich_html(self.strings["found_private"].format(
+                    rich_message=_rich_html(self.strings["found_private"].format(
                         name=escape(name),
                         uid=user.id,
                         username=escape(username_str),
-                    )), noautolink=True),
+                    )),
                 )
             else:
                 entity = await self._client.get_entity(message.chat_id)
                 users_dict = await self._collect_members(entity, status_msg)
 
                 if not users_dict:
-                    await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_users"]), noautolink=True))
+                    await utils.answer(status_msg, rich_message=_rich_html(self.strings["no_users"]))
                     return
 
                 loop = asyncio.get_event_loop()
                 session_key = await loop.run_in_executor(self._executor, self._get_session_key)
                 if not session_key:
-                    await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["session_error"]), noautolink=True))
+                    await utils.answer(status_msg, rich_message=_rich_html(self.strings["session_error"]))
                     return
 
                 telega_users = await self._scan_users(users_dict, session_key)
@@ -423,7 +422,7 @@ class Telega(loader.Module):
 
         except Exception as e:
             logger.error(f"[TelegaDetector] now error: {e}")
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(error=escape(str(e)))), noautolink=True))
+            await utils.answer(status_msg, rich_message=_rich_html(self.strings["error"].format(error=escape(str(e)))))
 
     async def _cmd_all(self, message):
         status_msg = await self._checking_status(message)
@@ -437,18 +436,18 @@ class Telega(loader.Module):
                         users[entity.id] = entity
 
             if not users:
-                await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_users"]), noautolink=True))
+                await utils.answer(status_msg, rich_message=_rich_html(self.strings["no_users"]))
                 return
 
             await utils.answer(
                 status_msg,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["searching"].format(count=len(users))), noautolink=True),
+                rich_message=_rich_html(self.strings["searching"].format(count=len(users))),
             )
 
             loop = asyncio.get_event_loop()
             session_key = await loop.run_in_executor(self._executor, self._get_session_key)
             if not session_key:
-                await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["session_error"]), noautolink=True))
+                await utils.answer(status_msg, rich_message=_rich_html(self.strings["session_error"]))
                 return
 
             telega_users = await self._scan_users(users, session_key)
@@ -462,7 +461,7 @@ class Telega(loader.Module):
 
         except Exception as e:
             logger.error(f"[TelegaDetector] all error: {e}")
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(error=escape(str(e)))), noautolink=True))
+            await utils.answer(status_msg, rich_message=_rich_html(self.strings["error"].format(error=escape(str(e)))))
 
     async def _cmd_user(self, message, user_id):
         status_msg = await self._checking_status(message)
@@ -471,19 +470,19 @@ class Telega(loader.Module):
             user = await self._client.get_entity(user_id)
 
             if getattr(user, "bot", False):
-                await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["not_found_private"]), noautolink=True))
+                await utils.answer(status_msg, rich_message=_rich_html(self.strings["not_found_private"]))
                 return
 
             loop = asyncio.get_event_loop()
             session_key = await loop.run_in_executor(self._executor, self._get_session_key)
             if not session_key:
-                await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["session_error"]), noautolink=True))
+                await utils.answer(status_msg, rich_message=_rich_html(self.strings["session_error"]))
                 return
 
             is_telega = await self._check_single_async(user.id, session_key)
 
             if not is_telega:
-                await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["not_found_private"]), noautolink=True))
+                await utils.answer(status_msg, rich_message=_rich_html(self.strings["not_found_private"]))
                 return
 
             name = f"{user.first_name or ''} {user.last_name or ''}".strip() or "No Name"
@@ -492,16 +491,16 @@ class Telega(loader.Module):
 
             await utils.answer(
                 status_msg,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["found_private"].format(
+                rich_message=_rich_html(self.strings["found_private"].format(
                     name=escape(name),
                     uid=user.id,
                     username=escape(username_str),
-                )), noautolink=True),
+                )),
             )
 
         except Exception as e:
             logger.error(f"[TelegaDetector] user error: {e}")
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(error=escape(str(e)))), noautolink=True))
+            await utils.answer(status_msg, rich_message=_rich_html(self.strings["error"].format(error=escape(str(e)))))
 
     async def _cmd_group(self, message, chat_id):
         status_msg = await self._checking_status(message)
@@ -511,13 +510,13 @@ class Telega(loader.Module):
             users_dict = await self._collect_members(entity, status_msg)
 
             if not users_dict:
-                await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_users"]), noautolink=True))
+                await utils.answer(status_msg, rich_message=_rich_html(self.strings["no_users"]))
                 return
 
             loop = asyncio.get_event_loop()
             session_key = await loop.run_in_executor(self._executor, self._get_session_key)
             if not session_key:
-                await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["session_error"]), noautolink=True))
+                await utils.answer(status_msg, rich_message=_rich_html(self.strings["session_error"]))
                 return
 
             telega_users = await self._scan_users(users_dict, session_key)
@@ -531,4 +530,4 @@ class Telega(loader.Module):
 
         except Exception as e:
             logger.error(f"[TelegaDetector] group error: {e}")
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(error=escape(str(e)))), noautolink=True))
+            await utils.answer(status_msg, rich_message=_rich_html(self.strings["error"].format(error=escape(str(e)))))

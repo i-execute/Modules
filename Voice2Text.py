@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 4)
+__version__ = (1, 0, 5)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -12,7 +12,6 @@ import logging
 from telethon import functions
 from telethon.tl.types import DocumentAttributeAudio, DocumentAttributeVideo, MessageMediaDocument, Message
 
-from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger("Voice2Text")
@@ -123,30 +122,30 @@ class Voice2Text(loader.Module):
         """Reply to a voice or round video message - transcribe it with the premium engine. Premium accounts only"""
         me = await self._client.get_me()
         if not getattr(me, "premium", False):
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["premium_only"]), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["premium_only"]))
             return
         reply = await message.get_reply_message()
         if not reply or not reply.media:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["need_reply"]), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["need_reply"]))
             return
         if not self._pick_media_type(reply):
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["wrong_media"]), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["wrong_media"]))
             return
         progress = self.strings["working"]
         message = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
+            rich_message=_rich_html(progress),
         ) or message
         try:
             text = await self._transcribe_msg(reply)
         except Exception as e:
             logger.exception("[V2T] transcribe failed")
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["failed"].format(error=html.escape(str(e)[:300], quote=True))), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["failed"].format(error=html.escape(str(e)[:300], quote=True))))
             return
         if text is None:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["timed_out"]), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["timed_out"]))
             return
         if not text:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["empty_result"]), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["empty_result"]))
             return
-        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["result"].format(text=html.escape(text))), noautolink=True))
+        await utils.answer(message, rich_message=_rich_html(self.strings["result"].format(text=html.escape(text))))

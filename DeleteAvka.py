@@ -2,14 +2,13 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 3)
+__version__ = (1, 1, 4)
 # meta developer: Execute_forge.t.me
 
 import asyncio
 from html import escape as escape_attribute
 from telethon import functions, types
 
-from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 
@@ -90,7 +89,7 @@ class DeleteAvka(loader.Module):
     )
     async def avkarm(self, message):
         """Delete all avatars from your profile"""
-        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["fetching"]), noautolink=True))
+        await utils.answer(message, rich_message=_rich_html(self.strings["fetching"]))
         try:
             total = None
             done = 0
@@ -104,7 +103,7 @@ class DeleteAvka(loader.Module):
 
                 if not photos.photos:
                     if done == 0:
-                        return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_avatars"]), noautolink=True))
+                        return await utils.answer(message, rich_message=_rich_html(self.strings["no_avatars"]))
                     break
 
                 if total is None:
@@ -121,9 +120,9 @@ class DeleteAvka(loader.Module):
 
                 await self.client(functions.photos.DeletePhotosRequest(id=ids))
                 done += len(ids)
-                await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["deleting"].format(done=done, total=total)), noautolink=True))
+                await utils.answer(message, rich_message=_rich_html(self.strings["deleting"].format(done=done, total=total)))
                 await asyncio.sleep(0.1)
 
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["done"].format(total=total if total is not None else done)), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["done"].format(total=total if total is not None else done)))
         except Exception as e:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(escape_attribute(str(e)[:200]))), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["error"].format(escape_attribute(str(e)[:200]))))

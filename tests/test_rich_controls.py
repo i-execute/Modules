@@ -34,6 +34,7 @@ class RichControlTests(TestCase):
                 'InputRichMessageHTML': types.InputRichMessageHTML,
                 'EditInlineBotMessageRequest': EditInlineBotMessageRequest,
                 'rich_types': types,
+                'tl': types,
             }
             exec(compile(ast.Module(body=methods, type_ignores=[]), str(path), 'exec'), namespace)
             unit = {'inline_message_id': types.InputBotInlineMessageID(2, 1, 3)}
@@ -238,3 +239,32 @@ class RichControlTests(TestCase):
                 self.assertEqual([len(row.cells) for table in tables for row in table.rows], [4, 4, 4])
                 self.assertTrue(tables[0].rows[0].cells[1].header)
                 self.assertEqual(len(actions), 12)
+
+    def test_info_answer_types(self):
+        import re
+        path = ROOT / "Info.py"
+        tree = ast.parse(path.read_text())
+        cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Info")
+        helper = next(node for node in tree.body if getattr(node, "name", "") == "_rich_html")
+        method = next(node for node in cls.body if getattr(node, "name", "") == "_answer_rich")
+        method.decorator_list = []
+        utils = SimpleNamespace(answer=AsyncMock())
+        env = dict(tl=types, re=re, utils=utils)
+        exec(compile(ast.Module(body=[helper, method], type_ignores=[]), str(path), "exec"), env)
+        inline = SimpleNamespace(form=AsyncMock())
+        client = SimpleNamespace(loader=SimpleNamespace(inline=inline), feroku_me=SimpleNamespace(premium=True),
+                                 edit_rich_message=AsyncMock())
+        message = SimpleNamespace(client=client, peer_id=123, out=True, via_bot_id=None, fwd_from=None)
+        text = "<b>Name</b>\n<blockquote>A &amp; B</blockquote>"
+        asyncio.run(env["_answer_rich"](message, text))
+        markup = utils.answer.await_args.kwargs["rich_message"]
+        self.assertIsInstance(markup, str)
+        self.assertIn("A &amp; B", markup.replace("\r\n", "\n"))
+        for premium in (True, False):
+            client.feroku_me.premium = premium
+            asyncio.run(env["_answer_rich"](message, text, types.InputPhoto(1, 2, b"photo")))
+            send = client.edit_rich_message if premium else inline.form
+            rich = send.await_args.kwargs["rich_message"]
+            self.assertTrue(bytes(rich))
+            self.assertEqual(len(rich.files), 1)
+            self.assertIn("tg://photo?id=pavatar", rich.html)

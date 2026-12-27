@@ -23,7 +23,7 @@ def test_module_tmp_lifecycle(module, tmp_path):
     for hook in ("client_ready", "on_unload"):
         assert "await asyncio.to_thread(_reset_tmp, self._tmp_uid)" in methods[hook]
     assert "client.tg_id" in methods["client_ready"] or "getattr(client, 'tg_id'" in methods["client_ready"]
-    tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in {"_reset_tmp", "_tmp_file", "_tmp_job"}]
+    tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in {"_reset_tmp", "_tmp_file", "_tmp_job", "_warn_deleted"}]
     scope = dict(os=os, shutil=shutil, secrets=secrets)
     exec(compile(tree, str(module), "exec"), scope)
     reset = scope["_reset_tmp"]
@@ -64,13 +64,13 @@ def test_module_tmp_lifecycle(module, tmp_path):
 def test_no_unscoped_temporary_files():
     for path in ROOT.glob("*.py"):
         text = path.read_text()
-        assert not re.search(r"tempfile\.(?:gettempdir|mktemp|NamedTemporaryFile|mkdtemp)\(", text), path
+        assert not re.search(r"tempfile\.(?:gettempdir|mktemp|mkdtemp)\(", text), path
         if "/tmp/" in text:
             assert path in MODULES
         if "tempfile." in text:
             for call in ast.walk(ast.parse(text)):
                 if isinstance(call, ast.Call) and ast.unparse(call.func).startswith("tempfile."):
-                    assert any(kw.arg == "dir" for kw in call.keywords), path
+                    assert any(kw.arg == "dir" and not (isinstance(kw.value, ast.Constant) and kw.value.value is None) for kw in call.keywords), path
 
 
 def test_twin_texts_are_flat_and_framed():

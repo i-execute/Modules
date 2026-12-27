@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 
-from telethon.tl.types import InputRichMessage, Message, PageBlockParagraph, TextPlain
+from html import escape
+from telethon.tl.types import Message
 from .. import loader, utils
 import asyncio
 
@@ -29,7 +30,7 @@ class MessageEditor(loader.Module):
 
     @staticmethod
     async def _show_error(message, text):
-        rich = InputRichMessage([PageBlockParagraph(TextPlain(text))], noautolink=True)
+        rich = escape(text)
         sent = await utils.answer(message, text, rich_message=rich)
         if sent:
             await asyncio.sleep(5)

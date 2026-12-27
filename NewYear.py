@@ -2,11 +2,10 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 1, 3)
+__version__ = (2, 1, 4)
 # meta developer: Execute_forge.t.me 
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/NewYear/MetaBanner.jpeg
 
-from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 from datetime import datetime, timezone, timedelta
 from telethon.types import InputMediaWebPage
@@ -351,7 +350,7 @@ class NewYear(loader.Module):
         if not args:
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self._get_string("help_text", is_premium).format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self._get_string("help_text", is_premium).format(prefix=prefix)),
             )
             return
 
@@ -383,12 +382,12 @@ class NewYear(loader.Module):
                         except:
                             await utils.answer(
                                 message,
-                                rich_message=InputRichMessageHTML(_rich_html(self._get_string("media_deleted_error", is_premium).format(prefix=prefix)), noautolink=True),
+                                rich_message=_rich_html(self._get_string("media_deleted_error", is_premium).format(prefix=prefix)),
                             )
                     else:
                         await utils.answer(
                             message,
-                            rich_message=InputRichMessageHTML(_rich_html(self._get_string("media_deleted_error", is_premium).format(prefix=prefix)), noautolink=True),
+                            rich_message=_rich_html(self._get_string("media_deleted_error", is_premium).format(prefix=prefix)),
                         )
                         self.config["MEDIA_URL"] = ""
                         self._set_saved_msg_id(0)
@@ -403,18 +402,18 @@ class NewYear(loader.Module):
                     except WebpageMediaEmptyError:
                         await utils.answer(
                             message,
-                            rich_message=InputRichMessageHTML(_rich_html(self._get_string("media_preview_error", is_premium)), noautolink=True),
+                            rich_message=_rich_html(self._get_string("media_preview_error", is_premium)),
                         )
                     except:
-                        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(msg), noautolink=True))
+                        await utils.answer(message, rich_message=_rich_html(msg))
             else:
-                await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(msg), noautolink=True))
+                await utils.answer(message, rich_message=_rich_html(msg))
 
         elif cmd == "set":
             if len(args_list) < 2:
                 await utils.answer(
                     message,
-                    rich_message=InputRichMessageHTML(_rich_html(self._get_string("invalid_timezone", is_premium)), noautolink=True),
+                    rich_message=_rich_html(self._get_string("invalid_timezone", is_premium)),
                 )
                 return
             try:
@@ -423,18 +422,18 @@ class NewYear(loader.Module):
                 if not -12 <= timezone_offset <= 12:
                     await utils.answer(
                         message,
-                        rich_message=InputRichMessageHTML(_rich_html(self._get_string("invalid_timezone", is_premium)), noautolink=True),
+                        rich_message=_rich_html(self._get_string("invalid_timezone", is_premium)),
                     )
                     return
                 self.config["TIMEZONE_OFFSET"] = timezone_offset
                 msg = self._get_string("timezone_set", is_premium).format(
                     timezone_str=self.get_timezone_str(timezone_offset)
                 )
-                await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(msg), noautolink=True))
+                await utils.answer(message, rich_message=_rich_html(msg))
             except (ValueError, IndexError):
                 await utils.answer(
                     message,
-                    rich_message=InputRichMessageHTML(_rich_html(self._get_string("invalid_timezone", is_premium)), noautolink=True),
+                    rich_message=_rich_html(self._get_string("invalid_timezone", is_premium)),
                 )
 
         elif cmd == "add":
@@ -443,7 +442,7 @@ class NewYear(loader.Module):
                 if not reply.media:
                     await utils.answer(
                         message,
-                        rich_message=InputRichMessageHTML(_rich_html(self._get_string("no_media_in_reply", is_premium)), noautolink=True),
+                        rich_message=_rich_html(self._get_string("no_media_in_reply", is_premium)),
                     )
                     return
                 is_valid_media = False
@@ -456,7 +455,7 @@ class NewYear(loader.Module):
                 if not is_valid_media:
                     await utils.answer(
                         message,
-                        rich_message=InputRichMessageHTML(_rich_html(self._get_string("no_media_in_reply", is_premium)), noautolink=True),
+                        rich_message=_rich_html(self._get_string("no_media_in_reply", is_premium)),
                     )
                     return
                 try:
@@ -484,12 +483,12 @@ class NewYear(loader.Module):
                     )
                     return
                 except Exception as e:
-                    await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(f"<b>Unknown error:</b> <code>{str(e)}</code>"), noautolink=True))
+                    await utils.answer(message, rich_message=_rich_html(f"<b>Unknown error:</b> <code>{str(e)}</code>"))
                     return
             if len(args_list) < 2:
                 await utils.answer(
                     message,
-                    rich_message=InputRichMessageHTML(_rich_html(self._get_string("invalid_media", is_premium).format(prefix=prefix)), noautolink=True),
+                    rich_message=_rich_html(self._get_string("invalid_media", is_premium).format(prefix=prefix)),
                 )
                 return
             media_url = args[4:].strip()
@@ -514,12 +513,12 @@ class NewYear(loader.Module):
             except WebpageMediaEmptyError:
                 await utils.answer(
                     message,
-                    rich_message=InputRichMessageHTML(_rich_html(self._get_string("media_preview_error", is_premium)), noautolink=True),
+                    rich_message=_rich_html(self._get_string("media_preview_error", is_premium)),
                 )
             except Exception:
                 await utils.answer(
                     message,
-                    rich_message=InputRichMessageHTML(_rich_html(self._get_string("media_load_error", is_premium)), noautolink=True),
+                    rich_message=_rich_html(self._get_string("media_load_error", is_premium)),
                 )
 
         elif cmd == "remove":
@@ -535,11 +534,11 @@ class NewYear(loader.Module):
             self._set_saved_msg_id(0)
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self._get_string("media_removed", is_premium)), noautolink=True),
+                rich_message=_rich_html(self._get_string("media_removed", is_premium)),
             )
 
         else:
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self._get_string("help_text", is_premium).format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self._get_string("help_text", is_premium).format(prefix=prefix)),
             )

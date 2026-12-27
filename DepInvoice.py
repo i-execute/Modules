@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 6)
+__version__ = (2, 0, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
 
@@ -406,29 +406,29 @@ class DepInvoice(loader.Module):
     async def refund(self, message):
         """[user_id] [charge_id] - Refund Stars to user"""
         if not self._bot_token:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_bot"]), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["no_bot"]))
             return
         args = utils.get_args_raw(message).strip().split()
         if len(args) != 2:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["refund_usage"].format(prefix=utils.escape_html(self.get_prefix()))), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["refund_usage"].format(prefix=utils.escape_html(self.get_prefix()))))
             return
         try:
             user_id = int(args[0])
         except ValueError:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["refund_invalid_args"]), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["refund_invalid_args"]))
             return
         charge_id = args[1].strip()
         progress = self.strings["refund_progress"]
         status_msg = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(progress, noautolink=True),
+            rich_message=progress,
         ) or message
         success, error = await self._refund_via_api(user_id, charge_id)
         if success:
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["refund_success"]), noautolink=True))
+            await utils.answer(status_msg, rich_message=_rich_html(self.strings["refund_success"]))
             await self._send_log(self.strings["log_refund_success"].format(user_id=user_id, charge_id=utils.escape_html(charge_id)))
         else:
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["refund_error"].format(error=utils.escape_html(str(error)))), noautolink=True))
+            await utils.answer(status_msg, rich_message=_rich_html(self.strings["refund_error"].format(error=utils.escape_html(str(error)))))
             await self._send_log(self.strings["log_refund_error"].format(
                 user_id=user_id, charge_id=utils.escape_html(charge_id), error=utils.escape_html(str(error))
             ))

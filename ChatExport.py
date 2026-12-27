@@ -1,4 +1,4 @@
-__version__ = (1, 1, 0)
+__version__ = (1, 1, 1)
 
 import asyncio
 import base64
@@ -257,7 +257,7 @@ class ChatExport(loader.Module):
         if after and message.reply_to_msg_id:
             return await self._run(message, message.chat_id, None, message.id, topic, message.reply_to_msg_id)
         if arg and not re.fullmatch(r"[1-9][0-9]{0,8}", arg):
-            return await utils.answer(message, rich_message=self._rich_message(self._text("usage", escape_attribute(self.get_prefix()))))
+            return await utils.answer(message, rich_message=_rich_html(self._text("usage", escape_attribute(self.get_prefix()))))
         count = int(arg) if arg else None
         await self._form_rich(
             text=self._text("choose", count) if count else self._text("prompt"),
@@ -295,7 +295,7 @@ class ChatExport(loader.Module):
     async def _run(self, target, chat, count, before, topic=None, after=0, origin=None):
         async def status(text, final=False):
             if after:
-                await utils.answer(target, rich_message=self._rich_message(text))
+                await utils.answer(target, rich_message=_rich_html(text))
             else:
                 rows = [[{"text": self.strings["close"], "action": "close"}]] if final else []
                 await self._edit_rich(target, text, reply_markup=rows)

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 24)
+__version__ = (4, 2, 25)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -3308,7 +3308,7 @@ print(json.dumps(["file", out[0]]), flush=True)
                 )
             for offset in range(0, len(buttons), 8):
                 controls.append('<tg-button-row align="center">' + "".join(buttons[offset:offset + 8]) + "</tg-button-row>")
-        rich = InputRichMessageHTML(self._rich_message(text).html + "".join(controls), noautolink=True)
+        rich = tl.InputRichMessageHTML(self._rich_message(text).html + "".join(controls), noautolink=True)
         inline_id = unit.get("inline_message_id") or call.inline_message_id
         if isinstance(inline_id, str):
             message_id, peer, dc_id, access_hash = telethon_utils.resolve_inline_message_id(inline_id)

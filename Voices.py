@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 8)
+__version__ = (1, 0, 9)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -14,7 +14,6 @@ import shutil
 import mimetypes
 
 from telethon.tl.types import Message, DocumentAttributeAudio
-from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -257,7 +256,7 @@ class Voices(loader.Module):
 
     async def _safe_edit(self, msg, text: str):
         try:
-            await utils.answer(msg, rich_message=InputRichMessageHTML(_rich_html(text), noautolink=True))
+            await utils.answer(msg, rich_message=_rich_html(text))
         except Exception:
             pass
 
@@ -270,7 +269,7 @@ class Voices(loader.Module):
         reply = await message.get_reply_message()
 
         if not reply or not (reply.video or reply.video_note or reply.voice or reply.audio):
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self._s("no_reply")), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self._s("no_reply")))
             return
 
         is_forum = await self._is_forum_chat(message)
@@ -279,7 +278,7 @@ class Voices(loader.Module):
         progress = self._s("processing")
         status = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
+            rich_message=_rich_html(progress),
         ) or message
 
         work_dir = _tmp_job(self._mk_tmp_dir())

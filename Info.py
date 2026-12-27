@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 3)
+__version__ = (2, 2, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Info/MetaBanner.jpeg
 
@@ -16,6 +16,7 @@ from .. import loader, utils
 import secrets
 import shutil
 import os
+import re
 import io
 import json
 import logging
@@ -507,15 +508,20 @@ class Info(loader.Module):
     @staticmethod
     async def _answer_rich(message, text, photo=None):
         markup = _rich_html(text)
-        files = None
-        if photo is not None:
-            markup = '<figure><img src="tg://photo?id=pavatar"></figure>' + markup
-            files = [tl.InputRichFilePhoto("pavatar", photo)]
-        rich = tl.InputRichMessageHTML(markup, files=files, noautolink=True)
-        return await utils.answer(message, text, rich_message=rich)
+        if photo is None:
+            return await utils.answer(message, text, rich_message=markup)
+        rich = tl.InputRichMessageHTML(
+            '<figure><img src="tg://photo?id=pavatar"></figure>' + markup,
+            files=[tl.InputRichFilePhoto("pavatar", photo)], noautolink=True,
+        )
+        if getattr(getattr(message.client, "feroku_me", None), "premium", False) and message.out and not message.via_bot_id and not message.fwd_from:
+            return await message.client.edit_rich_message(message.peer_id, message, rich_message=rich)
+        return await message.client.loader.inline.form(text=text, message=message, rich_message=rich, silent=True)
 
     async def _send_photo_rich(self, message, text, avatar_path):
-        bot = self.inline._bot_client
+        direct = (getattr(getattr(message.client, "feroku_me", None), "premium", False)
+                  and message.out and not message.via_bot_id and not message.fwd_from)
+        bot = message.client if direct else self.inline._bot_client
         if not bot:
             return False
         peer = await bot.get_input_entity(self._tmp_uid)
@@ -592,9 +598,7 @@ class Info(loader.Module):
         with_photo = "+" in args
         clean_args = args.replace("+", "").strip()
         is_premium = await self._check_premium(message.client)
-        username = None
-        if clean_args and not clean_args.lstrip("-").isdigit():
-            username = clean_args
+        username = int(clean_args) if re.fullmatch(r"-?[0-9]{1,20}", clean_args) else clean_args
         user = await self._get_target_user(message, username)
         if not isinstance(user, User):
             await self._answer_rich(msg, self._get_error_string("error_reply", is_premium))

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 6)
+__version__ = (1, 0, 7)
 # meta developer: Execute_forge.t.me
 
 import logging
@@ -277,7 +277,7 @@ class SwiftQR(loader.Module):
         return tl.InputRichMessageHTML(_rich_html(text), noautolink=True)
 
     async def _answer_rich(self, message, text):
-        return await utils.answer(message, text, rich_message=self._rich(text))
+        return await utils.answer(message, text, rich_message=_rich_html(text))
 
     async def _qr_card(self, data):
         bot = self.inline._bot_client

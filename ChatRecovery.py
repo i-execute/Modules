@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 4)
+__version__ = (3, 0, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ChatRecovery/MetaBanner.jpeg
 
@@ -35,7 +35,6 @@ from telethon.tl.functions.messages import (
 )
 from telethon.tl.functions.payments import GetSavedStarGiftsRequest
 from telethon.errors import FloodWaitError
-from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -876,7 +875,7 @@ class ChatRecovery(loader.Module):
         if not args:
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["help"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["help"].format(prefix=prefix)),
             )
             return
         cmd = args[0].lower()
@@ -905,7 +904,7 @@ class ChatRecovery(loader.Module):
         else:
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["help"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["help"].format(prefix=prefix)),
             )
 
     async def _cmd_start(self, message):
@@ -913,7 +912,7 @@ class ChatRecovery(loader.Module):
             prefix = self.get_prefix()
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_running"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_running"].format(prefix=prefix)),
             )
         await self._full_cleanup()
         self._active = True
@@ -926,19 +925,19 @@ class ChatRecovery(loader.Module):
         if not self._active:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_start"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_no_start"].format(prefix=prefix)),
             )
         if self._recovering:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_running"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_running"].format(prefix=prefix)),
             )
         if len(args) < 2:
-            return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["provide_id"]), noautolink=True))
+            return await utils.answer(message, rich_message=_rich_html(self.strings["provide_id"]))
         try:
             self._deleted_id = int(args[1])
         except ValueError:
-            return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["id_must_be_number"]), noautolink=True))
+            return await utils.answer(message, rich_message=_rich_html(self.strings["id_must_be_number"]))
         await message.delete()
         await self._force_update(self._build_status(self._extra_text()))
 
@@ -947,23 +946,23 @@ class ChatRecovery(loader.Module):
         if not self._active:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_start"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_no_start"].format(prefix=prefix)),
             )
         if self._recovering:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_running"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_running"].format(prefix=prefix)),
             )
         if len(args) < 2:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["help"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["help"].format(prefix=prefix)),
             )
         role = args[1].lower()
         if role not in ("donor", "recipient"):
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["help"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["help"].format(prefix=prefix)),
             )
         session_str = None
         if len(args) > 2:
@@ -973,13 +972,13 @@ class ChatRecovery(loader.Module):
             if reply:
                 session_str = self._find_session(reply.text or "")
         if not session_str:
-            return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_session"]), noautolink=True))
+            return await utils.answer(message, rich_message=_rich_html(self.strings["err_no_session"]))
         try:
             client, uid = await self._connect_client(session_str)
         except Exception as e:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["connection_error"].format(err=str(e))), noautolink=True),
+                rich_message=_rich_html(self.strings["connection_error"].format(err=str(e))),
             )
         if role == "donor":
             if self._donor_client:
@@ -1007,12 +1006,12 @@ class ChatRecovery(loader.Module):
         if not self._active:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_start"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_no_start"].format(prefix=prefix)),
             )
         if not self._donor_client and not self._recipient_client:
-            return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["parsing_no_clients"]), noautolink=True))
+            return await utils.answer(message, rich_message=_rich_html(self.strings["parsing_no_clients"]))
         if len(args) < 2:
-            return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["parsing_no_user"]), noautolink=True))
+            return await utils.answer(message, rich_message=_rich_html(self.strings["parsing_no_user"]))
         username = args[1].lstrip('@')
         status = await utils.answer(
             message, self.strings["parsing_start"].format(username=username),
@@ -1035,13 +1034,13 @@ class ChatRecovery(loader.Module):
             await self._resolve_via_dialog(self._recipient_client, self._donor_id)
         if self._donor_client and self._deleted_id:
             await self._resolve_via_dialog(self._donor_client, self._deleted_id)
-        await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["parsing_done"].format(
+        await utils.answer(status, rich_message=_rich_html(self.strings["parsing_done"].format(
             donor_count=donor_count, recipient_count=recipient_count, total=len(total_found),
-        )), noautolink=True))
+        )))
 
     async def _cmd_timezone(self, message, args):
         if len(args) < 2:
-            return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_invalid_tz"]), noautolink=True))
+            return await utils.answer(message, rich_message=_rich_html(self.strings["err_invalid_tz"]))
         try:
             val = int(args[1].replace("+", ""))
             if not -12 <= val <= 12:
@@ -1049,31 +1048,31 @@ class ChatRecovery(loader.Module):
             self.config["TIMEZONE_OFFSET"] = val
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["tz_set"].format(tz=_ts(val))), noautolink=True),
+                rich_message=_rich_html(self.strings["tz_set"].format(tz=_ts(val))),
             )
         except ValueError:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_invalid_tz"]), noautolink=True))
+            await utils.answer(message, rich_message=_rich_html(self.strings["err_invalid_tz"]))
 
     async def _cmd_work(self, message, args):
         prefix = self.get_prefix()
         if len(args) < 3:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_invalid_work"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_invalid_work"].format(prefix=prefix)),
             )
         start = _parse_time(args[1])
         end = _parse_time(args[2])
         if not start or not end:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_invalid_work"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_invalid_work"].format(prefix=prefix)),
             )
         self._work_start = start
         self._work_end = end
         self._save_work_hours()
         start_str = f"{start[0]:02d}:{start[1]:02d}"
         end_str = f"{end[0]:02d}:{end[1]:02d}"
-        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["work_set"].format(start=start_str, end=end_str)), noautolink=True))
+        await utils.answer(message, rich_message=_rich_html(self.strings["work_set"].format(start=start_str, end=end_str)))
         if self._active and self._status_msg:
             await self._force_update(self._build_status(self._extra_text()))
 
@@ -1081,17 +1080,17 @@ class ChatRecovery(loader.Module):
         if self._recovering:
             self._save_progress()
         await self._full_cleanup()
-        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["terminated"]), noautolink=True))
+        await utils.answer(message, rich_message=_rich_html(self.strings["terminated"]))
 
     async def _cmd_forcerm(self, message):
         await self._full_cleanup()
         self._wipe_all()
-        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["forcerm_done"]), noautolink=True))
+        await utils.answer(message, rich_message=_rich_html(self.strings["forcerm_done"]))
 
     async def _cmd_status(self, message):
         prefix = self.get_prefix()
         if self._recovering:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["status_active"].format(
+            await utils.answer(message, rich_message=_rich_html(self.strings["status_active"].format(
                 line=self.strings["line"],
                 processed=self._processed,
                 total=self._total,
@@ -1099,12 +1098,12 @@ class ChatRecovery(loader.Module):
                 albums=self._albums,
                 finish_time=self._finish_estimate,
                 work_hours=self._work_hours_str(),
-            )), noautolink=True))
+            )))
             return
         data = self._db.get("ChatRecovery", "progress", None)
         if data:
             self._load_work_hours()
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["status_saved"].format(
+            await utils.answer(message, rich_message=_rich_html(self.strings["status_saved"].format(
                 line=self.strings["line"],
                 processed=data.get("processed", 0),
                 total=data.get("total", 0),
@@ -1112,32 +1111,32 @@ class ChatRecovery(loader.Module):
                 albums=data.get("albums", 0),
                 work_hours=self._work_hours_str(),
                 prefix=prefix,
-            )), noautolink=True))
+            )))
             return
-        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["status_none"]), noautolink=True))
+        await utils.answer(message, rich_message=_rich_html(self.strings["status_none"]))
 
     async def _cmd_now(self, message):
         prefix = self.get_prefix()
         if not self._active:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_start"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_no_start"].format(prefix=prefix)),
             )
         if self._recovering:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_running"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_running"].format(prefix=prefix)),
             )
         if not self._all_ready():
-            return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_not_ready"]), noautolink=True))
+            return await utils.answer(message, rich_message=_rich_html(self.strings["err_not_ready"]))
         await self._ensure_clients()
-        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["resolve_start"]), noautolink=True))
+        await utils.answer(message, rich_message=_rich_html(self.strings["resolve_start"]))
         try:
             await self._resolve_all_entities()
         except Exception as e:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["resolve_fail"].format(err=str(e), prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["resolve_fail"].format(err=str(e), prefix=prefix)),
             )
         self._last_processed_id = 0
         self._id_map = {}
@@ -1157,10 +1156,10 @@ class ChatRecovery(loader.Module):
         if self._recovering:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["err_running"].format(prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["err_running"].format(prefix=prefix)),
             )
         if not self._load_progress():
-            return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_progress"]), noautolink=True))
+            return await utils.answer(message, rich_message=_rich_html(self.strings["err_no_progress"]))
         self._active = True
         self._chat_id = message.chat_id
         await self._ensure_clients()
@@ -1169,7 +1168,7 @@ class ChatRecovery(loader.Module):
         except Exception as e:
             return await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(_rich_html(self.strings["resolve_fail"].format(err=str(e), prefix=prefix)), noautolink=True),
+                rich_message=_rich_html(self.strings["resolve_fail"].format(err=str(e), prefix=prefix)),
             )
         self._recovering = True
         self._start_time = time.time()
