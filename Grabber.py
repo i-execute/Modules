@@ -2183,10 +2183,26 @@ class Grabber(loader.Module):
         msg_id = getattr(target, "message_id", None) or target.id
         peer = await self._bot.get_input_entity(target.chat_id)
         plain, entities = await self._bot._parse_message_text(text, "html")
+        controls = [button for row in (buttons or []) for button in row]
+        rows = []
+        offset = 0
+        while offset < len(controls):
+            remaining = len(controls) - offset
+            width = 2 if remaining == 4 else min(3, remaining)
+            group = controls[offset:offset + width]
+            items = []
+            for button in group:
+                data = button.data.decode("utf-8") if isinstance(button.data, bytes) else str(button.data)
+                items.append(
+                    f'<tg-button type="callback_data" data="{escape_attribute(data, quote=True)}">'
+                    f'{escape_attribute(button.text)}</tg-button>'
+                )
+            rows.append('<tg-button-row align="center">' + "".join(items) + "</tg-button-row>")
+            offset += width
+        rich = tl.InputRichMessageHTML(self._rich_menu(text).html + "".join(rows), noautolink=True)
         await self._bot(EditMessageRequest(
             peer, msg_id, message=plain, entities=entities,
-            reply_markup=self._bot.build_reply_markup(buttons or []),
-            rich_message=self._rich_menu(text),
+            reply_markup=tl.ReplyInlineMarkup([]), rich_message=rich,
         ))
 
     async def _rich_status(self, text):
