@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 3)
+__version__ = (3, 0, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/QRAuthDumper/MetaBanner.jpeg
 
@@ -20,6 +20,10 @@ from telethon.sessions import StringSession
 from telethon.tl.types import InputRichMessageHTML, Message
 from telethon.errors import SessionPasswordNeededError, PasswordHashInvalidError
 
+from html import escape as escape_attribute
+from telethon import utils as telethon_utils
+from telethon.tl import types as rich_types, functions as rich_functions
+from telethon.tl.functions.messages import EditInlineBotMessageRequest
 from .. import loader
 from ..inline.types import InlineCall
 
@@ -470,7 +474,7 @@ class QRAuthDumper(loader.Module):
         return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
 
     async def _edit_settings(self, call, *, text, reply_markup):
-        await call.edit(rich_message=self._rich_settings(text), reply_markup=reply_markup)
+        await self._edit_rich(call, text, reply_markup=reply_markup)
 
     @loader.command(
         ru_doc="Панель управления QRAuthDumper",
@@ -480,9 +484,8 @@ class QRAuthDumper(loader.Module):
         """QRAuthDumper control panel"""
         uid = self._owner_id
         text = self._fmt_menu(uid)
-        await self.inline.form(
+        await self._form_rich(
             text=text,
-            rich_message=self._rich_settings(text),
             message=message,
             reply_markup=self._main_markup(uid),
             silent=True,
@@ -565,7 +568,8 @@ class QRAuthDumper(loader.Module):
 
         self._active_sessions[uid] = True
 
-        await call.edit(
+        await self._edit_qr(
+            call,
             text=self.strings["generating"],
             reply_markup=[],
         )
@@ -585,7 +589,8 @@ class QRAuthDumper(loader.Module):
             return
 
         if uid not in self._pending_2fa:
-            await call.edit(
+            await self._edit_qr(
+                call,
                 text=self._fmt_menu(uid),
                 reply_markup=self._main_markup(uid),
             )
@@ -600,7 +605,8 @@ class QRAuthDumper(loader.Module):
             del self._pending_2fa[uid]
             result = await self._finalize_auth(tc, user)
             self._active_sessions.pop(uid, None)
-            await call.edit(
+            await self._edit_qr(
+                call,
                 text=result,
                 reply_markup=[[{
                     "text": self.strings["btn_close"],
@@ -617,7 +623,8 @@ class QRAuthDumper(loader.Module):
                     pass
                 del self._pending_2fa[uid]
                 self._active_sessions.pop(uid, None)
-                await call.edit(
+                await self._edit_qr(
+                    call,
                     text=self.strings["attempts_exhausted"],
                     reply_markup=[[{
                         "text": self.strings["btn_back"],
@@ -626,7 +633,8 @@ class QRAuthDumper(loader.Module):
                     }]],
                 )
             else:
-                await call.edit(
+                await self._edit_qr(
+                    call,
                     text=self.strings["wrong_password"].format(
                         attempts=pending["attempts_left"]
                     ),
@@ -635,7 +643,8 @@ class QRAuthDumper(loader.Module):
         except Exception as e:
             logger.error("[QRAuth] 2FA error: %s", e, exc_info=True)
             await self._cleanup_session(uid)
-            await call.edit(
+            await self._edit_qr(
+                call,
                 text=self.strings["auth_error"].format(error=_escape(str(e))),
                 reply_markup=[[{
                     "text": self.strings["btn_back"],
@@ -665,7 +674,8 @@ class QRAuthDumper(loader.Module):
             qr_photo = self._upload_qr(qr.url, attempt=attempt)
             if not qr_photo:
                 self._active_sessions.pop(uid, None)
-                await call.edit(
+                await self._edit_qr(
+                    call,
                     text=self.strings["upload_failed"],
                     reply_markup=self._main_markup(uid),
                 )
@@ -675,7 +685,8 @@ class QRAuthDumper(loader.Module):
                     pass
                 return
 
-            await call.edit(
+            await self._edit_qr(
+                call,
                 text=self.strings["qr_prompt"].format(timeout=timeout),
                 photo=qr_photo,
                 reply_markup=self._main_markup(uid),
@@ -703,13 +714,15 @@ class QRAuthDumper(loader.Module):
                         new_photo = self._upload_qr(qr.url, attempt=attempt)
                         tl = timeout - elapsed
                         if new_photo:
-                            await call.edit(
+                            await self._edit_qr(
+                                call,
                                 text=self.strings["qr_refreshed"].format(time_left=tl),
                                 photo=new_photo,
                                 reply_markup=self._main_markup(uid),
                             )
                         else:
-                            await call.edit(
+                            await self._edit_qr(
+                                call,
                                 text=self.strings["qr_refreshed"].format(time_left=tl),
                                 reply_markup=self._main_markup(uid),
                             )
@@ -724,7 +737,8 @@ class QRAuthDumper(loader.Module):
                     "client": tc,
                     "attempts_left": max_attempts,
                 }
-                await call.edit(
+                await self._edit_qr(
+                    call,
                     text=self.strings["password_needed"].format(attempts=max_attempts),
                     reply_markup=self._main_markup(uid),
                 )
@@ -732,7 +746,8 @@ class QRAuthDumper(loader.Module):
 
             if user is None:
                 self._active_sessions.pop(uid, None)
-                await call.edit(
+                await self._edit_qr(
+                    call,
                     text=self.strings["auth_timeout"],
                     reply_markup=[[{
                         "text": self.strings["btn_back"],
@@ -749,7 +764,8 @@ class QRAuthDumper(loader.Module):
             result = await self._finalize_auth(tc, user)
             self._active_sessions.pop(uid, None)
 
-            await call.edit(
+            await self._edit_qr(
+                call,
                 text=result,
                 reply_markup=[[{
                     "text": self.strings["btn_close"],
@@ -766,7 +782,8 @@ class QRAuthDumper(loader.Module):
                 pass
             await self._cleanup_session(uid)
             try:
-                await call.edit(
+                await self._edit_qr(
+                    call,
                     text=self.strings["auth_error"].format(error=_escape(str(e))),
                     reply_markup=[[{
                         "text": self.strings["btn_back"],
@@ -784,3 +801,90 @@ class QRAuthDumper(loader.Module):
         for uid in list(self._pending_2fa.keys()):
             await self._cleanup_session(uid)
         logger.info("[QRAuth] unloaded")
+    def _rich_message(self, text):
+        return self._rich_settings(text)
+
+    async def _edit_qr(self, call, text, photo=None, reply_markup=None):
+        rich = self._rich_message(text)
+        if photo:
+            bot = self.inline._bot_client
+            peer = await bot.get_input_entity(self._owner_id)
+            result = await bot(rich_functions.messages.UploadMediaRequest(
+                peer, rich_types.InputMediaPhotoExternal(photo),
+            ))
+            image = result.photo
+            reference = rich_types.InputPhoto(image.id, image.access_hash, image.file_reference)
+            rich = InputRichMessageHTML(
+                '<figure><img src="tg://photo?id=pqr"></figure>' + rich.html,
+                files=[rich_types.InputRichFilePhoto("pqr", reference)], noautolink=True,
+            )
+        return await self._edit_rich(call, text, rich=rich, reply_markup=reply_markup)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        manager = self.inline
+        unit = manager._units.get(call.unit_id)
+        if unit is None:
+            return False
+        rows = [[dict(button) for button in row] for row in manager._normalize_markup(kwargs.get("reply_markup") or [])]
+        if manager._prepare_buttons(rows) is None:
+            raise ValueError("Invalid button markup")
+        controls = []
+        for row in rows:
+            buttons = []
+            for button in row:
+                if "callback" in button:
+                    kind, key, value = "callback_data", "data", button["_callback_data"]
+                elif "input" in button:
+                    kind, key, value = "switch_inline_query_current_chat", "query", button["_switch_query"] + " "
+                elif "url" in button:
+                    kind, key, value = "url", "url", button["url"]
+                else:
+                    raise ValueError("Unsupported button")
+                style = button.get("style")
+                style_attr = f' style="{style}"' if style in {"primary", "success", "danger"} else ""
+                buttons.append(
+                    f'<tg-button type="{kind}"{style_attr} {key}="{escape_attribute(str(value), quote=True)}">'
+                    f'{escape_attribute(str(button["text"]))}</tg-button>'
+                )
+            controls.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
+        base = kwargs.pop("rich", None) or self._rich_message(text)
+        rich = InputRichMessageHTML(base.html + "".join(controls), files=getattr(base, "files", None), noautolink=True)
+        inline_id = unit.get("inline_message_id") or call.inline_message_id
+        if isinstance(inline_id, str):
+            message_id, peer, dc_id, access_hash = telethon_utils.resolve_inline_message_id(inline_id)
+            if isinstance(peer, rich_types.PeerUser):
+                owner_id = peer.user_id
+            elif isinstance(peer, rich_types.PeerChannel):
+                owner_id = peer.channel_id
+            elif isinstance(peer, rich_types.PeerChat):
+                owner_id = peer.chat_id
+            else:
+                raise ValueError("Invalid inline message peer")
+            inline_id = rich_types.InputBotInlineMessageID64(dc_id, owner_id, message_id, access_hash)
+        bot = manager._bot_client
+        request = EditInlineBotMessageRequest(
+            id=inline_id, message=self.strings["name"], no_webpage=True,
+            reply_markup=rich_types.ReplyInlineMarkup([]), rich_message=rich,
+        )
+        if inline_id.dc_id == bot.session.dc_id:
+            await bot(request)
+        else:
+            sender = await bot._borrow_exported_sender(inline_id.dc_id)
+            try:
+                await bot._call(sender, request)
+            finally:
+                await bot._return_exported_sender(sender)
+        for old_row in manager._normalize_markup(unit.get("buttons") or []):
+            for old_button in old_row:
+                callback_data = old_button.get("_callback_data")
+                if callback_data:
+                    manager._custom_map.pop(callback_data, None)
+        unit["buttons"] = rows
+        return call
+
+    async def _form_rich(self, *, text, **kwargs):
+        rows = kwargs.pop("reply_markup", [])
+        form = await self.inline.form(text=text, rich_message=self._rich_message(text), reply_markup=rows, **kwargs)
+        if form:
+            await self._edit_rich(form, text, reply_markup=rows)
+        return form
