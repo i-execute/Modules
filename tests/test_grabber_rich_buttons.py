@@ -77,9 +77,10 @@ class GrabberRichButtonTests(TestCase):
         from types import MethodType
 
         async def scenario(with_photo):
-            namespace = methods("_button_data", "_rich_status", "_edit_with_preview", "_edit_bot_panel")
+            namespace = methods("_button_data", "_rich_status", "_edit_with_preview", "_edit_bot_panel", "_edit_rich_status", "_safe_delete")
             namespace.update({
                 "asyncio": asyncio,
+                "EditMessageRequest": functions.messages.EditMessageRequest,
                 "io": io,
                 "_fetch_og_image": AsyncMock(return_value="https://example.com/image.jpg" if with_photo else None),
                 "_download_url": AsyncMock(return_value=b"image"),
@@ -96,7 +97,7 @@ class GrabberRichButtonTests(TestCase):
             bot.side_effect = lambda request: SimpleNamespace(photo=photo) if isinstance(
                 request, functions.messages.UploadMediaRequest
             ) else True
-            module = SimpleNamespace(_bot=bot, _button_data=namespace["_button_data"])
+            module = SimpleNamespace(_bot=bot, _button_data=namespace["_button_data"], _panel_photos={}, _rich_menu=tl.InputRichMessageHTML)
             module._rich_status = MethodType(namespace["_rich_status"], module)
             buttons = [[Button.inline("Video", data=b"menu:video:42")]]
             await namespace["_edit_with_preview"](module, 10, 73, "Title", buttons, "https://example.com")
@@ -109,6 +110,21 @@ class GrabberRichButtonTests(TestCase):
             self.assertEqual(request.rich_message.blocks[-1].buttons[0].type.data, b"menu:video:42")
             self.assertEqual(bool(request.rich_message.photos), with_photo)
             self.assertTrue(bytes(request))
+            target = SimpleNamespace(chat_id=10, message_id=73)
+            await namespace["_edit_bot_panel"](module, target, "Quality", buttons)
+            menu = bot.await_args.args[0].rich_message
+            self.assertEqual("tg://photo?id=preview" in menu.html, with_photo)
+            self.assertEqual(bool(menu.files), with_photo)
+            await namespace["_edit_rich_status"](module, 10, 73, "Progress")
+            progress = bot.await_args.args[0].rich_message
+            self.assertEqual(bool(progress.photos), with_photo)
+            if with_photo:
+                self.assertEqual(progress.blocks[0].photo_id, 55)
+                bot.upload_file.assert_awaited_once()
+            await namespace["_edit_rich_status"](module, 11, 73, "Other")
+            self.assertFalse(bot.await_args.args[0].rich_message.photos)
+            await namespace["_safe_delete"](module, 10, 73)
+            self.assertFalse(module._panel_photos)
 
         asyncio.run(scenario(False))
         asyncio.run(scenario(True))

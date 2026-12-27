@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 19)
+__version__ = (4, 2, 20)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -956,6 +956,7 @@ class Grabber(loader.Module):
         self._active_topics = {}
 
         self._current_downloads = {}
+        self._panel_photos = {}
         self._grabber_topic_id = None
         self._watchdog_task = None
 
@@ -1754,6 +1755,7 @@ class Grabber(loader.Module):
         self._edit_state.clear()
         self._download_queue = asyncio.Queue()
         self._current_downloads.clear()
+        self._panel_photos.clear()
         await self._install_and_check()
         tkn = self.config["BOT_TOKEN"]
         prefix = self.get_prefix()
@@ -1803,6 +1805,7 @@ class Grabber(loader.Module):
         self._edit_state.clear()
         self._download_queue = asyncio.Queue()
         self._current_downloads.clear()
+        self._panel_photos.clear()
         await self._edit_panel(
             call,
             text=self.strings["clear_done"],
@@ -1970,6 +1973,7 @@ class Grabber(loader.Module):
         self._processed_buttons.clear()
         self._edit_state.clear()
         self._current_downloads.clear()
+        self._panel_photos.clear()
 
     async def _queue_worker(self):
         while self._running:
@@ -2004,6 +2008,7 @@ class Grabber(loader.Module):
                         title=_escape_html(title[:60]), error=_escape_html(err_text)))
                 finally:
                     self._active_worker_count = max(0, self._active_worker_count - 1)
+                    self._panel_photos.pop((chat_id, msg_id), None)
                     self._current_downloads.pop(task_id, None)
                     self._clean_workdir(workdir)
                     self._download_queue.task_done()
@@ -2050,6 +2055,8 @@ class Grabber(loader.Module):
                 await self._bot.delete_messages(chat_id, msg_id)
         except Exception:
             pass
+        finally:
+            self._panel_photos.pop((chat_id, msg_id), None)
 
     async def _try_delete_orig(self, chat_id, orig_msg_id):
         if not orig_msg_id:
@@ -2267,7 +2274,13 @@ class Grabber(loader.Module):
                 )
             rows.append('<tg-button-row align="center">' + "".join(items) + "</tg-button-row>")
             offset += width
-        rich = tl.InputRichMessageHTML(self._rich_menu(text).html + "".join(rows), noautolink=True)
+        markup = self._rich_menu(text).html + "".join(rows)
+        photo = self._panel_photos.get((target.chat_id, msg_id))
+        files = None
+        if photo:
+            files = [tl.InputRichFilePhoto("preview", photo)]
+            markup = '<figure><img src="tg://photo?id=preview"></figure>' + markup
+        rich = tl.InputRichMessageHTML(markup, files=files, noautolink=True)
         await self._bot(EditMessageRequest(
             peer, msg_id, message=plain, entities=entities,
             rich_message=rich,
@@ -2285,9 +2298,12 @@ class Grabber(loader.Module):
     async def _edit_rich_status(self, chat_id, msg_id, text):
         peer = await self._bot.get_input_entity(chat_id)
         plain, entities, blocks = await self._rich_status(text)
+        photo = self._panel_photos.get((chat_id, msg_id))
+        if photo:
+            blocks.insert(0, tl.PageBlockPhoto(photo.id, tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())))
         await self._bot(EditMessageRequest(
             peer, msg_id, message=plain, entities=entities,
-            rich_message=tl.InputRichMessage(blocks, noautolink=True),
+            rich_message=tl.InputRichMessage(blocks, photos=[photo] if photo else None, noautolink=True),
         ))
 
     async def _edit_with_preview(self, chat_id, msg_id, text, buttons, url, request_id="-"):
@@ -2329,6 +2345,9 @@ class Grabber(loader.Module):
                         [tl.PageBlockPhoto(photos[0].id, caption), *blocks], photos=photos, noautolink=True,
                     ),
                 ))
+                if len(self._panel_photos) >= 1024:
+                    self._panel_photos.pop(next(iter(self._panel_photos)))
+                self._panel_photos[chat_id, msg_id] = photos[0]
                 logger.info("[GRABBER] analysis=%s stage=edit_with_photo_complete", request_id)
                 return
             except MessageNotModifiedError:
@@ -2360,6 +2379,7 @@ class Grabber(loader.Module):
             self._processed_buttons.add((ev.chat_id, ev.message_id))
             try:
                 await self._edit_bot_panel(ev, self.strings["cancelled"])
+                self._panel_photos.pop((ev.chat_id, ev.message_id), None)
             except Exception:
                 pass
             return
@@ -2441,7 +2461,10 @@ class Grabber(loader.Module):
                 ]
                 t = self.strings["found_media_group"].format(title=_escape_html(title), duration=duration_str)
             try:
-                await self._edit_with_preview(ev.chat_id, ev.message_id, t, buttons, link)
+                if (ev.chat_id, ev.message_id) in self._panel_photos:
+                    await self._edit_bot_panel(ev, t, buttons)
+                else:
+                    await self._edit_with_preview(ev.chat_id, ev.message_id, t, buttons, link)
             except Exception:
                 pass
             return
@@ -2469,8 +2492,7 @@ class Grabber(loader.Module):
                     }
                 try:
                     await self._edit_bot_panel(ev, self.strings["editor_mode"],
-                                  buttons=[[Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{ev.sender_id}")]],
-                                  parse_mode="html")
+                                  buttons=[[Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{ev.sender_id}")]])
                 except Exception:
                     pass
 
@@ -2487,6 +2509,7 @@ class Grabber(loader.Module):
                         del self._edit_state[target_id]
                 try:
                     await self._edit_bot_panel(ev, self.strings["op_cancelled"], buttons=None)
+                    self._panel_photos.pop((ev.chat_id, ev.message_id), None)
                 except Exception:
                     pass
 
@@ -2534,8 +2557,7 @@ class Grabber(loader.Module):
                                       "custom_artist": None, "custom_thumb": None})
                 try:
                     await self._edit_bot_panel(ev, self.strings["editor_mode"],
-                                  buttons=[[Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{target_id}")]],
-                                  parse_mode="html")
+                                  buttons=[[Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{target_id}")]])
                 except Exception:
                     pass
             return
