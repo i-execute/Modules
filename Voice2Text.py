@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 3)
+__version__ = (1, 0, 4)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -19,6 +19,20 @@ logger = logging.getLogger("Voice2Text")
 
 POLL_STEP = 1.5
 POLL_LIMIT = 24
+
+
+def _rich_html(text):
+    import re
+
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -109,30 +123,30 @@ class Voice2Text(loader.Module):
         """Reply to a voice or round video message - transcribe it with the premium engine. Premium accounts only"""
         me = await self._client.get_me()
         if not getattr(me, "premium", False):
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["premium_only"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["premium_only"]), noautolink=True))
             return
         reply = await message.get_reply_message()
         if not reply or not reply.media:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["need_reply"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["need_reply"]), noautolink=True))
             return
         if not self._pick_media_type(reply):
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["wrong_media"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["wrong_media"]), noautolink=True))
             return
         progress = self.strings["working"]
         message = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
         ) or message
         try:
             text = await self._transcribe_msg(reply)
         except Exception as e:
             logger.exception("[V2T] transcribe failed")
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["failed"].format(error=html.escape(str(e)[:300], quote=True)).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["failed"].format(error=html.escape(str(e)[:300], quote=True))), noautolink=True))
             return
         if text is None:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["timed_out"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["timed_out"]), noautolink=True))
             return
         if not text:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["empty_result"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["empty_result"]), noautolink=True))
             return
-        await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["result"].format(text=html.escape(text)).replace("\n", "<br>"), noautolink=True))
+        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["result"].format(text=html.escape(text))), noautolink=True))

@@ -1,4 +1,4 @@
-__version__ = (2, 0, 2)
+__version__ = (2, 0, 3)
 
 import asyncio
 import contextlib
@@ -59,6 +59,18 @@ class AsyncTTLCache:
                 time.monotonic() + (ttl if ttl is not None else self._default_ttl),
                 value,
             )
+
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -896,7 +908,7 @@ class FInfo(loader.Module):
         if rich:
             await utils.answer_with_media_fallback(
                 message,
-                rich_message=rendered.replace("\n", "<br>"),
+                rich_message=_rich_html(rendered),
                 reply_to=getattr(message, "reply_to_msg_id", None),
             )
             return

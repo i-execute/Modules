@@ -104,6 +104,7 @@ class GrabberRichButtonTests(TestCase):
             self.assertIsInstance(request, functions.messages.EditMessageRequest)
             self.assertIsNone(request.reply_markup)
             self.assertIsInstance(request.rich_message, tl.InputRichMessage)
+            self.assertIsInstance(request.rich_message.blocks[-2], tl.PageBlockBlockquote)
             self.assertIsInstance(request.rich_message.blocks[-1], tl.PageBlockButtonRow)
             self.assertEqual(request.rich_message.blocks[-1].buttons[0].type.data, b"menu:video:42")
             self.assertEqual(bool(request.rich_message.photos), with_photo)

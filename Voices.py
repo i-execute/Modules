@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 7)
+__version__ = (1, 0, 8)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -93,6 +93,20 @@ def _tmp_job(folder, name="work"):
             return path
         except FileExistsError:
             continue
+
+
+def _rich_html(text):
+    import re
+
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -243,7 +257,7 @@ class Voices(loader.Module):
 
     async def _safe_edit(self, msg, text: str):
         try:
-            await utils.answer(msg, rich_message=InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True))
+            await utils.answer(msg, rich_message=InputRichMessageHTML(_rich_html(text), noautolink=True))
         except Exception:
             pass
 
@@ -256,7 +270,7 @@ class Voices(loader.Module):
         reply = await message.get_reply_message()
 
         if not reply or not (reply.video or reply.video_note or reply.voice or reply.audio):
-            await utils.answer(message, rich_message=InputRichMessageHTML(self._s("no_reply").replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self._s("no_reply")), noautolink=True))
             return
 
         is_forum = await self._is_forum_chat(message)
@@ -265,7 +279,7 @@ class Voices(loader.Module):
         progress = self._s("processing")
         status = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
         ) or message
 
         work_dir = _tmp_job(self._mk_tmp_dir())

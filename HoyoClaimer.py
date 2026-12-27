@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 9)
+__version__ = (1, 2, 10)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -259,11 +259,7 @@ def _fmt_left(seconds):
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
-    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
-    for index in range(0, len(parts), 2):
-        part = "\n".join(line for line in parts[index].split("\n") if line.strip())
-        parts[index] = part.replace("</blockquote>\n<blockquote", "</blockquote><blockquote").replace("\n", "<br>")
-    markup = "".join(parts)
+    markup = _rich_html(text)
     files = None
     if image_url:
         try:
@@ -283,6 +279,18 @@ async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, sile
         rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
     )
     return await client(request)
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
 
 @loader.tds
 class HoyoClaimer(loader.Module):
@@ -1466,8 +1474,7 @@ class HoyoClaimer(loader.Module):
 
     @staticmethod
     def _rich_message(text):
-        parts = re.split(r"(<pre\b[^>]*>.*?</pre>)", text, flags=re.S | re.I)
-        markup = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+        markup = _rich_html(text)
         return InputRichMessageHTML(markup, noautolink=True)
 
     async def _form_rich(self, *, text, **kwargs):

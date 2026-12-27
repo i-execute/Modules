@@ -45,10 +45,11 @@ class InlineDLControlTests(TestCase):
 
         types = SimpleNamespace(KeyboardInlineButton=Value, InlineButtonTypeCallback=Value,
                                 ReplyInlineMarkup=Value, KeyboardInlineButtonRow=AnchorRow)
-        namespace = {"_topic_types": types, "InputBotInlineMessageRichMessage": Value,
+        helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_rich_html")
+        namespace = {"re": re, "_topic_types": types, "InputBotInlineMessageRichMessage": Value,
                      "InputRichMessageHTML": Value, "InputBotInlineResult": Value,
                      "BANNER": "https://example.com/image.jpg", "JPG_RE": re.compile(r"\.jpg$")}
-        exec(compile(ast.Module(body=[method], type_ignores=[]), str(path), "exec"), namespace)
+        exec(compile(ast.Module(body=[helper, method], type_ignores=[]), str(path), "exec"), namespace)
         instance = SimpleNamespace(_rich_controls=lambda value: "<tg-button>Download</tg-button>",
                                    _web_doc=lambda url, mime: url)
         result = namespace["_make_article"](instance, "idl|123|v0|0", "Video", "Description", "Starting")
@@ -118,6 +119,7 @@ class InlineDLControlTests(TestCase):
                      "InputRichMessageHTML": types.InputRichMessageHTML, "InputBotInlineResult": types.InputBotInlineResult,
                      "BANNER": "https://example.com/image.jpg", "JPG_RE": re.compile(r"\.jpg$"),
                      "html_lib": html, "re": re}
+        methods.append(next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_rich_html"))
         exec(compile(ast.Module(body=methods, type_ignores=[]), str(path), "exec"), namespace)
         instance = SimpleNamespace(_rich_controls=lambda value: "<tg-button>Download</tg-button>",
                                    _web_doc=lambda url, mime: types.InputWebDocument(url, 0, mime, []))

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 3, 8)
+__version__ = (7, 3, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -334,11 +334,7 @@ def _tmp_file(folder, name):
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
-    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
-    for index in range(0, len(parts), 2):
-        part = "\n".join(line for line in parts[index].split("\n") if line.strip())
-        parts[index] = part.replace("</blockquote>\n<blockquote", "</blockquote><blockquote").replace("\n", "<br>")
-    markup = "".join(parts)
+    markup = _rich_html(text)
     files = None
     if image_url:
         try:
@@ -358,6 +354,18 @@ async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, sile
         rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
     )
     return await client(request)
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
 
 @loader.tds
 class XRay(loader.Module):
@@ -499,7 +507,7 @@ class XRay(loader.Module):
             "Host: {ip}\n"
             "Port: {port}\n"
             "Login: {user}\n"
-            "Password: {pass}\n\n"
+            "Password: {pass}\n"
             "URL: <code>socks5://{user}:{pass}@{ip}:{port}</code>"
             "</blockquote>"
         ),
@@ -548,7 +556,7 @@ class XRay(loader.Module):
         "btn_restart": "Restart",
         "btn_get_link": "Get Link",
         "btn_firewall": "Firewall",
-        "fw_menu": "<b>Firewall: {name}</b>\n<blockquote>Whitelist mode: <b>{state}</b>\nWhen it is on, the proxy works without a password and only the addresses below can connect. Everyone else is dropped.\n\n{ips}</blockquote>",
+        "fw_menu": "<b>Firewall: {name}</b>\n<blockquote>Whitelist mode: <b>{state}</b>\nWhen it is on, the proxy works without a password and only the addresses below can connect. Everyone else is dropped.\n{ips}</blockquote>",
         "fw_state_on": "on",
         "fw_state_off": "off",
         "fw_empty_hint": "the list is empty, nobody passes",
@@ -562,7 +570,7 @@ class XRay(loader.Module):
         "log_socks_gate": "<b>SOCKS5 firewall</b>\n<blockquote>User: <code>{name}</code>\nClient: <code>{ip}</code>\nVerdict: {action}</blockquote>",
         "log_socks_allowed": "<b>allowed</b>",
         "log_socks_blocked": "<b>blocked</b>",
-        "socks5_sent_fw": "<b>SOCKS5: {name}</b>\n<blockquote>Host: {ip}\nPort: {port}\nLogin: none needed\n\nURL: <code>socks5://{ip}:{port}</code>\nWhitelist: {ips}</blockquote>",
+        "socks5_sent_fw": "<b>SOCKS5: {name}</b>\n<blockquote>Host: {ip}\nPort: {port}\nLogin: none needed\nURL: <code>socks5://{ip}:{port}</code>\nWhitelist: {ips}</blockquote>",
         "btn_settings": "Settings",
         "btn_perf": "Performance",
         "perf_menu": (
@@ -755,7 +763,7 @@ class XRay(loader.Module):
             "<b>GitHub Authorization</b>\n"
             "<blockquote>"
             "Open: {url}\n"
-            "Enter code: <code>{code}</code>\n\n"
+            "Enter code: <code>{code}</code>\n"
             "Waiting for confirmation..."
             "</blockquote>"
         ),
@@ -961,7 +969,7 @@ class XRay(loader.Module):
         "btn_restart": "Перезапустить",
         "btn_get_link": "Получить ссылку",
         "btn_firewall": "Файервол",
-        "fw_menu": "<b>Файервол: {name}</b>\n<blockquote>Белый список: <b>{state}</b>\nКогда включён, прокси работает без пароля, и подключиться могут только адреса из списка. Остальные отбрасываются.\n\n{ips}</blockquote>",
+        "fw_menu": "<b>Файервол: {name}</b>\n<blockquote>Белый список: <b>{state}</b>\nКогда включён, прокси работает без пароля, и подключиться могут только адреса из списка. Остальные отбрасываются.\n{ips}</blockquote>",
         "fw_state_on": "включён",
         "fw_state_off": "выключен",
         "fw_empty_hint": "список пуст, никто не проходит",
@@ -975,7 +983,7 @@ class XRay(loader.Module):
         "log_socks_gate": "<b>Файервол SOCKS5</b>\n<blockquote>Юзер: <code>{name}</code>\nКлиент: <code>{ip}</code>\nРешение: {action}</blockquote>",
         "log_socks_allowed": "<b>пропущен</b>",
         "log_socks_blocked": "<b>отброшен</b>",
-        "socks5_sent_fw": "<b>SOCKS5: {name}</b>\n<blockquote>Хост: {ip}\nПорт: {port}\nЛогин: не нужен\n\nURL: <code>socks5://{ip}:{port}</code>\nБелый список: {ips}</blockquote>",
+        "socks5_sent_fw": "<b>SOCKS5: {name}</b>\n<blockquote>Хост: {ip}\nПорт: {port}\nЛогин: не нужен\nURL: <code>socks5://{ip}:{port}</code>\nБелый список: {ips}</blockquote>",
         "btn_settings": "Настройки",
         "btn_perf": "Производительность",
         "perf_menu": (
@@ -1158,7 +1166,7 @@ class XRay(loader.Module):
             "<b>Авторизация GitHub</b>\n"
             "<blockquote>"
             "Откройте: {url}\n"
-            "Введите код: <code>{code}</code>\n\n"
+            "Введите код: <code>{code}</code>\n"
             "Ожидание подтверждения..."
             "</blockquote>"
         ),
@@ -1204,8 +1212,8 @@ class XRay(loader.Module):
             "Host: {ip}\n"
             "Port: {port}\n"
             "Логин: {user}\n"
-            "Пароль: {pass}\n\n"
-            "URL: <code>socks5://{user}:{pass}@{ip}:{port}</code>\n\n"
+            "Пароль: {pass}\n"
+            "URL: <code>socks5://{user}:{pass}@{ip}:{port}</code>\n"
             "Файл proxies.txt отправлен в чат"
             "</blockquote>"
         ),
@@ -1439,7 +1447,7 @@ class XRay(loader.Module):
             return ""
         head = self.strings["guard_title"] + "\n"
         body = self.strings["guard_root"] if reason == GUARD_ROOT else self.strings["guard_docker"]
-        return head + body + "\n\n" + self.strings["guard_why"] + "\n\n" + self.strings["guard_how"]
+        return head + body + "\n" + self.strings["guard_why"] + "\n" + self.strings["guard_how"]
 
     async def _guard_deny(self, message) -> bool:
         text = self._guard_message()
@@ -4128,8 +4136,7 @@ class XRay(loader.Module):
 
     @staticmethod
     def _rich_message(text):
-        parts = re.split(r"(<pre\b[^>]*>.*?</pre>)", text, flags=re.S | re.I)
-        markup = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+        markup = _rich_html(text)
         return InputRichMessageHTML(markup, noautolink=True)
 
     async def _form_rich(self, *, text, **kwargs):

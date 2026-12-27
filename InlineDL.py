@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 15)
+__version__ = (3, 5, 16)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -421,11 +421,7 @@ def _tmp_job(folder, name="work"):
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
-    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
-    for index in range(0, len(parts), 2):
-        part = "\n".join(line for line in parts[index].split("\n") if line.strip())
-        parts[index] = part.replace("</blockquote>\n<blockquote", "</blockquote><blockquote").replace("\n", "<br>")
-    markup = "".join(parts)
+    markup = _rich_html(text)
     files = None
     if image_url:
         try:
@@ -445,6 +441,18 @@ async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, sile
         rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
     )
     return await client(request)
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
 
 @loader.tds
 class InlineDL(loader.Module):
@@ -1191,7 +1199,7 @@ class InlineDL(loader.Module):
         return "".join(rows)
 
     def _make_article(self, uid, title, desc, text, preview_url=None, thumb_url=None, markup=None):
-        body = text.replace("\n", "<br>")
+        body = _rich_html(text)
         if preview_url:
             body = f'<figure><img src="{html_lib.escape(preview_url, quote=True)}"></figure>' + body
         body += self._rich_controls(markup)
@@ -1613,8 +1621,7 @@ class InlineDL(loader.Module):
         for attempt in range(retries):
             try:
                 if file is None:
-                    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
-                    body = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+                    body = _rich_html(text)
                     rich = InputRichMessageHTML(body + self._rich_controls(buttons), noautolink=True)
                 else:
                     rich = self._rich_media_result(text, file, buttons, media_kind)
@@ -2324,7 +2331,7 @@ class InlineDL(loader.Module):
         progress = self.strings["upd_running"]
         message = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
         ) or message
         old = yt_dlp.version.__version__
         proc = await asyncio.create_subprocess_exec(
@@ -2336,7 +2343,7 @@ class InlineDL(loader.Module):
         if proc.returncode != 0:
             await utils.answer(
                 message,
-                rich_message=InputRichMessageHTML(self.strings["upd_fail"].format(error=utils.escape_html(err.decode(errors="ignore")[-800:])).replace("\n", "<br>"), noautolink=True),
+                rich_message=InputRichMessageHTML(_rich_html(self.strings["upd_fail"].format(error=utils.escape_html(err.decode(errors="ignore")[-800:]))), noautolink=True),
             )
             return
         check = await asyncio.create_subprocess_exec(
@@ -2347,6 +2354,6 @@ class InlineDL(loader.Module):
         out, _ = await check.communicate()
         new = out.decode().strip() or old
         if new == old:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["upd_same"].format(ver=old).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["upd_same"].format(ver=old)), noautolink=True))
         else:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["upd_done"].format(old=old, new=new).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["upd_done"].format(old=old, new=new)), noautolink=True))

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 6)
+__version__ = (1, 0, 7)
 # meta developer: Execute_forge.t.me
 
 try:
@@ -112,6 +112,20 @@ from ..inline.types import InlineCall
 logger = logging.getLogger(__name__)
 
 SESSIONS_PER_PAGE = 5
+
+
+def _rich_html(text):
+    import re
+
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -372,7 +386,7 @@ class SessionKiller(loader.Module):
 
     @staticmethod
     def _rich_panel(text):
-        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+        return InputRichMessageHTML(_rich_html(text), noautolink=True)
 
     async def _edit_panel(self, call, text, reply_markup=None):
         await self._edit_rich(call, text, reply_markup=reply_markup or [])

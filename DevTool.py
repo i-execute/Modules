@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 5)
+__version__ = (1, 3, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DevTool/MetaBanner.jpeg
 
@@ -118,6 +118,8 @@ class _DetailParser(HTMLParser):
             elif self._in_returns_table:
                 self._in_returns_td = True
                 self._returns_td_buf = ""
+        elif tag == "br" and self._in_pre:
+            self._pre_buf += "\n"
         elif tag == "pre":
             self._in_pre = True
             self._pre_buf = ""
@@ -336,9 +338,23 @@ def _build_result_message(detail: dict, display_name: str, url: str) -> str:
 
     if detail["example"]:
         lines.append("<b>Example:</b>")
-        lines.append('<pre><code class="language-DevTool">' + e(detail["example"]) + "</code></pre>")
+        lines.append('<pre><code class="language-python">' + e(detail["example"]) + "</code></pre>")
 
     return "\n".join(lines)
+
+
+def _rich_html(text):
+    import re
+
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -431,7 +447,7 @@ class DevTool(loader.Module):
             description=description,
             thumb=self._make_web_document(BANNER),
             send_message=InputBotInlineMessageRichMessage(
-                InputRichMessageHTML(message_text.replace("\n", "<br>"), noautolink=True),
+                InputRichMessageHTML(_rich_html(message_text), noautolink=True),
             ),
         )
 

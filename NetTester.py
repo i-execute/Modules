@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 8, 6)
+__version__ = (1, 8, 7)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -80,6 +80,18 @@ def _tmp_file(folder, name):
         path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
         if not os.path.lexists(path):
             return path
+
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -937,7 +949,7 @@ class NetTester(loader.Module):
 
     @staticmethod
     def _rich_message(text):
-        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+        return InputRichMessageHTML(_rich_html(text), noautolink=True)
 
     async def _cb_main_menu(self, call: InlineCall):
         await self._edit_rich(

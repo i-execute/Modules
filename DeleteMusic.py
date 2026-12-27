@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 4)
+__version__ = (1, 0, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DeleteMusic/MetaBanner.jpeg
 
@@ -47,6 +47,20 @@ class GetSavedMusic(tlobject.TLRequest):
         return SavedMusic.from_reader(reader)
 
 
+def _rich_html(text):
+    import re
+
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
+
 @loader.tds
 class DeleteMusic(loader.Module):
     """Delete all music in your profile"""
@@ -72,12 +86,12 @@ class DeleteMusic(loader.Module):
     )
     async def musicrm(self, message):
         """Delete all music from your profile"""
-        await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["processing"].replace("\n", "<br>"), noautolink=True))
+        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["processing"]), noautolink=True))
         try:
             me = await self.client.get_input_entity("me")
             music = await self.client(GetSavedMusic(me, 0, 100, 0))
             if not music or not music.documents:
-                return await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["no_tracks"].replace("\n", "<br>"), noautolink=True))
+                return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_tracks"]), noautolink=True))
             c = 0
             while music and music.documents:
                 for doc in music.documents:
@@ -95,6 +109,6 @@ class DeleteMusic(loader.Module):
                     except Exception:
                         pass
                 music = await self.client(GetSavedMusic(me, 0, 100, 0))
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["deleted"].format(c).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["deleted"].format(c)), noautolink=True))
         except Exception as e:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["error"].format(e).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(e)), noautolink=True))

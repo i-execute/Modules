@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 3)
+__version__ = (2, 6, 4)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -178,6 +178,18 @@ def _format_layer229_message(text: str, entities: list) -> str:
         res.append(_escape(u16[last_idx:].decode("utf-16-le", errors="ignore")))
 
     return "".join(res)
+
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -1445,8 +1457,7 @@ class Token(loader.Module):
 
     @staticmethod
     def _rich_message(text):
-        parts = re.split(r"(<pre\b[^>]*>.*?</pre>)", text, flags=re.S | re.I)
-        markup = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+        markup = _rich_html(text)
         return InputRichMessageHTML(markup, noautolink=True)
 
     async def _form_rich(self, *, text, **kwargs):

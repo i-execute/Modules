@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 3)
+__version__ = (1, 1, 4)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -104,6 +104,18 @@ def _verdict(status, kind):
     if kind in MISSING_TYPES or (not kind and status == 404):
         return "missing"
     return "unknown"
+
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -229,35 +241,35 @@ class ServerlessChecker(loader.Module):
         prefix = self.get_prefix()
         targets = [item for item in re.split(r"[\s,]+", args.strip()) if item]
         if not targets:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["no_args"].format(prefix=prefix).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_args"].format(prefix=prefix)), noautolink=True))
             return
         if len(targets) > MAX_TARGETS:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["too_many"].format(limit=MAX_TARGETS).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["too_many"].format(limit=MAX_TARGETS)), noautolink=True))
             return
 
         parsed = []
         for raw in targets:
             target = _parse_target(raw)
             if target is None:
-                await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["bad_target"].format(target=_escape(raw)).replace("\n", "<br>"), noautolink=True))
+                await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["bad_target"].format(target=_escape(raw))), noautolink=True))
                 return
             parsed.append(target)
 
         progress = self.strings["checking"].format(count=len(parsed))
         status = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
         ) or message
 
         resolved = []
         for target in parsed:
             entity = await self._resolve(target)
             if entity is None:
-                await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["not_found"].format(target=_escape(target)).replace("\n", "<br>"), noautolink=True))
+                await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["not_found"].format(target=_escape(target))), noautolink=True))
                 return
             if not getattr(entity, "bot", False):
                 handle = getattr(entity, "username", None) or getattr(entity, "id", target)
-                await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["not_a_bot"].format(target=_escape(handle)).replace("\n", "<br>"), noautolink=True))
+                await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["not_a_bot"].format(target=_escape(handle))), noautolink=True))
                 return
             resolved.append(entity)
 
@@ -268,7 +280,7 @@ class ServerlessChecker(loader.Module):
             try:
                 code, kind = await self._probe(bot_id)
             except Exception as error:
-                await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["failed"].format(error=_escape(error)).replace("\n", "<br>"), noautolink=True))
+                await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["failed"].format(error=_escape(error))), noautolink=True))
                 return
             verdict = _verdict(code, kind)
             handle = "@" + entity.username if getattr(entity, "username", None) else str(bot_id)
@@ -291,6 +303,6 @@ class ServerlessChecker(loader.Module):
             )
 
         if single:
-            await utils.answer(status, rich_message=InputRichMessageHTML(single.replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(single), noautolink=True))
             return
-        await utils.answer(status, rich_message=InputRichMessageHTML("\n".join(lines).replace("\n", "<br>"), noautolink=True))
+        await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html("\n".join(lines)), noautolink=True))

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 1)
+__version__ = (1, 1, 2)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -10,6 +10,20 @@ from telethon import functions, types
 
 from telethon.tl.types import InputRichMessageHTML
 from .. import loader, utils
+
+
+def _rich_html(text):
+    import re
+
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -75,7 +89,7 @@ class DeleteAvka(loader.Module):
     )
     async def avkarm(self, message):
         """Delete all avatars from your profile"""
-        await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["fetching"].replace("\n", "<br>"), noautolink=True))
+        await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["fetching"]), noautolink=True))
         try:
             total = None
             done = 0
@@ -89,7 +103,7 @@ class DeleteAvka(loader.Module):
 
                 if not photos.photos:
                     if done == 0:
-                        return await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["no_avatars"].replace("\n", "<br>"), noautolink=True))
+                        return await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_avatars"]), noautolink=True))
                     break
 
                 if total is None:
@@ -106,9 +120,9 @@ class DeleteAvka(loader.Module):
 
                 await self.client(functions.photos.DeletePhotosRequest(id=ids))
                 done += len(ids)
-                await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["deleting"].format(done=done, total=total).replace("\n", "<br>"), noautolink=True))
+                await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["deleting"].format(done=done, total=total)), noautolink=True))
                 await asyncio.sleep(0.1)
 
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["done"].format(total=total if total is not None else done).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["done"].format(total=total if total is not None else done)), noautolink=True))
         except Exception as e:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["error"].format(str(e)[:200]).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(str(e)[:200])), noautolink=True))

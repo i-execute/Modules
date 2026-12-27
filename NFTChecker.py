@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 4, 6)
+__version__ = (1, 4, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/NFTChecker/MetaBanner.jpeg
 
@@ -181,6 +181,18 @@ async def _get_preview_url(slug: str, num: int) -> str:
     return await _upload_to_x0(jpeg, f"{slug.lower()}-{num}.jpg")
 
 
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
+
 @loader.tds
 class NFTChecker(loader.Module):
     """NFT Gift blockchain checker"""
@@ -310,7 +322,7 @@ class NFTChecker(loader.Module):
         preview_url: str | None = None,
         thumb_url: str | None = None,
     ) -> InputBotInlineResult:
-        markup = text.replace("\n", "<br>")
+        markup = _rich_html(text)
         if preview_url:
             markup = f'<figure><img src="{escape_rich(preview_url, quote=True)}"></figure>' + markup
         send_message = InputBotInlineMessageRichMessage(

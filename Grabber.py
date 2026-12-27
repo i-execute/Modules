@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 18)
+__version__ = (4, 2, 19)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -465,11 +465,7 @@ def _tmp_job(folder, name="work"):
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
-    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
-    for index in range(0, len(parts), 2):
-        part = "\n".join(line for line in parts[index].split("\n") if line.strip())
-        parts[index] = part.replace("</blockquote>\n<blockquote", "</blockquote><blockquote").replace("\n", "<br>")
-    markup = "".join(parts)
+    markup = _rich_html(text)
     files = None
     if image_url:
         try:
@@ -489,6 +485,18 @@ async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, sile
         rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
     )
     return await client(request)
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
 
 @loader.tds
 class Grabber(loader.Module):
@@ -565,17 +573,17 @@ class Grabber(loader.Module):
         "status_running": "Running",
         "status_stopped": "Stopped",
         "no_active_process": "<b>No active process</b>",
-        "analyzing": "<b>Analyzing...</b>",
+        "analyzing": "<blockquote><b>Analyzing...</b></blockquote>",
         "analysis_timeout": "Media analysis timed out",
         "found_media": "<b>{title}</b>\n<blockquote><b>Duration:</b> {duration}\nSelect format:</blockquote>",
         "found_media_group": "<b>{title}</b>\n<blockquote><b>Duration:</b> {duration}</blockquote>",
         "grab_failed": "<b>Error</b>\n<blockquote><code>{error}</code></blockquote>",
-        "queue_pos": "<b>Queue: #{pos}</b>",
+        "queue_pos": "<blockquote><b>Queue: #{pos}</b></blockquote>",
         "starting": "<b>Starting download!</b>",
         "too_large_bot": "<b>File too large for bot API</b>\n<blockquote>{size_mb:.1f} MB - uploading via userbot...</blockquote>",
         "too_large_no_premium": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB - Telegram Premium required on userbot account.</blockquote>",
         "too_large_over_limit": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB - max is 4096 MB.</blockquote>",
-        "cancelled": "<b>Cancelled</b>",
+        "cancelled": "<blockquote><b>Cancelled</b></blockquote>",
         "already_processing": "Already processing!",
         "hello": "<b>Hello, {user_link}!</b>\n<blockquote>Send a video link!</blockquote>",
         "hello_fallback": "<b>Hello!</b>\n<blockquote>Send a video link!</blockquote>",
@@ -613,7 +621,7 @@ class Grabber(loader.Module):
         "stage_upload": "Uploading to Telegram...",
         "stage_done_success": "Successfully uploaded!",
         "time_stage": "Time: {elapsed:.1f}s | {stage_text}",
-        "audio_menu": "<b>Select option:</b>",
+        "audio_menu": "<blockquote><b>Select option:</b></blockquote>",
         "editor_mode": "<b>Editor mode</b>\n<blockquote>Send TRACK NAME:</blockquote>",
         "edit_title_done": "<b>Title:</b> {}\n<blockquote>Now enter ARTIST name:</blockquote>",
         "edit_artist_done": "<b>Artist:</b> {}\n<blockquote>Now send COVER (PNG/JPEG as FILE!):</blockquote>",
@@ -628,14 +636,14 @@ class Grabber(loader.Module):
         ),
         "thumb_yes": "Yes",
         "thumb_no": "No",
-        "op_cancelled": "<b>Operation cancelled.</b>",
+        "op_cancelled": "<blockquote><b>Operation cancelled.</b></blockquote>",
         "not_your_editor": "<b>This is not your editor!</b>",
         "session_expired": "Session expired",
-        "quality_menu": "<b>Select quality:</b>",
+        "quality_menu": "<blockquote><b>Select quality:</b></blockquote>",
         "react_ok": "\U0001F44C",
         "react_fail": "\U0001F971",
         "usage": (
-            "<b>Grabber - Universal media downloader</b>\n\n"
+            "<b>Grabber - Universal media downloader</b>\n"
             "<code>{prefix}grab token [token]</code> - Set bot token\n"
             "<code>{prefix}grab reboot</code> - Clear cache and restart\n"
             "<code>{prefix}grab clear</code> - Factory reset\n"
@@ -765,17 +773,17 @@ class Grabber(loader.Module):
         "status_running": "Работает",
         "status_stopped": "Остановлен",
         "no_active_process": "<b>Нет активного процесса</b>",
-        "analyzing": "<b>Анализ...</b>",
+        "analyzing": "<blockquote><b>Анализ...</b></blockquote>",
         "analysis_timeout": "Время анализа медиа истекло",
         "found_media": "<b>{title}</b>\n<blockquote><b>Длительность:</b> {duration}\nВыберите формат:</blockquote>",
         "found_media_group": "<b>{title}</b>\n<blockquote><b>Длительность:</b> {duration}</blockquote>",
         "grab_failed": "<b>Ошибка</b>\n<blockquote><code>{error}</code></blockquote>",
-        "queue_pos": "<b>Очередь: #{pos}</b>",
+        "queue_pos": "<blockquote><b>Очередь: #{pos}</b></blockquote>",
         "starting": "<b>Начинаю загрузку!</b>",
         "too_large_bot": "<b>Файл слишком большой для bot API</b>\n<blockquote>{size_mb:.1f} МБ - загружаю через юзербот...</blockquote>",
         "too_large_no_premium": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ - нужен Telegram Premium на аккаунте юзербота.</blockquote>",
         "too_large_over_limit": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ - максимум 4096 МБ.</blockquote>",
-        "cancelled": "<b>Отменено</b>",
+        "cancelled": "<blockquote><b>Отменено</b></blockquote>",
         "already_processing": "Уже обрабатывается!",
         "hello": "<b>Привет, {user_link}!</b>\n<blockquote>Отправь ссылку на видео!</blockquote>",
         "hello_fallback": "<b>Привет!</b>\n<blockquote>Отправь ссылку на видео!</blockquote>",
@@ -813,7 +821,7 @@ class Grabber(loader.Module):
         "stage_upload": "Загрузка в Telegram...",
         "stage_done_success": "Успешно загружено!",
         "time_stage": "Время: {elapsed:.1f}с | {stage_text}",
-        "audio_menu": "<b>Выберите вариант:</b>",
+        "audio_menu": "<blockquote><b>Выберите вариант:</b></blockquote>",
         "editor_mode": "<b>Режим редактора</b>\n<blockquote>Отправьте НАЗВАНИЕ ТРЕКА:</blockquote>",
         "edit_title_done": "<b>Название:</b> {}\n<blockquote>Теперь введите ИМЯ АРТИСТА:</blockquote>",
         "edit_artist_done": "<b>Артист:</b> {}\n<blockquote>Теперь отправьте ОБЛОЖКУ (PNG/JPEG как ФАЙЛ!):</blockquote>",
@@ -828,14 +836,14 @@ class Grabber(loader.Module):
         ),
         "thumb_yes": "Да",
         "thumb_no": "Нет",
-        "op_cancelled": "<b>Операция отменена.</b>",
+        "op_cancelled": "<blockquote><b>Операция отменена.</b></blockquote>",
         "not_your_editor": "<b>Это не ваш редактор!</b>",
         "session_expired": "Сессия истекла",
-        "quality_menu": "<b>Выберите качество:</b>",
+        "quality_menu": "<blockquote><b>Выберите качество:</b></blockquote>",
         "react_ok": "\U0001F44C",
         "react_fail": "\U0001F971",
         "usage": (
-            "<b>Grabber - Универсальный загрузчик медиа</b>\n\n"
+            "<b>Grabber - Универсальный загрузчик медиа</b>\n"
             "<code>{prefix}grab token [токен]</code> - Установить токен бота\n"
             "<code>{prefix}grab reboot</code> - Очистить кеш и перезапустить\n"
             "<code>{prefix}grab clear</code> - Сброс к заводским\n"
@@ -1055,8 +1063,8 @@ class Grabber(loader.Module):
         inner.append(self.strings["time_stage"].format(elapsed=elapsed, stage_text=f"Speed: {speed_str}"))
 
         title_block = f"<b>{title}</b>"
-        debug_block = f'<pre><code class="language-grabber">{chr(10).join(inner)}</code></pre>'
-        return f"{title_block}\n{debug_block}"
+        details = f"<blockquote>{chr(10).join(inner)}</blockquote>"
+        return f"{title_block}\n{details}"
     def _make_progress_hook(self, task_id):
         def _hook(d):
             dl = self._current_downloads.get(task_id)
@@ -1469,8 +1477,7 @@ class Grabber(loader.Module):
 
     @staticmethod
     def _rich_menu(text):
-        parts = re.split(r"(<pre\b[^>]*>.*?</pre>)", text, flags=re.S | re.I)
-        markup = "".join(part if index % 2 else part.replace("\n", "<br>") for index, part in enumerate(parts))
+        markup = _rich_html(text)
         return tl.InputRichMessageHTML(markup, noautolink=True)
 
     async def _edit_panel(self, call, text, **kwargs):
@@ -2270,7 +2277,9 @@ class Grabber(loader.Module):
         plain, entities = await self._bot._parse_message_text(text, "html")
         title, _, body = plain.partition("\n")
         blocks = [tl.PageBlockHeading3(tl.TextPlain(title))]
-        blocks.extend(tl.PageBlockParagraph(tl.TextPlain(line)) for line in body.splitlines() if line)
+        details = "\n".join(line for line in body.splitlines() if line.strip())
+        if details:
+            blocks.append(tl.PageBlockBlockquote(tl.TextPlain(details), tl.TextEmpty()))
         return plain, entities, blocks
 
     async def _edit_rich_status(self, chat_id, msg_id, text):

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 2)
+__version__ = (1, 0, 3)
 # meta developer: Execute_forge.t.me
 
 import gzip
@@ -26,6 +26,20 @@ def _json_bytes_to_tgs_bytes(data: bytes) -> bytes:
     parsed = json.loads(data)
     raw = json.dumps(parsed, ensure_ascii=False).encode("utf-8")
     return gzip.compress(raw)
+
+
+def _rich_html(text):
+    import re
+
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
 
 
 @loader.tds
@@ -109,18 +123,18 @@ class TGS2Json(loader.Module):
         """(reply to .tgs/sticker) - convert to .json"""
         reply = await message.get_reply_message()
         if not reply:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_reply"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_reply"]), noautolink=True))
             return
 
         doc = getattr(reply, "document", None)
         if not doc:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_doc"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_doc"]), noautolink=True))
             return
 
         progress = self.strings["loading"]
         status = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
         ) or message
 
         try:
@@ -129,13 +143,13 @@ class TGS2Json(loader.Module):
             data = None
 
         if not data:
-            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_download_failed"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_download_failed"]), noautolink=True))
             return
 
         try:
             json_bytes = _tgs_bytes_to_json_bytes(data)
         except Exception as e:
-            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_not_tgs"].format(error=escape(str(e))).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_not_tgs"].format(error=escape(str(e)))), noautolink=True))
             return
 
         base_name = "animation"
@@ -155,7 +169,7 @@ class TGS2Json(loader.Module):
             force_document=True,
         )
 
-        await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["success"].replace("\n", "<br>"), noautolink=True))
+        await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["success"]), noautolink=True))
 
     @loader.command(
         ru_doc="(в ответ на .json) - сконвертировать в .tgs",
@@ -165,18 +179,18 @@ class TGS2Json(loader.Module):
         """(reply to .json) - convert to .tgs"""
         reply = await message.get_reply_message()
         if not reply:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_reply"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_reply"]), noautolink=True))
             return
 
         doc = getattr(reply, "document", None)
         if not doc:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["err_no_doc"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_no_doc"]), noautolink=True))
             return
 
         progress = self.strings["loading"]
         status = await utils.answer(
             message, progress,
-            rich_message=InputRichMessageHTML(progress.replace("\n", "<br>"), noautolink=True),
+            rich_message=InputRichMessageHTML(_rich_html(progress), noautolink=True),
         ) or message
 
         try:
@@ -185,13 +199,13 @@ class TGS2Json(loader.Module):
             data = None
 
         if not data:
-            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_download_failed"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_download_failed"]), noautolink=True))
             return
 
         try:
             tgs_bytes = _json_bytes_to_tgs_bytes(data)
         except Exception as e:
-            await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["err_not_json"].format(error=escape(str(e))).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["err_not_json"].format(error=escape(str(e)))), noautolink=True))
             return
 
         base_name = "animation"
@@ -211,4 +225,4 @@ class TGS2Json(loader.Module):
             force_document=True,
         )
 
-        await utils.answer(status, rich_message=InputRichMessageHTML(self.strings["success_tgs"].replace("\n", "<br>"), noautolink=True))
+        await utils.answer(status, rich_message=InputRichMessageHTML(_rich_html(self.strings["success_tgs"]), noautolink=True))

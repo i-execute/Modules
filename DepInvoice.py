@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 5)
+__version__ = (2, 0, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
 
@@ -59,11 +59,7 @@ GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/S
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
-    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
-    for index in range(0, len(parts), 2):
-        part = "\n".join(line for line in parts[index].split("\n") if line.strip())
-        parts[index] = part.replace("</blockquote>\n<blockquote", "</blockquote><blockquote").replace("\n", "<br>")
-    markup = "".join(parts)
+    markup = _rich_html(text)
     files = None
     if image_url:
         try:
@@ -83,6 +79,18 @@ async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, sile
         rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
     )
     return await client(request)
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
 
 @loader.tds
 class DepInvoice(loader.Module):
@@ -368,7 +376,7 @@ class DepInvoice(loader.Module):
             await _retry_topic_send(
                 lambda: self.inline.bot.send_rich_message(
                     int(f"-100{self._asset_channel}"),
-                    rich_message=InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True),
+                    rich_message=InputRichMessageHTML(_rich_html(text), noautolink=True),
                     message_thread_id=self._logger_topic.id,
                 ),
                 self._refresh_invoice_topic,
@@ -398,16 +406,16 @@ class DepInvoice(loader.Module):
     async def refund(self, message):
         """[user_id] [charge_id] - Refund Stars to user"""
         if not self._bot_token:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["no_bot"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["no_bot"]), noautolink=True))
             return
         args = utils.get_args_raw(message).strip().split()
         if len(args) != 2:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["refund_usage"].format(prefix=utils.escape_html(self.get_prefix())).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["refund_usage"].format(prefix=utils.escape_html(self.get_prefix()))), noautolink=True))
             return
         try:
             user_id = int(args[0])
         except ValueError:
-            await utils.answer(message, rich_message=InputRichMessageHTML(self.strings["refund_invalid_args"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["refund_invalid_args"]), noautolink=True))
             return
         charge_id = args[1].strip()
         progress = self.strings["refund_progress"]
@@ -417,10 +425,10 @@ class DepInvoice(loader.Module):
         ) or message
         success, error = await self._refund_via_api(user_id, charge_id)
         if success:
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["refund_success"].replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["refund_success"]), noautolink=True))
             await self._send_log(self.strings["log_refund_success"].format(user_id=user_id, charge_id=utils.escape_html(charge_id)))
         else:
-            await utils.answer(status_msg, rich_message=InputRichMessageHTML(self.strings["refund_error"].format(error=utils.escape_html(str(error))).replace("\n", "<br>"), noautolink=True))
+            await utils.answer(status_msg, rich_message=InputRichMessageHTML(_rich_html(self.strings["refund_error"].format(error=utils.escape_html(str(error)))), noautolink=True))
             await self._send_log(self.strings["log_refund_error"].format(
                 user_id=user_id, charge_id=utils.escape_html(charge_id), error=utils.escape_html(str(error))
             ))

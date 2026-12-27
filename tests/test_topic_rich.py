@@ -65,7 +65,8 @@ class RichTopicTests(TestCase):
                 "logger": logging.getLogger("topic-test"),
                 "re": re,
             }
-            exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), "exec"), namespace)
+            helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_rich_html")
+            exec(compile(ast.Module(body=[helper, fn], type_ignores=[]), str(path), "exec"), namespace)
             client = Client(fail)
             result = await namespace["_send_rich_topic"](client, "chat", 19, "<blockquote>Title</blockquote>\n\n<blockquote>Body\nLine</blockquote>\n<pre><code>FIRST\nSECOND</code></pre>", "https://example.test/a.jpg", True)
             self.assertIsInstance(result, Send, path.name)
@@ -82,3 +83,17 @@ class RichTopicTests(TestCase):
             with self.subTest(module=name):
                 asyncio.run(verify(ROOT / f"{name}.py", False))
                 asyncio.run(verify(ROOT / f"{name}.py", True))
+
+    def test_rich_spacing_and_code(self):
+        for path in ROOT.glob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in tree.body:
+                if not isinstance(node, ast.FunctionDef) or node.name != "_rich_html":
+                    continue
+                namespace = {"re": re}
+                exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), "exec"), namespace)
+                render = namespace["_rich_html"]
+                code = "<pre><code>first\n    second\n\nthird</code></pre>"
+                with self.subTest(module=path.name):
+                    self.assertEqual(render("<b>Title</b>\n\nOne\nTwo"), "<b>Title</b><blockquote>One<br>Two</blockquote>")
+                    self.assertEqual(render("<blockquote>A</blockquote>\n\nB\n" + code), "<blockquote>A</blockquote>B" + code)

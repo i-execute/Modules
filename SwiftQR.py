@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 4)
+__version__ = (1, 0, 5)
 # meta developer: Execute_forge.t.me
 
 import logging
@@ -137,6 +137,20 @@ async def _decode_qr(image_data: bytes):
         return None
 
 
+def _rich_html(text):
+    import re
+
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
+
 @loader.tds
 class SwiftQR(loader.Module):
     """QR code generator and analyzer"""
@@ -260,7 +274,7 @@ class SwiftQR(loader.Module):
 
     @staticmethod
     def _rich(text):
-        return tl.InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+        return tl.InputRichMessageHTML(_rich_html(text), noautolink=True)
 
     async def _answer_rich(self, message, text):
         return await utils.answer(message, text, rich_message=self._rich(text))
@@ -273,7 +287,7 @@ class SwiftQR(loader.Module):
         result = await bot(UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
         photo = result.photo
         ref = tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
-        text = self.strings["qr_menu"].replace("\n", "<br>")
+        text = _rich_html(self.strings["qr_menu"])
         return tl.InputRichMessageHTML(
             '<figure><img src="tg://photo?id=pqr"></figure>' + text,
             files=[tl.InputRichFilePhoto("pqr", ref)], noautolink=True,

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 9)
+__version__ = (1, 2, 10)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -479,11 +479,7 @@ process.on('SIGINT', () => {
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
-    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
-    for index in range(0, len(parts), 2):
-        part = "\n".join(line for line in parts[index].split("\n") if line.strip())
-        parts[index] = part.replace("</blockquote>\n<blockquote", "</blockquote><blockquote").replace("\n", "<br>")
-    markup = "".join(parts)
+    markup = _rich_html(text)
     files = None
     if image_url:
         try:
@@ -503,6 +499,18 @@ async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, sile
         rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
     )
     return await client(request)
+
+def _rich_html(text):
+    if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
+        heading, _, body = text.partition("\n")
+        if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
+            text = f"{heading}<blockquote>{body.strip()}</blockquote>"
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)
+    for index in range(0, len(parts), 2):
+        part = re.sub(r"(?:\r?\n[ \t]*|<br\s*/?>)+", "<br>", parts[index], flags=re.I)
+        parts[index] = re.sub(r"^<br>|<br>$|(?<=</blockquote>)<br>|<br>(?=<blockquote\b)", "", part, flags=re.I)
+    return "".join(parts)
+
 
 @loader.tds
 class WebDeployer(loader.Module):
@@ -902,7 +910,7 @@ class WebDeployer(loader.Module):
             return ""
         head = self.strings["guard_title"] + "\n"
         body = self.strings["guard_root"] if reason == GUARD_ROOT else self.strings["guard_docker"]
-        return head + body + "\n\n" + self.strings["guard_why"] + "\n\n" + self.strings["guard_how"]
+        return head + body + "\n" + self.strings["guard_why"] + "\n" + self.strings["guard_how"]
 
     async def _guard_deny(self, message) -> bool:
         text = self._guard_message()
@@ -2234,7 +2242,7 @@ if (typeof App !== 'undefined') {{
         )
     @staticmethod
     def _rich_message(text):
-        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+        return InputRichMessageHTML(_rich_html(text), noautolink=True)
 
     async def _form_rich(self, *, text, **kwargs):
         rows = kwargs.pop("reply_markup", [])
