@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 20)
+__version__ = (4, 2, 21)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -14,7 +14,6 @@ import time
 import json
 import asyncio
 import logging
-import traceback
 import shutil
 import sys
 import concurrent.futures
@@ -63,20 +62,9 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-def _analysis_error(request_id, stage, error):
-    frames = traceback.extract_tb(error.__traceback__)
-    locations = " > ".join(
-        f"{os.path.basename(frame.filename)}:{frame.lineno}:{frame.name}"
-        for frame in frames[-8:]
-    ) or "unavailable"
+def _analysis_error(stage, error):
     code = getattr(error, "code", None)
-    seconds = getattr(error, "seconds", None)
-    logger.error(
-        "[GRABBER] analysis=%s stage=%s exception=%s code=%s wait=%s stack=%s",
-        request_id, stage, type(error).__name__,
-        code if isinstance(code, int) else "-",
-        seconds if isinstance(seconds, int) else "-", locations,
-    )
+    logger.error("[GRABBER] %s: %s%s", stage, type(error).__name__, f" ({code})" if isinstance(code, int) else "")
 
 
 WATCHDOG_INTERVAL = 60
@@ -2168,32 +2156,18 @@ class Grabber(loader.Module):
             if not link:
                 return
 
-        request_id = secrets.token_hex(4)
-        started = time.monotonic()
-        logger.info(
-            "[GRABBER] analysis=%s stage=received chat=%s message=%s private=%s",
-            request_id, chat_id, ev.id, is_private,
-        )
         await self._set_reaction(ev, self.strings["react_ok"])
         topic_id = self._get_topic_id(ev) if not is_private else None
-        logger.info("[GRABBER] analysis=%s stage=send_status topic=%s", request_id, topic_id or "-")
         try:
             msg = await self._send_bot_panel(chat_id, self.strings["analyzing"], ev.id, topic_id)
         except Exception as exc:
-            _analysis_error(request_id, "send_status", exc)
+            _analysis_error("send_status", exc)
             return
         if not msg:
-            logger.error("[GRABBER] analysis=%s stage=status_message_missing", request_id)
             return
-        logger.info("[GRABBER] analysis=%s stage=status_sent message=%s", request_id, msg.id)
 
         try:
-            logger.info("[GRABBER] analysis=%s stage=extract_start timeout=90s", request_id)
-            info = await self._get_info(link, request_id=request_id)
-            logger.info(
-                "[GRABBER] analysis=%s stage=extract_complete elapsed=%.2fs formats=%s",
-                request_id, time.monotonic() - started, len(info.get("formats") or []),
-            )
+            info = await self._get_info(link)
             title = (info.get("title") or "Media")[:120]
             duration = info.get("duration", 0) or 0
             duration_str = self._format_duration(duration)
@@ -2214,17 +2188,14 @@ class Grabber(loader.Module):
                 ]
                 t = self.strings["found_media_group"].format(title=_escape_html(title), duration=duration_str)
 
-            logger.info("[GRABBER] analysis=%s stage=menu_start buttons=%s", request_id, sum(map(len, buttons)))
-            await self._edit_with_preview(chat_id, msg.id, t, buttons, link, request_id=request_id)
-            logger.info("[GRABBER] analysis=%s stage=complete elapsed=%.2fs", request_id, time.monotonic() - started)
+            await self._edit_with_preview(chat_id, msg.id, t, buttons, link)
         except Exception as exc:
-            _analysis_error(request_id, "analysis_or_menu", exc)
+            _analysis_error("analysis_or_menu", exc)
             try:
                 reason = self.strings["analysis_timeout"] if isinstance(exc, TimeoutError) else type(exc).__name__
                 await self._edit_bot_panel(msg, self.strings["grab_failed"].format(error=_escape_html(reason)))
-                logger.info("[GRABBER] analysis=%s stage=error_displayed", request_id)
             except Exception as edit_error:
-                _analysis_error(request_id, "display_error", edit_error)
+                _analysis_error("display_error", edit_error)
 
     async def _send_bot_panel(self, chat_id, text, reply_to=None, topic_id=None):
         bot = self._bot
@@ -2306,29 +2277,23 @@ class Grabber(loader.Module):
             rich_message=tl.InputRichMessage(blocks, photos=[photo] if photo else None, noautolink=True),
         ))
 
-    async def _edit_with_preview(self, chat_id, msg_id, text, buttons, url, request_id="-"):
-        logger.info("[GRABBER] analysis=%s stage=preview_resolve", request_id)
+    async def _edit_with_preview(self, chat_id, msg_id, text, buttons, url):
         peer = await self._bot.get_input_entity(chat_id)
         plain, entities, blocks = await self._rich_status(text)
         photos = []
         try:
             image_url = await _fetch_og_image(url)
-            logger.info("[GRABBER] analysis=%s stage=preview_found available=%s", request_id, bool(image_url))
             image = await _download_url(image_url, timeout=15) if image_url else None
-            logger.info("[GRABBER] analysis=%s stage=preview_downloaded bytes=%s", request_id, len(image) if image else 0)
             cover = await asyncio.to_thread(normalize_cover, image, force_jpeg=True) if image else None
             if cover:
-                logger.info("[GRABBER] analysis=%s stage=preview_upload bytes=%s", request_id, len(cover))
                 with io.BytesIO(cover) as buffer:
                     file = await self._bot.upload_file(buffer, file_name="preview.jpg")
                 result = await self._bot(functions.messages.UploadMediaRequest(peer, tl.InputMediaUploadedPhoto(file)))
                 photo = result.photo
                 photos.append(tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference))
-                logger.info("[GRABBER] analysis=%s stage=preview_upload_complete", request_id)
         except Exception as exc:
-            _analysis_error(request_id, "preview", exc)
+            _analysis_error("preview", exc)
 
-        logger.info("[GRABBER] analysis=%s stage=build_controls", request_id)
         controls = [
             tl.PageButton(tl.TextPlain(button.text), tl.InlineButtonTypeCallback(self._button_data(button)))
             for row in buttons for button in row
@@ -2338,7 +2303,6 @@ class Grabber(loader.Module):
         if photos:
             caption = tl.PageCaption(tl.TextEmpty(), tl.TextEmpty())
             try:
-                logger.info("[GRABBER] analysis=%s stage=edit_with_photo", request_id)
                 await self._bot(EditMessageRequest(
                     peer, msg_id, message=plain, entities=entities,
                     rich_message=tl.InputRichMessage(
@@ -2348,19 +2312,15 @@ class Grabber(loader.Module):
                 if len(self._panel_photos) >= 1024:
                     self._panel_photos.pop(next(iter(self._panel_photos)))
                 self._panel_photos[chat_id, msg_id] = photos[0]
-                logger.info("[GRABBER] analysis=%s stage=edit_with_photo_complete", request_id)
                 return
             except MessageNotModifiedError:
-                logger.info("[GRABBER] analysis=%s stage=edit_unchanged", request_id)
                 return
             except Exception as exc:
-                _analysis_error(request_id, "edit_with_photo", exc)
-        logger.info("[GRABBER] analysis=%s stage=edit_without_photo", request_id)
+                _analysis_error("edit_with_photo", exc)
         await self._bot(EditMessageRequest(
             peer, msg_id, message=plain, entities=entities,
             rich_message=tl.InputRichMessage(blocks, noautolink=True),
         ))
-        logger.info("[GRABBER] analysis=%s stage=edit_without_photo_complete", request_id)
 
     async def _h_btn(self, ev):
         if not self._running or not self._bot:
@@ -2719,7 +2679,7 @@ class Grabber(loader.Module):
             (task_id, ev.chat_id, ev.message_id, url, mode, workdir, info, meta_dict, topic_id, orig_id)
         )
 
-    def _yt_extract_info(self, url, request_id="-"):
+    def _yt_extract_info(self, url):
         try:
             import yt_dlp
             _patch_vk_extractor()
@@ -2734,14 +2694,13 @@ class Grabber(loader.Module):
             with yt_dlp.YoutubeDL(opts) as ydl:
                 return ydl.extract_info(url, download=False)
         except Exception as e:
-            _analysis_error(request_id, "extract_worker", e)
             return None, str(e)
 
-    async def _get_info(self, url, request_id="-"):
+    async def _get_info(self, url):
         loop = asyncio.get_event_loop()
         try:
             result = await asyncio.wait_for(
-                loop.run_in_executor(self._executor, self._yt_extract_info, url, request_id), timeout=90,
+                loop.run_in_executor(self._executor, self._yt_extract_info, url), timeout=90,
             )
         except asyncio.TimeoutError as exc:
             raise TimeoutError(self.strings["analysis_timeout"]) from exc

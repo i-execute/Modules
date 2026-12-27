@@ -49,26 +49,23 @@ class GrabberRichButtonTests(TestCase):
 
         asyncio.run(scenario())
 
-    def test_analysis_error_reports_location_without_secret(self):
-        import os
-        import traceback
-
+    def test_analysis_error_reports_stage_without_secret(self):
         path = ROOT / "Grabber.py"
         tree = ast.parse(path.read_text(encoding="utf-8"))
         method = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_analysis_error")
         logger = Mock()
-        namespace = {"traceback": traceback, "os": os, "logger": logger}
+        namespace = {"logger": logger}
         exec(compile(ast.Module(body=[method], type_ignores=[]), str(path), "exec"), namespace)
         try:
             raise ValueError("https://example.com/?token=private-value")
         except ValueError as exc:
-            namespace["_analysis_error"]("abc123", "preview", exc)
+            namespace["_analysis_error"]("preview", exc)
         args = logger.error.call_args.args
         rendered = args[0] % args[1:]
         self.assertIn("analysis=abc123", rendered)
         self.assertIn("stage=preview", rendered)
         self.assertIn("ValueError", rendered)
-        self.assertIn("test_grabber_rich_buttons.py", rendered)
+        self.assertNotIn("stack=", rendered)
         self.assertNotIn("private-value", rendered)
         self.assertNotIn("https://", rendered)
 
