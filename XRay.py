@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 3, 10)
+__version__ = (7, 3, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -1903,7 +1903,7 @@ class XRay(loader.Module):
         if p.returncode != 0:
             await self._edit_rich(
                 call,
-                self.strings["gh_auth_fail"].format(error=f"curl error: {err.decode()[:200]}"),
+                self.strings["gh_auth_fail"].format(error=escape_attribute(f"curl error: {err.decode(errors='replace')[:200]}")),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
             return
@@ -1913,7 +1913,7 @@ class XRay(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["gh_auth_fail"].format(error=f"JSON parse error: {str(e)[:200]}"),
+                self.strings["gh_auth_fail"].format(error=escape_attribute(f"JSON parse error: {str(e)[:200]}")),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
             return
@@ -1921,7 +1921,7 @@ class XRay(loader.Module):
         if "error" in data:
             await self._edit_rich(
                 call,
-                self.strings["gh_auth_fail"].format(error=str(data)[:200]),
+                self.strings["gh_auth_fail"].format(error=escape_attribute(str(data["error"])[:200])),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
             return

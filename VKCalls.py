@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 7)
+__version__ = (1, 5, 8)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -535,7 +535,7 @@ class VKCalls(loader.Module):
             msg = e.error.get("error_msg")
             await self._edit_rich(
                 call,
-                self.strings["call_create_failed"].format(error=f"{code}: {msg}"),
+                self.strings["call_create_failed"].format(error=escape_attribute(f"{code}: {msg}")),
                 reply_markup=[
                     [
                         {
@@ -549,7 +549,7 @@ class VKCalls(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["call_create_failed"].format(error=str(e)[:200]),
+                self.strings["call_create_failed"].format(error=escape_attribute(str(e)[:200])),
                 reply_markup=[
                     [
                         {

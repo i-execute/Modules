@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 18)
+__version__ = (3, 5, 19)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -2248,7 +2248,7 @@ class InlineDL(loader.Module):
             ext = os.path.splitext(path)[1][1:].upper()
             info = [f"{os.path.getsize(path) / MB:.1f} MB", ext]
             caption = self.strings["caption"].format(
-                url=utils.escape_html(job["url"]),
+                url=html_lib.escape(job["url"], quote=True),
                 title=utils.escape_html(title[:200]),
                 info=" | ".join(info + [_fmt_elapsed(time.time() - job["t0"])]),
             )
@@ -2330,14 +2330,14 @@ class InlineDL(loader.Module):
             ]
 
         caption = self.strings["caption"].format(
-            url=utils.escape_html(job["url"]),
+            url=html_lib.escape(job["url"], quote=True),
             title=utils.escape_html(title[:200]),
             info=" | ".join(info + [_fmt_elapsed(time.time() - job["t0"])]),
         )
         media = await self._deliver(job, path, attributes, thumb, mime, force_document, caption)
         s["stage"] = "finish"
         caption = self.strings["caption"].format(
-            url=utils.escape_html(job["url"]),
+            url=html_lib.escape(job["url"], quote=True),
             title=utils.escape_html(title[:200]),
             info=" | ".join(info + [_fmt_elapsed(time.time() - job["t0"])]),
         )

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 5)
+__version__ = (2, 0, 6)
 # meta developer: Execute_forge.t.me 
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Stories/MetaBanner.jpeg
 
@@ -674,7 +674,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
 
@@ -727,7 +727,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
 
@@ -812,7 +812,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
 
@@ -870,7 +870,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_post_menu, "style": "danger"}]]
             )
 
@@ -941,7 +941,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
             )
 
@@ -980,7 +980,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
             )
 
@@ -1022,7 +1022,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_archive_menu, "style": "danger"}]]
             )
 
@@ -1064,7 +1064,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_delete_menu, "style": "danger"}]]
             )
 
@@ -1084,7 +1084,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_delete_menu, "style": "danger"}]]
             )
 
@@ -1106,7 +1106,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_delete_menu, "style": "danger"}]]
             )
 
@@ -1130,7 +1130,7 @@ class Stories(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(str(e)),
+                self.strings["error"].format(escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_delete_menu, "style": "danger"}]]
             )
 

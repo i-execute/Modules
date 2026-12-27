@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 5)
+__version__ = (1, 2, 6)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -926,7 +926,7 @@ class EmojiClone(loader.Module):
             logger.error(f"[EmojiClone] eadd reply add error: {e}")
             await self._edit_rich(
                 call,
-                self.strings["eadd_fail"].format(error=str(e)),
+                self.strings["eadd_fail"].format(error=escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
             return
@@ -1039,7 +1039,7 @@ class EmojiClone(loader.Module):
             logger.error(f"[EmojiClone] eadd add error: {e}")
             await self._edit_rich(
                 call,
-                self.strings["eadd_fail"].format(error=str(e)),
+                self.strings["eadd_fail"].format(error=escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
             return

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 6)
+__version__ = (1, 3, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DevTool/MetaBanner.jpeg
 
@@ -316,7 +316,7 @@ def _build_result_message(detail: dict, display_name: str, url: str) -> str:
     e = html.escape
     lines = []
 
-    lines.append('<b><a href="' + url + '">DevTool</a> - ' + e(display_name) + "</b>")
+    lines.append('<b><a href="' + html.escape(url, quote=True) + '">DevTool</a> - ' + e(display_name) + "</b>")
 
     if detail["description"]:
         lines.append("<blockquote>" + e(detail["description"]) + "</blockquote>")
@@ -522,7 +522,7 @@ class DevTool(loader.Module):
             if isinstance(detail, dict) and detail:
                 msg = _build_result_message(detail, display_name, url)
             else:
-                msg = '<b><a href="' + url + '">DevTool</a> - ' + html.escape(display_name) + "</b>"
+                msg = '<b><a href="' + html.escape(url, quote=True) + '">DevTool</a> - ' + html.escape(display_name) + "</b>"
 
             articles.append(self._make_article(
                 uid=f"m_{display_name}_{offset}",

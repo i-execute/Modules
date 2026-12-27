@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 6)
+__version__ = (1, 1, 7)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -383,7 +383,7 @@ class SQLDumper(loader.Module):
             dl_done.set()
             dl_task.cancel()
             self._dl_state.pop(tid_dl, None)
-            await edit(self.strings["error"].format(error=str(e)))
+            await edit(self.strings["error"].format(error=escape_attribute(str(e))))
             return
         finally:
             dl_done.set()
@@ -412,7 +412,7 @@ class SQLDumper(loader.Module):
                 else _dump_sql_text(data)
             )
         except Exception as e:
-            await edit(self.strings["error"].format(error=str(e)))
+            await edit(self.strings["error"].format(error=escape_attribute(str(e))))
             return
 
         if not tables_csv:
@@ -460,7 +460,7 @@ class SQLDumper(loader.Module):
                     )
                     await asyncio.sleep(0.5)
             except Exception as e:
-                await edit(self.strings["error"].format(error=str(e)))
+                await edit(self.strings["error"].format(error=escape_attribute(str(e))))
                 return
             finally:
                 ul_done.set()

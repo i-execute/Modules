@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 7)
+__version__ = (1, 2, 8)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -470,7 +470,7 @@ class PackDumper(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                self.strings["error"].format(error=str(e)),
+                self.strings["error"].format(error=escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
             return
@@ -534,7 +534,7 @@ class PackDumper(loader.Module):
             logger.exception("[PackDumper] build/send error")
             await self._edit_rich(
                 call,
-                self.strings["error"].format(error=str(e)),
+                self.strings["error"].format(error=escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]],
             )
 
@@ -573,7 +573,7 @@ class PackDumper(loader.Module):
             text = self._build_rd_text(reply)
         except Exception as e:
             logger.exception("[PackDumper] rd build error")
-            await utils.answer(message, self.strings["error"].format(error=str(e)))
+            await utils.answer(message, self.strings["error"].format(error=escape_attribute(str(e))))
             return
 
         await self._form_rich(

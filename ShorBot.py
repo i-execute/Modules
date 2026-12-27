@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 8)
+__version__ = (1, 0, 9)
 # meta developer: Execute_forge.t.me
 
 import time
@@ -697,7 +697,7 @@ class ShorBot(loader.Module):
         except Exception as e:
             await self._edit_rich(
                 call,
-                text=self.strings["start_failed"].format(error=str(e)[:200]),
+                text=self.strings["start_failed"].format(error=escape_attribute(str(e)[:200])),
                 reply_markup=[[
                     {"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}
                 ]],

@@ -2,10 +2,11 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 2)
+__version__ = (1, 1, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
+from html import escape as escape_attribute
 from telethon import functions, types
 
 from telethon.tl.types import InputRichMessageHTML
@@ -125,4 +126,4 @@ class DeleteAvka(loader.Module):
 
             await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["done"].format(total=total if total is not None else done)), noautolink=True))
         except Exception as e:
-            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(str(e)[:200])), noautolink=True))
+            await utils.answer(message, rich_message=InputRichMessageHTML(_rich_html(self.strings["error"].format(escape_attribute(str(e)[:200]))), noautolink=True))

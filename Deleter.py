@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 10)
+__version__ = (2, 10, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/MetaBanner.jpeg
 
@@ -1088,7 +1088,7 @@ class Deleter(loader.Module):
             logger.error("[Deleter] del today execute error: %s", e)
             await self._edit_rich(
                 call,
-                self.strings["error"].format(error=str(e)),
+                self.strings["error"].format(error=escape_attribute(str(e))),
                 reply_markup=[
                     [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}],
                 ],
@@ -1500,7 +1500,7 @@ class Deleter(loader.Module):
                 await self._delete_me_simple(client, chat_id, chat_name, topic_id)
         except Exception as e:
             logger.error("[Deleter] del me error: %s", e)
-            await self._send_log(self.strings["error"].format(error=str(e)))
+            await self._send_log(self.strings["error"].format(error=escape_attribute(str(e))))
 
     async def _delete_me_simple(self, client, chat_id, chat_name: str, topic_id=None):
         try:
@@ -1527,7 +1527,7 @@ class Deleter(loader.Module):
 
         except Exception as e:
             logger.error("[Deleter] _delete_me_simple error: %s", e)
-            await self._send_log(self.strings["error"].format(error=str(e)))
+            await self._send_log(self.strings["error"].format(error=escape_attribute(str(e))))
 
     async def _delete_me_and_leave(self, client, chat_id, chat_name: str, cmd_msg_id: int, topic_id=None):
         try:
@@ -1575,7 +1575,7 @@ class Deleter(loader.Module):
 
         except Exception as e:
             logger.error("[Deleter] _delete_me_and_leave error: %s", e)
-            await self._send_log(self.strings["error"].format(error=str(e)))
+            await self._send_log(self.strings["error"].format(error=escape_attribute(str(e))))
 
     async def _leave_chat(self, client, chat_id):
         try:
@@ -1624,7 +1624,7 @@ class Deleter(loader.Module):
         except Exception as e:
             logger.error("[Deleter] del n error: %s", e)
             await message.client.send_message(
-                chat_id, self.strings["error"].format(error=str(e))
+                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
             )
 
     async def _delete_before(self, message: Message):
@@ -1652,7 +1652,7 @@ class Deleter(loader.Module):
         except Exception as e:
             logger.error("[Deleter] del before error: %s", e)
             await message.client.send_message(
-                chat_id, self.strings["error"].format(error=str(e))
+                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
             )
 
     async def _delete_after(self, message: Message):
@@ -1680,7 +1680,7 @@ class Deleter(loader.Module):
         except Exception as e:
             logger.error("[Deleter] del after error: %s", e)
             await message.client.send_message(
-                chat_id, self.strings["error"].format(error=str(e))
+                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
             )
 
     async def _delete_now(self, message: Message):
@@ -1709,7 +1709,7 @@ class Deleter(loader.Module):
         except Exception as e:
             logger.error("[Deleter] del now error: %s", e)
             await message.client.send_message(
-                chat_id, self.strings["error"].format(error=str(e))
+                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
             )
 
     async def _delete_today(self, message: Message):
@@ -1742,7 +1742,7 @@ class Deleter(loader.Module):
         except Exception as e:
             logger.error("[Deleter] del today error: %s", e)
             await message.client.send_message(
-                chat_id, self.strings["error"].format(error=str(e))
+                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
             )
 
     async def _delete_user(self, message: Message, username: str):
@@ -1776,7 +1776,7 @@ class Deleter(loader.Module):
         except Exception as e:
             logger.error("[Deleter] del user error: %s", e)
             await message.client.send_message(
-                chat_id, self.strings["error"].format(error=str(e))
+                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
             )
 
     @staticmethod

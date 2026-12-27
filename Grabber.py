@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 23)
+__version__ = (4, 2, 24)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -1539,7 +1539,7 @@ class Grabber(loader.Module):
             await utils.answer(message, self.strings["cookie_saved"])
             await self._create_backup()
         except Exception as e:
-            await utils.answer(message, self.strings["cookie_err"].format(str(e)))
+            await utils.answer(message, self.strings["cookie_err"].format(escape_attribute(str(e))))
 
     async def _do_set_token_msg(self, message, token: str):
         msg = await utils.answer(message, self.strings["installing"])
@@ -1559,7 +1559,7 @@ class Grabber(loader.Module):
                 log=_escape_html(full_log[-3700:])), parse_mode="html")
         except Exception as e:
             await self._safe_edit(msg, self.strings["start_failed"].format(
-                error=str(e)[:200], prefix=prefix))
+                error=escape_attribute(str(e)[:200]), prefix=prefix))
 
     async def _cb_status(self, call):
         await self._edit_panel(
@@ -1606,7 +1606,7 @@ class Grabber(loader.Module):
         except Exception as e:
             await self._edit_panel(
                 call,
-                text=self.strings["start_failed"].format(error=str(e)[:200], prefix=prefix),
+                text=self.strings["start_failed"].format(error=escape_attribute(str(e)[:200]), prefix=prefix),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}]],
             )
 
@@ -1773,7 +1773,7 @@ class Grabber(loader.Module):
             except Exception as e:
                 await self._edit_panel(
                     call,
-                    text=self.strings["start_failed"].format(error=str(e)[:200], prefix=prefix),
+                    text=self.strings["start_failed"].format(error=escape_attribute(str(e)[:200]), prefix=prefix),
                     reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}]],
                 )
         else:
@@ -1827,7 +1827,7 @@ class Grabber(loader.Module):
         except Exception as e:
             await self._edit_panel(
                 call,
-                text=self.strings["start_failed"].format(error=str(e)[:200], prefix=prefix),
+                text=self.strings["start_failed"].format(error=escape_attribute(str(e)[:200]), prefix=prefix),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}]],
             )
             return

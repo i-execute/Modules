@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 8)
+__version__ = (1, 2, 9)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -1162,7 +1162,7 @@ class StickerClone(loader.Module):
             logger.error(f"[Stickerclone] sadd reply add error: {e}")
             await self._edit_rich(
                 call,
-                self.strings["sadd_fail"].format(error=str(e)),
+                self.strings["sadd_fail"].format(error=escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
             return
@@ -1287,7 +1287,7 @@ class StickerClone(loader.Module):
             logger.error(f"[Stickerclone] sadd add error: {e}")
             await self._edit_rich(
                 call,
-                self.strings["sadd_fail"].format(error=str(e)),
+                self.strings["sadd_fail"].format(error=escape_attribute(str(e))),
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
             return
