@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 3)
+__version__ = (2, 0, 4)
 # meta developer: Execute_forge.t.me
 
 import html
@@ -12,6 +12,7 @@ import re
 from telethon.tl.functions.messages import EditForumTopicRequest
 from telethon.tl.types import InputRichMessageHTML, Message
 
+from telethon.tl import types as _topic_types, functions as _topic_functions
 from .. import loader, utils
 
 logger = logging.getLogger("TW")
@@ -21,6 +22,31 @@ RELOADING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/
 GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/TW/Greetings.jpeg"
 TAG_RE = re.compile(r"<[^>]+>")
 
+
+
+async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
+    peer = await client.get_input_entity(chat_id)
+    plain, entities = await client._parse_message_text(text, "html")
+    markup = text.replace("\n", "<br>")
+    files = None
+    if image_url:
+        try:
+            media = _topic_types.InputMediaPhotoExternal(image_url)
+            result = await client(_topic_functions.messages.UploadMediaRequest(peer, media))
+            photo = result.photo
+            reference = _topic_types.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
+            files = [_topic_types.InputRichFilePhoto("ptopic", reference)]
+            markup = '<figure><img src="tg://photo?id=ptopic"></figure>' + markup
+        except Exception as exc:
+            if getattr(exc, "seconds", None):
+                raise
+            logger.warning("Topic image unavailable: %s", type(exc).__name__)
+    request = _topic_functions.messages.SendMessageRequest(
+        peer=peer, message=plain, entities=entities, no_webpage=True, silent=silent,
+        reply_to=_topic_types.InputReplyToMessage(topic_id),
+        rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
+    )
+    return await client(request)
 
 @loader.tds
 class TW(loader.Module):
@@ -192,14 +218,8 @@ class TW(loader.Module):
         await self._apply_topic_icon()
 
     async def _send_topic_rich(self, chat_id, text, *, image_url=None, silent=None):
-        markup = text.replace("\n", "<br>")
-        if image_url:
-            markup = f'<figure><img src="{image_url}"></figure>' + markup
-        return await self.inline.bot.send_rich_message(
-            chat_id,
-            rich_message=InputRichMessageHTML(markup, noautolink=True),
-            disable_notification=silent,
-            message_thread_id=self._notif_topic.id,
+        return await _send_rich_topic(
+            self.inline.bot.client, chat_id, self._notif_topic.id, text, image_url, silent
         )
 
     async def _send_with_preview(self, chat_id, text, is_greeting=False):

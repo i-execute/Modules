@@ -1,0 +1,79 @@
+import ast
+import asyncio
+import logging
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import AsyncMock
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULES = (
+    "AntiAccessHash", "AntiLogin", "Deleter", "DepInvoice", "Grabber", "HoyoClaimer",
+    "InlineDL", "Logger", "Note", "RaidProtection", "Robber", "STALKER", "ServerBox",
+    "TW", "WebDeployer", "XRay",
+)
+
+
+class Value:
+    def __init__(self, *args, **kwargs):
+        self.args = args
+        self.__dict__.update(kwargs)
+
+
+class Types:
+    InputMediaPhotoExternal = Value
+    InputPhoto = Value
+    InputRichFilePhoto = Value
+    InputRichMessageHTML = Value
+    InputReplyToMessage = Value
+
+
+class Client:
+    def __init__(self, fail_photo=False):
+        self.fail_photo = fail_photo
+        self.requests = []
+        self.get_input_entity = AsyncMock(return_value="peer")
+        self._parse_message_text = AsyncMock(return_value=("Hello", []))
+
+    async def __call__(self, request):
+        self.requests.append(request)
+        if isinstance(request, Upload):
+            if self.fail_photo:
+                raise ValueError("unavailable")
+            return SimpleNamespace(photo=SimpleNamespace(id=1, access_hash=2, file_reference=b"a"))
+        return request
+
+
+class Upload(Value):
+    pass
+
+
+class Send(Value):
+    pass
+
+
+class RichTopicTests(TestCase):
+    def test_topic_photo_upload_and_fallback(self):
+        async def verify(path, fail):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            fn = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "_send_rich_topic")
+            namespace = {
+                "_topic_types": Types,
+                "_topic_functions": SimpleNamespace(messages=SimpleNamespace(UploadMediaRequest=Upload, SendMessageRequest=Send)),
+                "logger": logging.getLogger("topic-test"),
+            }
+            exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), "exec"), namespace)
+            client = Client(fail)
+            result = await namespace["_send_rich_topic"](client, "chat", 19, "<b>Hello</b>", "https://example.test/a.jpg", True)
+            self.assertIsInstance(result, Send, path.name)
+            self.assertEqual(result.reply_to.args, (19,))
+            self.assertTrue(result.no_webpage)
+            self.assertTrue(result.silent)
+            self.assertEqual(bool(result.rich_message.files), not fail)
+            self.assertEqual("tg://photo?id=ptopic" in result.rich_message.args[0], not fail)
+
+        for name in MODULES:
+            with self.subTest(module=name):
+                asyncio.run(verify(ROOT / f"{name}.py", False))
+                asyncio.run(verify(ROOT / f"{name}.py", True))

@@ -2,21 +2,21 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (5, 0, 5)
+__version__ = (5, 0, 6)
 # meta developer: Execute_forge.t.me
 
 from copy import deepcopy
 import logging
 import asyncio
 from telethon import errors
-from telethon.tl.functions.messages import EditForumTopicRequest, EditMessageRequest
+from telethon.tl.functions.messages import EditForumTopicRequest
 from telethon.tl.types import (
     MessageMediaWebPage,
     DocumentAttributeVideo,
     DocumentAttributeAudio,
-    InputMediaWebPage,
 )
 from telethon.tl.types import InputRichMessageHTML
+from telethon.tl import types as _topic_types, functions as _topic_functions
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -54,6 +54,31 @@ E_STORAGE = 5386654279341747455
 RELOADING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Note/Reloading.jpeg"
 GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Note/Greetings.jpeg"
 
+
+
+async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
+    peer = await client.get_input_entity(chat_id)
+    plain, entities = await client._parse_message_text(text, "html")
+    markup = text.replace("\n", "<br>")
+    files = None
+    if image_url:
+        try:
+            media = _topic_types.InputMediaPhotoExternal(image_url)
+            result = await client(_topic_functions.messages.UploadMediaRequest(peer, media))
+            photo = result.photo
+            reference = _topic_types.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
+            files = [_topic_types.InputRichFilePhoto("ptopic", reference)]
+            markup = '<figure><img src="tg://photo?id=ptopic"></figure>' + markup
+        except Exception as exc:
+            if getattr(exc, "seconds", None):
+                raise
+            logger.warning("Topic image unavailable: %s", type(exc).__name__)
+    request = _topic_functions.messages.SendMessageRequest(
+        peer=peer, message=plain, entities=entities, no_webpage=True, silent=silent,
+        reply_to=_topic_types.InputReplyToMessage(topic_id),
+        rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
+    )
+    return await client(request)
 
 @loader.tds
 class Note(loader.Module):
@@ -316,49 +341,14 @@ class Note(loader.Module):
         )
 
     async def _send_with_preview(self, chat_id, text, is_greeting=False):
+        image_url = GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL
         try:
-            msg_text, entities = await self.inline.bot._parse_message_text(text, "html")
-            msg = await _retry_topic_send(
-                lambda: self.inline.bot.send_message(
-                    chat_id,
-                    msg_text,
-                    parse_mode=None,
-                    entities=entities,
-                    message_thread_id=self._storage_topic.id,
-                ),
+            await _retry_topic_send(
+                lambda: _send_rich_topic(self.inline.bot.client, chat_id, self._storage_topic.id, text, image_url),
                 self._refresh_storage_topic,
             )
-            if msg:
-                try:
-                    peer = await self.inline.bot.get_input_entity(chat_id)
-                    current_msg = await self.inline.bot.get_messages(
-                        chat_id, ids=msg.id
-                    )
-                    reply_markup = current_msg.reply_markup if current_msg else None
-                    await self.inline.bot(
-                        EditMessageRequest(
-                            peer=peer,
-                            id=msg.id,
-                            message=msg_text,
-                            media=InputMediaWebPage(
-                                url=(
-                                    GREETING_MEDIA_URL
-                                    if is_greeting
-                                    else RELOADING_MEDIA_URL
-                                ),
-                                optional=True,
-                                force_large_media=True,
-                            ),
-                            invert_media=True,
-                            reply_markup=reply_markup,
-                            entities=entities,
-                            no_webpage=False,
-                        )
-                    )
-                except Exception as e:
-                    logger.error(f"[Note] Failed to add preview: {e}")
-        except Exception as e:
-            logger.error(f"[Note] Failed to send message with preview: {e}")
+        except Exception as exc:
+            logger.warning("Topic notification failed: %s", type(exc).__name__)
 
     async def _send_with_flood_wait(self, coro, *a, **k):
         try:

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 5)
+__version__ = (1, 0, 6)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -21,8 +21,8 @@ from herokutl.tl.types import (
 )
 
 from telethon.tl.functions.messages import EditForumTopicRequest
-from telethon.tl.types import InputRichMessageHTML
 
+from telethon.tl import types as _topic_types, functions as _topic_functions
 from .. import loader, utils
 
 RELOADING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/STALKER/Reloading.jpeg"
@@ -51,6 +51,31 @@ CANCEL_TIMEOUT = 20
 CANCEL_GRACE = 5
 CHECK_INTERVAL = 2
 
+
+
+async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
+    peer = await client.get_input_entity(chat_id)
+    plain, entities = await client._parse_message_text(text, "html")
+    markup = text.replace("\n", "<br>")
+    files = None
+    if image_url:
+        try:
+            media = _topic_types.InputMediaPhotoExternal(image_url)
+            result = await client(_topic_functions.messages.UploadMediaRequest(peer, media))
+            photo = result.photo
+            reference = _topic_types.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
+            files = [_topic_types.InputRichFilePhoto("ptopic", reference)]
+            markup = '<figure><img src="tg://photo?id=ptopic"></figure>' + markup
+        except Exception as exc:
+            if getattr(exc, "seconds", None):
+                raise
+            logger.warning("Topic image unavailable: %s", type(exc).__name__)
+    request = _topic_functions.messages.SendMessageRequest(
+        peer=peer, message=plain, entities=entities, no_webpage=True, silent=silent,
+        reply_to=_topic_types.InputReplyToMessage(topic_id),
+        rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
+    )
+    return await client(request)
 
 @loader.tds
 class STALKER(loader.Module):
@@ -207,15 +232,9 @@ class STALKER(loader.Module):
             logger.error("[STALKER] Failed to send greeting: %s", type(exc).__name__)
 
     async def _send_topic_rich(self, chat_id, text, image_url=None):
-        markup = text.replace("\n", "<br>")
-        if image_url:
-            markup = f'<figure><img src="{image_url}"></figure>' + markup
         return await _retry_topic_send(
             lambda: self._send_with_flood_wait(
-                self.inline.bot.send_rich_message,
-                chat_id,
-                rich_message=InputRichMessageHTML(markup, noautolink=True),
-                message_thread_id=self._logger_topic.id,
+                _send_rich_topic, self.inline.bot.client, chat_id, self._logger_topic.id, text, image_url
             ),
             self._refresh_stalker_topic,
         )

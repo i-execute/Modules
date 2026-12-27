@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 8)
+__version__ = (3, 5, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -84,13 +84,13 @@ from telethon.tl.types import (
     InputBotInlineResult,
     InputMediaUploadedDocument,
     InputMediaUploadedPhoto,
-    InputMediaWebPage,
     InputPeerSelf,
     InputWebDocument,
 )
 from telethon.utils import html as tl_html
 
 from telethon.tl.types import InputRichMessageHTML
+from telethon.tl import types as _topic_types, functions as _topic_functions
 from .. import loader, utils
 
 logger = logging.getLogger(__name__)
@@ -418,6 +418,31 @@ def _tmp_job(folder, name="work"):
         except FileExistsError:
             continue
 
+
+
+async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
+    peer = await client.get_input_entity(chat_id)
+    plain, entities = await client._parse_message_text(text, "html")
+    markup = text.replace("\n", "<br>")
+    files = None
+    if image_url:
+        try:
+            media = _topic_types.InputMediaPhotoExternal(image_url)
+            result = await client(_topic_functions.messages.UploadMediaRequest(peer, media))
+            photo = result.photo
+            reference = _topic_types.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
+            files = [_topic_types.InputRichFilePhoto("ptopic", reference)]
+            markup = '<figure><img src="tg://photo?id=ptopic"></figure>' + markup
+        except Exception as exc:
+            if getattr(exc, "seconds", None):
+                raise
+            logger.warning("Topic image unavailable: %s", type(exc).__name__)
+    request = _topic_functions.messages.SendMessageRequest(
+        peer=peer, message=plain, entities=entities, no_webpage=True, silent=silent,
+        reply_to=_topic_types.InputReplyToMessage(topic_id),
+        rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
+    )
+    return await client(request)
 
 @loader.tds
 class InlineDL(loader.Module):
@@ -884,41 +909,14 @@ class InlineDL(loader.Module):
         await self._send_with_preview(channel, topic_id, text, is_greeting=is_greeting)
 
     async def _send_with_preview(self, channel, topic_id, text, is_greeting=False):
-        bot = self._bot()
+        image_url = GREETING_MEDIA_URL if is_greeting else RELOAD_BANNER
         try:
-            msg_text, entities = await bot._parse_message_text(text, "html")
-            msg = await _retry_topic_send(
-                lambda: bot.send_message(
-                    channel,
-                    msg_text,
-                    formatting_entities=entities,
-                    reply_to=self._topic_id,
-                    link_preview=False,
-                ),
+            await _retry_topic_send(
+                lambda: _send_rich_topic(self._bot(), channel, self._topic_id, text, image_url),
                 lambda: self._ensure_topic(fresh=True),
             )
-            try:
-                peer = await bot.get_input_entity(channel)
-                current = await bot.get_messages(channel, ids=msg.id)
-                reply_markup = current.reply_markup if current else None
-                await bot(functions.messages.EditMessageRequest(
-                    peer=peer,
-                    id=msg.id,
-                    message=msg_text,
-                    media=InputMediaWebPage(
-                        url=GREETING_MEDIA_URL if is_greeting else RELOAD_BANNER,
-                        optional=True,
-                        force_large_media=True,
-                    ),
-                    invert_media=True,
-                    reply_markup=reply_markup,
-                    entities=entities,
-                    no_webpage=False,
-                ))
-            except Exception as e:
-                logger.error(f"[InlineDL] Failed to add preview: {e}")
-        except Exception as e:
-            logger.error(f"[InlineDL] Failed to send message with preview: {e}")
+        except Exception as exc:
+            logger.warning("Topic notification failed: %s", type(exc).__name__)
 
     async def on_unload(self):
         try:
