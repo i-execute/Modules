@@ -188,3 +188,53 @@ class RichControlTests(TestCase):
             for native in (False, True):
                 with self.subTest(russian=russian, native=native):
                     asyncio.run(verify(russian, native))
+
+    def test_uploader_pages_and_statistics_navigation(self):
+        import re
+        import secrets
+        from unittest.mock import Mock
+
+        def load_panel(name, names, constants):
+            tree = ast.parse((ROOT / f"{name}.py").read_text())
+            cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == name)
+            cls.bases = []
+            cls.decorator_list = []
+            cls.body = [node for node in cls.body if getattr(node, "name", "") in names or
+                        isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) in ("strings", "strings_ru")]
+            tree.body = [node for node in tree.body if isinstance(node, ast.Assign)
+                         and ast.unparse(node.targets[0]) in constants or getattr(node, "name", "") in ("_format_bytes", "_escape")]
+            tree.body.append(cls)
+            ns = dict(tl=types, re=re, secrets=secrets, unescape=html.unescape)
+            exec(compile(tree, name, "exec"), ns)
+            return ns[name](), ns
+
+        for russian in (False, True):
+            upload, ns = load_panel("Uploader", {"_show_hosts", "_s", "_fail_rows"}, {"PROVIDERS"})
+            stats, _ = load_panel("Statistics", {"_button", "_markup", "_rich_view", "_rich_label", "_rich_text", "_rich_button"}, {"ICONS", "PERIODS"})
+            if russian:
+                for panel in (upload, stats):
+                    panel.strings = {**panel.strings, **panel.strings_ru}
+            upload._cb_upload = upload._cb_back = upload._cb_close = Mock()
+            upload.get_prefix = lambda: "."
+            upload._edit_rich = AsyncMock()
+            hosts = []
+            for page in (0, 1):
+                asyncio.run(upload._show_hosts(None, "id", "A & B", 1024, page))
+                edit = upload._edit_rich.await_args
+                self.assertIn("A &amp; B", edit.args[1])
+                self.assertIn(f"{page + 1}/2", edit.args[1])
+                rows = edit.kwargs["reply_markup"]
+                self.assertEqual(list(map(len, rows)), [2, 2, 2])
+                hosts.extend(button["args"][1] for row in rows[:2] for button in row)
+                self.assertIn(("id", 1 - page), [button["args"] for button in rows[-1]])
+                self.assertEqual(upload._fail_rows("id", page)[0][0]["args"], ("id", page))
+            self.assertEqual(hosts, list(ns["PROVIDERS"]))
+            stats._page, stats._close, stats._history = Mock(), Mock(), Mock()
+            for stats._premium in (False, True):
+                rows = stats._markup("overview", "week")
+                rich, actions = stats._rich_view("<b>Statistics</b>\nToday", rows)
+                self.assertTrue(bytes(rich))
+                tables = [block for block in rich.blocks if isinstance(block, types.PageBlockTable)]
+                self.assertEqual([len(row.cells) for table in tables for row in table.rows], [4, 4, 4])
+                self.assertTrue(tables[0].rows[0].cells[1].header)
+                self.assertEqual(len(actions), 12)

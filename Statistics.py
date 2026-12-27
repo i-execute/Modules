@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 6, 5)
+__version__ = (3, 6, 6)
 # meta developer: Execute_forge.t.me
 
 import shutil
@@ -1326,7 +1326,7 @@ class Statistics(loader.Module):
                 enabled = key not in self._disabled
                 btn = b(key, self._toggle, key, period, active=enabled)
                 btn["text"] += " · " + self.strings["on" if enabled else "off"]
-                if not rows or len(rows[-1]) == 4:
+                if not rows or len(rows[-1]) == 3:
                     rows.append([])
                 rows[-1].append(btn)
             if self._season(self._now()):
@@ -1524,27 +1524,32 @@ class Statistics(loader.Module):
                     blocks.append(block(self._rich_text(line)))
         if rows and tuple(b.get("_key") for b in rows[0]) == PERIODS:
             cells = [
-                tl.PageTableCell(text=self._rich_button(actions, key_id, button), align_center=True)
+                tl.PageTableCell(text=self._rich_button(actions, key_id, button), align_center=True,
+                                 header=button.get("style") == "success", valign_middle=True)
                 for button in rows[0]
             ]
             blocks.insert(2, tl.PageBlockTable(tl.TextPlain(""), [tl.PageTableRow(cells)], compact=True))
             rows = rows[1:]
-        controls = [self._rich_button(actions, key_id, button) for row in rows for button in row]
-        if controls:
-            table_rows = []
+        table_rows = []
+        columns = 12 if len(rows) > 1 else 6
+        for row in rows:
+            controls = [self._rich_button(actions, key_id, button) for button in row]
             offset = 0
             while offset < len(controls):
                 remaining = len(controls) - offset
-                width = 2 if remaining == 4 else min(3, remaining)
+                width = min(3, remaining)
+                if remaining == 4:
+                    width = 4 if columns == 12 and len(row) == 4 else 2
                 group = controls[offset:offset + width]
                 table_rows.append(tl.PageTableRow([
                     tl.PageTableCell(
                         text=item, align_center=True, valign_middle=True,
-                        colspan=6 // width,
+                        colspan=columns // width,
                     )
                     for item in group
                 ]))
                 offset += width
+        if table_rows:
             blocks.append(tl.PageBlockTable(tl.TextPlain(""), table_rows, compact=True, bordered=True))
         return tl.InputRichMessage(blocks, noautolink=True), actions
 

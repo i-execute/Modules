@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 8)
+__version__ = (1, 5, 9)
 # meta developer: I_execute.t.me
 
 import os
@@ -316,35 +316,15 @@ class Uploader(loader.Module):
             "<b>Downloading</b>\n"
             "<blockquote><code>{time}</code></blockquote>"
         ),
-        "choose_host": (
-            "<b>Downloaded</b>\n"
-            "<blockquote>"
-            "Name: <code>{name}</code>\n"
-            "Size: <code>{size}</code>"
-            "</blockquote>\n"
-            "<b>Choose upload destination:</b>"
-        ),
+        "choose_host": "<b>Choose a host</b> · {page}/{pages}\n<blockquote><code>{name}</code> · {size}</blockquote>",
+        "btn_next": "Next",
+        "btn_previous": "Previous",
+        "btn_copy": "Copy link",
         "uploading": (
             "<b>Uploading to {host}</b>\n"
             "<blockquote><code>{time}</code></blockquote>"
         ),
-        "done": (
-            "<b>Uploaded</b>\n"
-            "<b>Link:</b>\n"
-            "<blockquote><a href=\"{url}\">{url}</a></blockquote>\n"
-            "<b>File:</b>\n"
-            "<blockquote>"
-            "Name: <code>{name}</code>\n"
-            "Type: <code>{type}</code>\n"
-            "Size: <code>{size}</code>"
-            "</blockquote>\n"
-            "<b>Time:</b>\n"
-            "<blockquote>"
-            "Download: <code>{dl_time}</code>\n"
-            "Upload: <code>{ul_time}</code>\n"
-            "Total: <code>{total_time}</code>"
-            "</blockquote>"
-        ),
+        "done": "<b>Uploaded</b> · {host} · {total_time}\n<blockquote><a href=\"{url}\">{name}</a>\n{size} · <code>{type}</code>\nDownload {dl_time} · Upload {ul_time}</blockquote>\n{link}",
         "upload_fail": (
             "<b>Upload failed</b>\n"
             "<blockquote><code>{error}</code></blockquote>"
@@ -415,35 +395,15 @@ class Uploader(loader.Module):
             "<b>Скачивание</b>\n"
             "<blockquote><code>{time}</code></blockquote>"
         ),
-        "choose_host": (
-            "<b>Скачано</b>\n"
-            "<blockquote>"
-            "Имя: <code>{name}</code>\n"
-            "Размер: <code>{size}</code>"
-            "</blockquote>\n"
-            "<b>Выберите куда загрузить:</b>"
-        ),
+        "choose_host": "<b>Выберите хостинг</b> · {page}/{pages}\n<blockquote><code>{name}</code> · {size}</blockquote>",
+        "btn_next": "Далее",
+        "btn_previous": "Назад",
+        "btn_copy": "Скопировать ссылку",
         "uploading": (
             "<b>Загрузка на {host}</b>\n"
             "<blockquote><code>{time}</code></blockquote>"
         ),
-        "done": (
-            "<b>Загружено</b>\n"
-            "<b>Ссылка:</b>\n"
-            "<blockquote><a href=\"{url}\">{url}</a></blockquote>\n"
-            "<b>Файл:</b>\n"
-            "<blockquote>"
-            "Имя: <code>{name}</code>\n"
-            "Тип: <code>{type}</code>\n"
-            "Размер: <code>{size}</code>"
-            "</blockquote>\n"
-            "<b>Время:</b>\n"
-            "<blockquote>"
-            "Скачивание: <code>{dl_time}</code>\n"
-            "Загрузка: <code>{ul_time}</code>\n"
-            "Всего: <code>{total_time}</code>"
-            "</blockquote>"
-        ),
+        "done": "<b>Загружено</b> · {host} · {total_time}\n<blockquote><a href=\"{url}\">{name}</a>\n{size} · <code>{type}</code>\nСкачано за {dl_time} · Загружено за {ul_time}</blockquote>\n{link}",
         "upload_fail": (
             "<b>Ошибка загрузки</b>\n"
             "<blockquote><code>{error}</code></blockquote>"
@@ -712,27 +672,33 @@ class Uploader(loader.Module):
             progress.cancel()
             await asyncio.gather(progress, return_exceptions=True)
 
-    def _host_rows(self, uid):
+    async def _show_hosts(self, call, uid, filename, size, page=0):
+        hosts = list(PROVIDERS.items())
+        pages = max(1, (len(hosts) + 3) // 4)
+        page = min(max(page, 0), pages - 1)
         buttons = [
-            {
-                "text": self.strings[prov["btn"]],
-                "callback": self._cb_upload,
-                "args": (uid, key),
-                "style": "primary",
-            }
-            for key, prov in PROVIDERS.items()
+            {"text": self.strings[prov["btn"]], "callback": self._cb_upload, "args": (uid, key, page)}
+            for key, prov in hosts[page * 4:page * 4 + 4]
         ]
         rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
-        rows.append([{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"}])
-        return rows
+        nav = []
+        if page:
+            nav.append({"text": self.strings["btn_previous"], "callback": self._cb_back, "args": (uid, page - 1)})
+        nav.append({"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"})
+        if page + 1 < pages:
+            nav.append({"text": self.strings["btn_next"], "callback": self._cb_back, "args": (uid, page + 1)})
+        await self._edit_rich(
+            call, self._s("choose_host", name=_escape(filename), size=_format_bytes(size), page=page + 1, pages=pages),
+            reply_markup=rows + [nav],
+        )
 
-    def _fail_rows(self, uid):
-        return [
-            [{"text": self.strings["btn_back"], "callback": self._cb_back, "args": (uid,), "style": "primary"}],
-            [{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"}],
-        ]
+    def _fail_rows(self, uid, page=0):
+        return [[
+            {"text": self.strings["btn_back"], "callback": self._cb_back, "args": (uid, page)},
+            {"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"},
+        ]]
 
-    async def _cb_back(self, call: InlineCall, uid):
+    async def _cb_back(self, call: InlineCall, uid, page=0):
         if uid in self._jobs or uid in self._stopping:
             return
         data = self._pending_files.get(uid)
@@ -744,17 +710,12 @@ class Uploader(loader.Module):
                 reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
             )
             return
-        tmp_path, filename, file_type, file_size, dl_elapsed = data
-        await self._edit_rich(
-            call,
-            self._s("choose_host", name=_escape(filename), size=_format_bytes(file_size)),
-            reply_markup=self._host_rows(uid),
-        )
+        await self._show_hosts(call, uid, data[1], data[3], page)
 
-    async def _cb_upload(self, call: InlineCall, uid, host):
+    async def _cb_upload(self, call: InlineCall, uid, host, page=0):
         data = self._pending_files.get(uid)
         if data and host in PROVIDERS:
-            self._launch(uid, self._do_upload, call, uid, *data, host)
+            self._launch(uid, self._do_upload, call, uid, *data, host, page)
 
     async def _curl(self, host, path):
         launch = asyncio.create_task(asyncio.create_subprocess_exec(
@@ -779,7 +740,7 @@ class Uploader(loader.Module):
             raise ValueError(err.decode("utf-8", errors="replace").strip() or response or f"curl {proc.returncode}")
         return url
 
-    async def _do_upload(self, form, uid, tmp_path, filename, file_type, file_size, dl_elapsed, host):
+    async def _do_upload(self, form, uid, tmp_path, filename, file_type, file_size, dl_elapsed, host, page=0):
         try:
             if not os.path.isfile(tmp_path):
                 raise FileNotFoundError(tmp_path)
@@ -792,11 +753,15 @@ class Uploader(loader.Module):
             return
         except Exception as exc:
             error = self._s("timeout") if isinstance(exc, asyncio.TimeoutError) else _escape(str(exc)[:300])
-            await self._edit_rich(form, self._s("upload_fail", error=error), reply_markup=self._fail_rows(uid))
+            await self._edit_rich(form, self._s("upload_fail", error=error), reply_markup=self._fail_rows(uid, page))
             return
         self._discard(uid)
         await self._edit_rich(form, self._s(
-            "done", url=_escape(url), name=_escape(filename), type=_escape(file_type),
+            "done", url=escape_attribute(url), name=_escape(filename), type=_escape(file_type),
+            host=_escape(PROVIDERS[host]["label"]), link=(
+                f'<tg-button type="copy_text" text="{escape_attribute(url)}" style="link">{self.strings["btn_copy"]}</tg-button>'
+                if len(url) <= 256 else f"<code>{_escape(url)}</code>"
+            ),
             size=_format_bytes(file_size), dl_time=_format_time(dl_elapsed), ul_time=_format_time(elapsed),
             total_time=_format_time(dl_elapsed + elapsed),
         ), reply_markup=self._close_rows())
@@ -866,7 +831,6 @@ class Uploader(loader.Module):
 
     async def _download_flow(self, form, filename, file_type, fetch, uid):
         tmp_path = _tmp_file(self._tmp, _safe_name(filename))
-        filename = os.path.basename(tmp_path)
         try:
             _, elapsed = await self._transfer(form, uid, lambda: fetch(tmp_path))
             size = os.path.getsize(tmp_path)
@@ -874,11 +838,7 @@ class Uploader(loader.Module):
                 await self._edit_rich(form, self._s("too_large", size=_format_bytes(size)), reply_markup=self._close_rows())
                 return
             self._pending_files[uid] = (tmp_path, filename, file_type, size, elapsed)
-            await self._edit_rich(
-                form,
-                self._s("choose_host", name=_escape(filename), size=_format_bytes(size)),
-                reply_markup=self._host_rows(uid),
-            )
+            await self._show_hosts(form, uid, filename, size)
         except Exception as exc:
             self._pending_files.pop(uid, None)
             await self._edit_rich(form, self._s("download_fail", error=_escape(str(exc)[:300])), reply_markup=self._close_rows())
