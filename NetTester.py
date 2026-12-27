@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 8, 5)
+__version__ = (1, 8, 6)
 # meta developer: Execute_forge.t.me
 
 import secrets
@@ -938,9 +938,6 @@ class NetTester(loader.Module):
     @staticmethod
     def _rich_message(text):
         return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
-
-    async def _edit_rich(self, call, text, **kwargs):
-        return await self._edit_rich(call, text, **kwargs)
 
     async def _cb_main_menu(self, call: InlineCall):
         await self._edit_rich(
