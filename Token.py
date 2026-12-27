@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 2)
+__version__ = (2, 6, 3)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -1509,5 +1509,10 @@ class Token(loader.Module):
                 await bot._call(sender, request)
             finally:
                 await bot._return_exported_sender(sender)
+        for old_row in manager._normalize_markup(unit.get("buttons") or []):
+            for old_button in old_row:
+                callback_data = old_button.get("_callback_data")
+                if callback_data:
+                    manager._custom_map.pop(callback_data, None)
         unit["buttons"] = rows
         return call

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 12)
+__version__ = (4, 2, 13)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -3139,6 +3139,11 @@ class Grabber(loader.Module):
                 await bot._call(sender, request)
             finally:
                 await bot._return_exported_sender(sender)
+        for old_row in manager._normalize_markup(unit.get("buttons") or []):
+            for old_button in old_row:
+                callback_data = old_button.get("_callback_data")
+                if callback_data:
+                    manager._custom_map.pop(callback_data, None)
         unit["buttons"] = rows
         return call
 

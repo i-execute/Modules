@@ -54,7 +54,7 @@ class RichControlTests(TestCase):
                         if 'input' in button:
                             button['_switch_query'] = 'input-token'
                 return True
-            manager = SimpleNamespace(_units={'unit': unit}, _bot_client=client,
+            manager = SimpleNamespace(_units={'unit': unit}, _bot_client=client, _custom_map={},
                                       _normalize_markup=lambda value: value,
                                       _prepare_buttons=prepare)
             module = SimpleNamespace(inline=manager, strings={'name': 'Test'},
