@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 7)
+__version__ = (1, 0, 8)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -22,6 +22,7 @@ from herokutl.tl.types import (
 
 from telethon.tl.functions.messages import EditForumTopicRequest
 
+import re
 from telethon.tl import types as _topic_types, functions as _topic_functions
 from .. import loader, utils
 
@@ -56,9 +57,11 @@ CHECK_INTERVAL = 2
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
-    text = "\n".join(line for line in text.split("\n") if line.strip())
-    text = text.replace("</blockquote>\n<blockquote", "</blockquote><blockquote")
-    markup = text.replace("\n", "<br>")
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
+    for index in range(0, len(parts), 2):
+        part = "\n".join(line for line in parts[index].split("\n") if line.strip())
+        parts[index] = part.replace("</blockquote>\n<blockquote", "</blockquote><blockquote").replace("\n", "<br>")
+    markup = "".join(parts)
     files = None
     if image_url:
         try:

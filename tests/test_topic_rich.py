@@ -1,6 +1,7 @@
 import ast
 import asyncio
 import logging
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
@@ -62,13 +63,15 @@ class RichTopicTests(TestCase):
                 "_topic_types": Types,
                 "_topic_functions": SimpleNamespace(messages=SimpleNamespace(UploadMediaRequest=Upload, SendMessageRequest=Send)),
                 "logger": logging.getLogger("topic-test"),
+                "re": re,
             }
             exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), "exec"), namespace)
             client = Client(fail)
-            result = await namespace["_send_rich_topic"](client, "chat", 19, "<blockquote>Title</blockquote>\n\n<blockquote>Body\nLine</blockquote>", "https://example.test/a.jpg", True)
+            result = await namespace["_send_rich_topic"](client, "chat", 19, "<blockquote>Title</blockquote>\n\n<blockquote>Body\nLine</blockquote>\n<pre><code>FIRST\nSECOND</code></pre>", "https://example.test/a.jpg", True)
             self.assertIsInstance(result, Send, path.name)
             self.assertEqual(result.reply_to.args, (19,))
             self.assertTrue(result.no_webpage)
+            self.assertIn("<pre><code>FIRST\nSECOND</code></pre>", result.rich_message.args[0])
             self.assertTrue(result.silent)
             self.assertNotIn("<br><br>", result.rich_message.args[0])
             self.assertIn("</blockquote><blockquote>Body<br>Line</blockquote>", result.rich_message.args[0])

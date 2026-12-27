@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 4)
+__version__ = (2, 0, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
 
@@ -59,9 +59,11 @@ GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/S
 async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
-    text = "\n".join(line for line in text.split("\n") if line.strip())
-    text = text.replace("</blockquote>\n<blockquote", "</blockquote><blockquote")
-    markup = text.replace("\n", "<br>")
+    parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.IGNORECASE | re.DOTALL)
+    for index in range(0, len(parts), 2):
+        part = "\n".join(line for line in parts[index].split("\n") if line.strip())
+        parts[index] = part.replace("</blockquote>\n<blockquote", "</blockquote><blockquote").replace("\n", "<br>")
+    markup = "".join(parts)
     files = None
     if image_url:
         try:
