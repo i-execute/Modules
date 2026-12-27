@@ -646,7 +646,7 @@ class KeyKeeper(loader.Module):
                     f'{escape_attribute(str(button["text"]))}</tg-button>'
                 )
             controls.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
-        rich = InputRichMessageHTML(text.replace("\n", "<br>") + "".join(controls), noautolink=True)
+        rich = InputRichMessageHTML(self._rich_message(text).html + "".join(controls), noautolink=True)
         inline_id = unit.get("inline_message_id") or call.inline_message_id
         if isinstance(inline_id, str):
             message_id, peer, dc_id, access_hash = telethon_utils.resolve_inline_message_id(inline_id)
@@ -661,7 +661,7 @@ class KeyKeeper(loader.Module):
             inline_id = rich_types.InputBotInlineMessageID64(dc_id, owner_id, message_id, access_hash)
         bot = manager._bot_client
         request = EditInlineBotMessageRequest(
-            id=inline_id, message="KeyKeeper", no_webpage=True,
+            id=inline_id, message=self.strings["name"], no_webpage=True,
             reply_markup=rich_types.ReplyInlineMarkup([]), rich_message=rich,
         )
         if inline_id.dc_id == bot.session.dc_id:
