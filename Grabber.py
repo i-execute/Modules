@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 11)
+__version__ = (4, 2, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -44,6 +44,10 @@ from telethon.errors import (
     FloodWaitError,
 )
 from telethon.tl import types as _topic_types, functions as _topic_functions
+from html import escape as escape_attribute
+from telethon import utils as telethon_utils
+from telethon.tl import types as rich_types
+from telethon.tl.functions.messages import EditInlineBotMessageRequest
 from .. import loader, utils
 
 try:
@@ -1449,7 +1453,7 @@ class Grabber(loader.Module):
         return tl.InputRichMessageHTML(markup, noautolink=True)
 
     async def _edit_panel(self, call, text, **kwargs):
-        return await call.edit(rich_message=self._rich_menu(text), **kwargs)
+        return await self._edit_rich(call, text, **kwargs)
 
     @loader.command(ru_doc="Управление Grabber", en_doc="Grabber management")
     async def grab(self, message):
@@ -1467,9 +1471,8 @@ class Grabber(loader.Module):
             await self._do_set_token_msg(message, token)
             return
         text = self._fmt_main_menu()
-        await self.inline.form(
+        await self._form_rich(
             text=text,
-            rich_message=self._rich_menu(text),
             message=message,
             reply_markup=self._get_main_markup(),
             silent=True,
@@ -3079,3 +3082,69 @@ class Grabber(loader.Module):
         finally:
             if getattr(self, "_tmp_uid", None):
                 await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    def _rich_message(self, text):
+        return self._rich_menu(text)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        manager = self.inline
+        unit = manager._units.get(call.unit_id)
+        if unit is None:
+            return False
+        rows = [[dict(button) for button in row] for row in manager._normalize_markup(kwargs.get("reply_markup") or [])]
+        if manager._prepare_buttons(rows) is None:
+            raise ValueError("Invalid button markup")
+        controls = []
+        for row in rows:
+            buttons = []
+            for button in row:
+                if "callback" in button:
+                    kind, key, value = "callback_data", "data", button["_callback_data"]
+                elif "input" in button:
+                    kind, key, value = "switch_inline_query_current_chat", "query", button["_switch_query"] + " "
+                elif "url" in button:
+                    kind, key, value = "url", "url", button["url"]
+                else:
+                    raise ValueError("Unsupported button")
+                style = button.get("style")
+                style_attr = f' style="{style}"' if style in {"primary", "success", "danger"} else ""
+                buttons.append(
+                    f'<tg-button type="{kind}"{style_attr} {key}="{escape_attribute(str(value), quote=True)}">'
+                    f'{escape_attribute(str(button["text"]))}</tg-button>'
+                )
+            controls.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
+        rich = InputRichMessageHTML(self._rich_message(text).html + "".join(controls), noautolink=True)
+        inline_id = unit.get("inline_message_id") or call.inline_message_id
+        if isinstance(inline_id, str):
+            message_id, peer, dc_id, access_hash = telethon_utils.resolve_inline_message_id(inline_id)
+            if isinstance(peer, rich_types.PeerUser):
+                owner_id = peer.user_id
+            elif isinstance(peer, rich_types.PeerChannel):
+                owner_id = peer.channel_id
+            elif isinstance(peer, rich_types.PeerChat):
+                owner_id = peer.chat_id
+            else:
+                raise ValueError("Invalid inline message peer")
+            inline_id = rich_types.InputBotInlineMessageID64(dc_id, owner_id, message_id, access_hash)
+        bot = manager._bot_client
+        request = EditInlineBotMessageRequest(
+            id=inline_id, message=self.strings["name"], no_webpage=True,
+            reply_markup=rich_types.ReplyInlineMarkup([]), rich_message=rich,
+        )
+        if inline_id.dc_id == bot.session.dc_id:
+            await bot(request)
+        else:
+            sender = await bot._borrow_exported_sender(inline_id.dc_id)
+            try:
+                await bot._call(sender, request)
+            finally:
+                await bot._return_exported_sender(sender)
+        unit["buttons"] = rows
+        return call
+
+    async def _form_rich(self, *, text, **kwargs):
+        rows = kwargs.pop("reply_markup", [])
+        form = await self.inline.form(text=text, rich_message=self._rich_message(text), reply_markup=rows, **kwargs)
+        if form:
+            await self._edit_rich(form, text, reply_markup=rows)
+        return form
