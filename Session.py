@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 8)
+__version__ = (2, 3, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Session/MetaBanner.jpeg
 
@@ -27,6 +27,10 @@ from telethon.errors import (
     UserDeactivatedBanError
 )
 from telethon.tl.types import InputRichMessageHTML
+from html import escape as escape_attribute
+from telethon import utils as telethon_utils
+from telethon.tl import types as rich_types
+from telethon.tl.functions.messages import EditInlineBotMessageRequest
 from .. import loader, utils
 from ..inline.types import InlineCall
 
@@ -591,7 +595,7 @@ class Session(loader.Module):
                     pass
 
     async def _test_session_data(self, call: InlineCall, session_data: dict, input_type: str, dc_id: int = None):
-        await call.edit(self.strings["testing"])
+        await self._edit_rich(call, self.strings["testing"])
         
         try:
             string_session = None
@@ -605,13 +609,13 @@ class Session(loader.Module):
                 )
             elif input_type == 'hex':
                 if dc_id is None:
-                    await call.edit(self.strings["err_invalid"])
+                    await self._edit_rich(call, self.strings["err_invalid"])
                     return
                 auth_key = self._hex_to_auth_key(session_data)
                 string_session = self._build_string_session(dc_id, auth_key)
             
             if not string_session:
-                await call.edit(self.strings["err_invalid"])
+                await self._edit_rich(call, self.strings["err_invalid"])
                 return
             
             parsed = self._parse_string_session(string_session)
@@ -643,7 +647,7 @@ class Session(loader.Module):
                             line=self.strings["line"],
                             reason=self.strings["not_authorized"],
                         )
-                    await call.edit(result)
+                    await self._edit_rich(call, result)
                     return
                 
                 username = None
@@ -676,14 +680,14 @@ class Session(loader.Module):
                     key_len=key_len,
                     premium="Yes" if getattr(me, 'premium', False) else "No"
                 )
-                await call.edit(result)
+                await self._edit_rich(call, result)
                 
             except asyncio.TimeoutError:
                 result = self.strings["test_fail"].format(
                     line=self.strings["line"],
                     reason="Connection timeout"
                 )
-                await call.edit(result)
+                await self._edit_rich(call, result)
             except AuthKeyUnregisteredError:
                 if parsed:
                     result = self.strings["test_info_only"].format(
@@ -702,24 +706,24 @@ class Session(loader.Module):
                         line=self.strings["line"],
                         reason="Session Revoked"
                     )
-                await call.edit(result)
+                await self._edit_rich(call, result)
             except UserDeactivatedBanError:
                 result = self.strings["test_fail"].format(
                     line=self.strings["line"],
                     reason="Account Banned"
                 )
-                await call.edit(result)
+                await self._edit_rich(call, result)
             except Exception as e:
                 result = self.strings["test_fail"].format(
                     line=self.strings["line"],
                     reason=str(e)
                 )
-                await call.edit(result)
+                await self._edit_rich(call, result)
             finally:
                 _safe_disconnect(test_client)
                 
         except Exception as e:
-            await call.edit(f"<b>Error:</b>\n<blockquote>{str(e)[:200]}</blockquote>")
+            await self._edit_rich(call, f"<b>Error:</b>\n<blockquote>{str(e)[:200]}</blockquote>")
 
     async def _cb_test_session(self, call: InlineCall, session_id: str):
         session = self._sessions.get(session_id)
@@ -733,7 +737,8 @@ class Session(loader.Module):
         )
 
     async def _cb_test_hex_select_dc(self, call: InlineCall, session_id: str):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["select_dc_for_test"],
             reply_markup=[
                 [
@@ -761,7 +766,8 @@ class Session(loader.Module):
         )
 
     async def _cb_convert_hex(self, call: InlineCall, session_id: str):
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["select_dc_hex"],
             reply_markup=[
                 [
@@ -787,7 +793,8 @@ class Session(loader.Module):
                 _safe_disconnect(client)
             del self._sessions[session_id]
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["process_killed"],
             reply_markup=[]
         )
@@ -802,7 +809,8 @@ class Session(loader.Module):
             'step': 'phone'
         }
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["creating"].format(
                 output_type="String",
                 status=self.strings["status_waiting_phone"]
@@ -833,7 +841,8 @@ class Session(loader.Module):
             'step': 'phone'
         }
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["creating"].format(
                 output_type="File",
                 status=self.strings["status_waiting_phone"]
@@ -864,7 +873,8 @@ class Session(loader.Module):
             'step': 'phone'
         }
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["creating"].format(
                 output_type="HEX",
                 status=self.strings["status_waiting_phone"]
@@ -907,7 +917,8 @@ class Session(loader.Module):
             session['hash'] = res.phone_code_hash
             session['step'] = 'code'
             
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["creating"].format(
                     output_type=session['output_type'].upper(),
                     status=self.strings["status_waiting_code"]
@@ -928,7 +939,7 @@ class Session(loader.Module):
                 ]
             )
         except Exception as e:
-            await call.edit(f"<b>Error:</b> {str(e)}")
+            await self._edit_rich(call, f"<b>Error:</b> {str(e)}")
 
     async def _input_code(self, call: InlineCall, code: str, session_id: str):
         session = self._sessions.get(session_id)
@@ -943,7 +954,8 @@ class Session(loader.Module):
             await self._finalize_create(call, session_id)
         except SessionPasswordNeededError:
             session['step'] = 'password'
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["creating"].format(
                     output_type=session['output_type'].upper(),
                     status=self.strings["status_waiting_password"]
@@ -964,7 +976,7 @@ class Session(loader.Module):
                 ]
             )
         except Exception as e:
-            await call.edit(f"<b>Error:</b> {str(e)}")
+            await self._edit_rich(call, f"<b>Error:</b> {str(e)}")
 
     async def _input_password(self, call: InlineCall, password: str, session_id: str):
         session = self._sessions.get(session_id)
@@ -976,7 +988,7 @@ class Session(loader.Module):
             await client.sign_in(password=password)
             await self._finalize_create(call, session_id)
         except Exception as e:
-            await call.edit(f"<b>Error:</b> {str(e)}")
+            await self._edit_rich(call, f"<b>Error:</b> {str(e)}")
 
     async def _finalize_create(self, call: InlineCall, session_id: str):
         session = self._sessions.get(session_id)
@@ -989,20 +1001,22 @@ class Session(loader.Module):
             parsed = self._parse_string_session(string_session)
             
             if session['output_type'] == 'string':
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["result_string"].format(string=string_session)
                 )
             elif session['output_type'] == 'hex':
                 if parsed:
                     hex_key = self._auth_key_to_hex(parsed['auth_key'])
-                    await call.edit(
+                    await self._edit_rich(
+                        call,
                         self.strings["result_hex"].format(
                             dc_id=parsed['dc_id'],
                             hex_key=hex_key
                         )
                     )
                 else:
-                    await call.edit(self.strings["err_invalid"])
+                    await self._edit_rich(call, self.strings["err_invalid"])
             elif session['output_type'] == 'file':
                 if parsed:
                     await self._send_session_file(
@@ -1011,15 +1025,15 @@ class Session(loader.Module):
                         parsed['auth_key'],
                         session.get('topic_id')
                     )
-                    await call.edit(self.strings["result_file"])
+                    await self._edit_rich(call, self.strings["result_file"])
                 else:
-                    await call.edit(self.strings["err_invalid"])
+                    await self._edit_rich(call, self.strings["err_invalid"])
             
             _safe_disconnect(client)
             del self._sessions[session_id]
         except Exception as e:
             logger.error(f"[SESSION] Finalize error: {e}")
-            await call.edit(f"<b>Error:</b> {str(e)}")
+            await self._edit_rich(call, f"<b>Error:</b> {str(e)}")
 
     async def _cb_dc_select_then_format(self, call: InlineCall, session_id: str, dc_id: int):
         session = self._sessions.get(session_id)
@@ -1028,7 +1042,8 @@ class Session(loader.Module):
         
         session['dc_id'] = dc_id
         
-        await call.edit(
+        await self._edit_rich(
+            call,
             self.strings["select_format"],
             reply_markup=[
                 [
@@ -1049,11 +1064,12 @@ class Session(loader.Module):
         
         string_session = self._build_string_session(dc_id, auth_key)
         if string_session:
-            await call.edit(
+            await self._edit_rich(
+                call,
                 self.strings["converted_string"].format(string=string_session)
             )
         else:
-            await call.edit(self.strings["err_invalid"])
+            await self._edit_rich(call, self.strings["err_invalid"])
         
         del self._sessions[session_id]
 
@@ -1072,7 +1088,7 @@ class Session(loader.Module):
             auth_key,
             session.get('topic_id')
         )
-        await call.edit(self.strings["converted_file"])
+        await self._edit_rich(call, self.strings["converted_file"])
         
         del self._sessions[session_id]
 
@@ -1088,20 +1104,22 @@ class Session(loader.Module):
             parsed = self._parse_string_session(input_data)
             if parsed:
                 string_session = self._build_string_session(parsed['dc_id'], parsed['auth_key'])
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["converted_string"].format(string=string_session)
                 )
             else:
-                await call.edit(self.strings["err_invalid"])
+                await self._edit_rich(call, self.strings["err_invalid"])
             del self._sessions[session_id]
         elif input_type == 'file':
             if input_data:
                 string_session = self._build_string_session(input_data['dc_id'], input_data['auth_key'])
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["converted_string"].format(string=string_session)
                 )
             else:
-                await call.edit(self.strings["err_invalid"])
+                await self._edit_rich(call, self.strings["err_invalid"])
             del self._sessions[session_id]
 
     async def _cb_convert_hex_from_other(self, call: InlineCall, session_id: str):
@@ -1116,26 +1134,28 @@ class Session(loader.Module):
             parsed = self._parse_string_session(input_data)
             if parsed:
                 hex_key = self._auth_key_to_hex(parsed['auth_key'])
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["converted_hex"].format(
                         dc_id=parsed['dc_id'],
                         hex_key=hex_key
                     )
                 )
             else:
-                await call.edit(self.strings["err_invalid"])
+                await self._edit_rich(call, self.strings["err_invalid"])
             del self._sessions[session_id]
         elif input_type == 'file':
             if input_data:
                 hex_key = self._auth_key_to_hex(input_data['auth_key'])
-                await call.edit(
+                await self._edit_rich(
+                    call,
                     self.strings["converted_hex"].format(
                         dc_id=input_data['dc_id'],
                         hex_key=hex_key
                     )
                 )
             else:
-                await call.edit(self.strings["err_invalid"])
+                await self._edit_rich(call, self.strings["err_invalid"])
             del self._sessions[session_id]
 
     async def _cb_convert_file(self, call: InlineCall, session_id: str):
@@ -1155,9 +1175,9 @@ class Session(loader.Module):
                     parsed['auth_key'],
                     session.get('topic_id')
                 )
-                await call.edit(self.strings["converted_file"])
+                await self._edit_rich(call, self.strings["converted_file"])
             else:
-                await call.edit(self.strings["err_invalid"])
+                await self._edit_rich(call, self.strings["err_invalid"])
             del self._sessions[session_id]
         elif input_type == 'file':
             if input_data:
@@ -1167,9 +1187,9 @@ class Session(loader.Module):
                     input_data['auth_key'],
                     session.get('topic_id')
                 )
-                await call.edit(self.strings["converted_file"])
+                await self._edit_rich(call, self.strings["converted_file"])
             else:
-                await call.edit(self.strings["err_invalid"])
+                await self._edit_rich(call, self.strings["err_invalid"])
             del self._sessions[session_id]
 
     @loader.command(
@@ -1250,9 +1270,8 @@ class Session(loader.Module):
                 text = self.strings["main_menu_convert_format" if input_type != "hex" else "main_menu_convert_hex"].format(
                     input_type=input_type.upper()
                 )
-                await self.inline.form(
+                await self._form_rich(
                     text=text,
-                    rich_message=InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True),
                     message=message,
                     reply_markup=buttons,
                     silent=True
@@ -1260,9 +1279,8 @@ class Session(loader.Module):
                 return
         
         text = self.strings["main_menu_create"]
-        await self.inline.form(
+        await self._form_rich(
             text=text,
-            rich_message=InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True),
             message=message,
             reply_markup=[
                 [
@@ -1280,3 +1298,75 @@ class Session(loader.Module):
     async def on_unload(self):
         if getattr(self, "_tmp_uid", None):
             await asyncio.to_thread(_reset_tmp, self._tmp_uid)
+
+    @staticmethod
+    def _rich_message(text):
+        return InputRichMessageHTML(text.replace("\n", "<br>"), noautolink=True)
+
+    async def _edit_rich(self, call, text, **kwargs):
+        manager = self.inline
+        unit = manager._units.get(call.unit_id)
+        if unit is None:
+            return False
+        rows = [[dict(button) for button in row] for row in manager._normalize_markup(kwargs.get("reply_markup") or [])]
+        if manager._prepare_buttons(rows) is None:
+            raise ValueError("Invalid button markup")
+        controls = []
+        for row in rows:
+            buttons = []
+            for button in row:
+                if "callback" in button:
+                    kind, key, value = "callback_data", "data", button["_callback_data"]
+                elif "input" in button:
+                    kind, key, value = "switch_inline_query_current_chat", "query", button["_switch_query"] + " "
+                elif "url" in button:
+                    kind, key, value = "url", "url", button["url"]
+                else:
+                    raise ValueError("Unsupported button")
+                style = button.get("style")
+                style_attr = f' style="{style}"' if style in {"primary", "success", "danger"} else ""
+                buttons.append(
+                    f'<tg-button type="{kind}"{style_attr} {key}="{escape_attribute(str(value), quote=True)}">'
+                    f'{escape_attribute(str(button["text"]))}</tg-button>'
+                )
+            controls.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
+        rich = InputRichMessageHTML(self._rich_message(text).html + "".join(controls), noautolink=True)
+        inline_id = unit.get("inline_message_id") or call.inline_message_id
+        if isinstance(inline_id, str):
+            message_id, peer, dc_id, access_hash = telethon_utils.resolve_inline_message_id(inline_id)
+            if isinstance(peer, rich_types.PeerUser):
+                owner_id = peer.user_id
+            elif isinstance(peer, rich_types.PeerChannel):
+                owner_id = peer.channel_id
+            elif isinstance(peer, rich_types.PeerChat):
+                owner_id = peer.chat_id
+            else:
+                raise ValueError("Invalid inline message peer")
+            inline_id = rich_types.InputBotInlineMessageID64(dc_id, owner_id, message_id, access_hash)
+        bot = manager._bot_client
+        request = EditInlineBotMessageRequest(
+            id=inline_id, message=self.strings["name"], no_webpage=True,
+            reply_markup=rich_types.ReplyInlineMarkup([]), rich_message=rich,
+        )
+        if inline_id.dc_id == bot.session.dc_id:
+            await bot(request)
+        else:
+            sender = await bot._borrow_exported_sender(inline_id.dc_id)
+            try:
+                await bot._call(sender, request)
+            finally:
+                await bot._return_exported_sender(sender)
+        for old_row in manager._normalize_markup(unit.get("buttons") or []):
+            for old_button in old_row:
+                callback_data = old_button.get("_callback_data")
+                if callback_data:
+                    manager._custom_map.pop(callback_data, None)
+        unit["buttons"] = rows
+        return call
+
+    async def _form_rich(self, *, text, **kwargs):
+        rows = kwargs.pop("reply_markup", [])
+        form = await self.inline.form(text=text, rich_message=self._rich_message(text), reply_markup=rows, **kwargs)
+        if form:
+            await self._edit_rich(form, text, reply_markup=rows)
+        return form
