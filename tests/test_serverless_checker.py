@@ -36,8 +36,9 @@ class _Utils:
         return message.text
 
     @staticmethod
-    async def answer(message, text):
-        message.answers.append(text)
+    async def answer(message, text="", *, rich_message):
+        assert isinstance(rich_message, str) and rich_message
+        message.answers.append(rich_message)
         return message
 
 
@@ -195,7 +196,7 @@ def test_several_targets_are_reported_as_lines():
 
     asyncio.run(module.slch(message))
 
-    final = message.answers[-1].split("\n")
+    final = message.answers[-1].split("<br>")
     assert len(final) == 2
     assert "Firefly_agent" in final[0] and "serverless" in final[0]
     assert "Grabber_testflight_bot" in final[1] and "no serverless" in final[1]

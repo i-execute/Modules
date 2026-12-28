@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 25)
+__version__ = (4, 2, 26)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -593,7 +593,8 @@ class Grabber(loader.Module):
         "starting": "<b>Starting download!</b>",
         "too_large_bot": "<b>File too large for bot API</b>\n<blockquote>{size_mb:.1f} MB - uploading via userbot...</blockquote>",
         "too_large_no_premium": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB - Telegram Premium required on userbot account.</blockquote>",
-        "too_large_over_limit": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB - max is 4096 MB.</blockquote>",
+        "relay_missing": "<b>Premium upload</b>\n<blockquote>Set up the Grabber log topic to relay large files.</blockquote>",
+        "too_large_over_limit": "<b>File too large</b>\n<blockquote>{size_mb:.1f} MB - limit is {limit} MiB.</blockquote>",
         "cancelled": "<blockquote><b>Cancelled</b></blockquote>",
         "already_processing": "Already processing!",
         "hello": "<b>Hello, {user_link}!</b>\n<blockquote>Send a video link!</blockquote>",
@@ -691,7 +692,7 @@ class Grabber(loader.Module):
         "btn_delay": "Interval: {val}s",
         "btn_autostart": "Autostart: {val}",
         "input_workers": "Enter number of workers (1-10):",
-        "input_max_file": "Enter max file size in MB (50-4096):",
+        "input_max_file": "Enter max file size in MB (50-4000):",
         "input_delay": "Enter update interval in seconds (1-30):",
         "setting_saved": "Saved! Will apply after current task finishes.",
         "setting_saved_instant": "Saved!",
@@ -793,7 +794,8 @@ class Grabber(loader.Module):
         "starting": "<b>Начинаю загрузку!</b>",
         "too_large_bot": "<b>Файл слишком большой для bot API</b>\n<blockquote>{size_mb:.1f} МБ - загружаю через юзербот...</blockquote>",
         "too_large_no_premium": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ - нужен Telegram Premium на аккаунте юзербота.</blockquote>",
-        "too_large_over_limit": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ - максимум 4096 МБ.</blockquote>",
+        "relay_missing": "<b>Загрузка через Premium</b>\n<blockquote>Настройте топик логов Grabber для передачи больших файлов.</blockquote>",
+        "too_large_over_limit": "<b>Файл слишком большой</b>\n<blockquote>{size_mb:.1f} МБ - лимит {limit} МиБ.</blockquote>",
         "cancelled": "<blockquote><b>Отменено</b></blockquote>",
         "already_processing": "Уже обрабатывается!",
         "hello": "<b>Привет, {user_link}!</b>\n<blockquote>Отправь ссылку на видео!</blockquote>",
@@ -936,7 +938,7 @@ class Grabber(loader.Module):
 
         self._settings_defaults = {
             "AUTORUNNER": False,
-            "MAX_FILE_MB": 2000,
+            "MAX_FILE_MB": 4000,
             "MAX_WORKERS": 1,
             "ACTION_DELAY": 3,
             "COOKIES_ENABLED": True,
@@ -956,6 +958,7 @@ class Grabber(loader.Module):
         self._cookie_dir = None
         self._cookie_path = None
 
+        self._manual_stop = False
         self._lock = asyncio.Lock()
         self._edit_lock = asyncio.Lock()
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
@@ -971,6 +974,7 @@ class Grabber(loader.Module):
         self._preview_views = {}
         self._downloads = {}
         self._fetch_tasks = {}
+        self._analysis_cache = {}
         self._requesters = {}
         self._grabber_topic_id = None
         self._watchdog_task = None
@@ -985,7 +989,11 @@ class Grabber(loader.Module):
         self._db.set("Grabber", f"setting_{key}", value)
 
     async def _apply_settings_now(self):
-        if not self._running:
+        async with self._lock:
+            await self._resize_workers()
+
+    async def _resize_workers(self):
+        if not self._running or self._active_worker_count or not self._download_queue.empty():
             return
         num_workers = max(1, self._get_setting("MAX_WORKERS"))
         current_workers = len(self._worker_tasks)
@@ -1705,7 +1713,7 @@ class Grabber(loader.Module):
     async def _cb_set_max_file(self, call, value: str):
         try:
             v = int(value.strip())
-            if not (50 <= v <= 4096):
+            if not (50 <= v <= 4000):
                 raise ValueError
         except ValueError:
             await call.answer(self.strings["setting_invalid"], show_alert=True)
@@ -1863,26 +1871,37 @@ class Grabber(loader.Module):
                 await asyncio.sleep(WATCHDOG_INTERVAL)
                 if not self._get_setting("AUTORUNNER") or not self.config["BOT_TOKEN"]:
                     continue
-                alive = False
-                if self._running and self._bot is not None:
-                    try:
-                        me = await asyncio.wait_for(self._bot.get_me(), timeout=15)
-                        alive = bool(me)
-                    except Exception:
-                        alive = False
-                if alive:
-                    continue
-                logger.warning("[GRABBER] Bot is down, watchdog relaunching")
                 try:
-                    await self._launch(self.config["BOT_TOKEN"])
-                    logger.info("[GRABBER] Watchdog relaunched the bot")
-                except Exception as e:
-                    logger.error(f"[GRABBER] Watchdog relaunch failed: {e}")
+                    async with self._lock:
+                        if not self._manual_stop:
+                            await self._check_connection()
+                except Exception as exc:
+                    logger.warning("[GRABBER] Connection check failed: %s", type(exc).__name__)
         except asyncio.CancelledError:
             pass
 
+    async def _check_connection(self):
+        if self._running and self._bot is not None:
+            if not self._bot.is_connected():
+                await asyncio.wait_for(self._bot.connect(), timeout=30)
+            if await asyncio.wait_for(self._bot.get_me(), timeout=15):
+                return
+        await self._start_locked(self.config["BOT_TOKEN"])
+
     async def _launch(self, tkn):
-        await self._shutdown()
+        async with self._lock:
+            self._manual_stop = False
+            await self._start_locked(tkn)
+
+    async def _start_locked(self, tkn):
+        await self._shutdown_locked()
+        try:
+            await self._start_bot(tkn)
+        except BaseException:
+            await self._shutdown_locked()
+            raise
+
+    async def _start_bot(self, tkn):
         os.makedirs(self._session_dir, exist_ok=True)
         num_workers = max(1, self._get_setting("MAX_WORKERS"))
         try:
@@ -1899,7 +1918,6 @@ class Grabber(loader.Module):
                     os.remove(path)
                 except Exception:
                     pass
-        await asyncio.sleep(0.5)
         self._bot = TelegramClient(
             sess_file,
             api_id=self._client.api_id,
@@ -1909,7 +1927,6 @@ class Grabber(loader.Module):
             request_retries=3,
         )
         await self._bot.start(bot_token=tkn)
-        self._running = True
 
         asset_channel = self._db.get("heroku.forums", "channel_id", None)
         if asset_channel:
@@ -1943,12 +1960,19 @@ class Grabber(loader.Module):
         self._bot.add_event_handler(self._h_msg, events.NewMessage())
         self._bot.add_event_handler(self._h_btn, events.CallbackQuery())
         num_workers = max(1, self._get_setting("MAX_WORKERS"))
-        self._worker_tasks = [asyncio.create_task(self._queue_worker()) for _ in range(num_workers)]
         bot_me = await self._bot.get_me()
+        self._running = True
+        self._worker_tasks = [asyncio.create_task(self._queue_worker()) for _ in range(num_workers)]
         logger.info(f"[GRABBER] Started as @{bot_me.username}, workers={num_workers}")
 
     async def _shutdown(self):
+        async with self._lock:
+            self._manual_stop = True
+            await self._shutdown_locked()
+
+    async def _shutdown_locked(self):
         self._running = False
+        self._analysis_cache.clear()
         previews = tuple(self._previews.values())
         for task in previews:
             task.cancel()
@@ -1971,7 +1995,6 @@ class Grabber(loader.Module):
                 await self._bot.disconnect()
             except Exception:
                 pass
-            await asyncio.sleep(1.0)
             self._bot = None
         while not self._download_queue.empty():
             pending = self._download_queue.get_nowait()
@@ -1988,10 +2011,7 @@ class Grabber(loader.Module):
     async def _queue_worker(self):
         while self._running:
             try:
-                try:
-                    task = await asyncio.wait_for(self._download_queue.get(), timeout=1.0)
-                except asyncio.TimeoutError:
-                    continue
+                task = await self._download_queue.get()
 
                 (task_id, chat_id, msg_id, url, mode, workdir,
                  info, meta_dict, reply_to_topic, orig_msg_id) = task
@@ -2007,6 +2027,7 @@ class Grabber(loader.Module):
                     if completed:
                         self._stats["completed"] += 1
                 except Exception as e:
+                    self._stats["errors"] += 1
                     err_text = str(e)[:150]
                     try:
                         await self._edit_rich_status(
@@ -2703,6 +2724,8 @@ class Grabber(loader.Module):
                 pass
             return
 
+        if not self._running:
+            return
         workdir = self._make_workdir()
         title = (info.get("title") or "Media")[:50]
         task_id = f"{ev.chat_id}_{ev.message_id}_{int(time.time() * 1000)}"
@@ -2750,7 +2773,13 @@ class Grabber(loader.Module):
             return None, str(e)
 
     async def _get_info(self, url):
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
+        cookies = self._get_setting("COOKIES_ENABLED")
+        cookie_stamp = os.stat(self._cookie_path).st_mtime_ns if cookies and os.path.exists(self._cookie_path) else None
+        key = (url, cookie_stamp)
+        cached = self._analysis_cache.get(key)
+        if cached and cached[0] > loop.time():
+            return cached[1]
         try:
             result = await asyncio.wait_for(
                 loop.run_in_executor(self._executor, self._yt_extract_info, url), timeout=90,
@@ -2762,6 +2791,10 @@ class Grabber(loader.Module):
             raise Exception(err[:1024])
         if result is None:
             raise Exception("Could not extract media info")
+        if self._running:
+            if len(self._analysis_cache) >= 16:
+                self._analysis_cache.pop(next(iter(self._analysis_cache)))
+            self._analysis_cache[key] = (loop.time() + 60, result)
         return result
 
     def _get_available_formats(self, info):
@@ -2939,10 +2972,17 @@ print(json.dumps(["file", out[0]]), flush=True)
         filesize, reply_to_topic, is_audio, send_thumb=None,
     ):
         BOT_LIMIT = 2000.0
-        USER_LIMIT = 4096.0
+        limit = min(4000, self._get_setting("MAX_FILE_MB"))
 
         upload_start = time.time()
         cb = self._make_upload_callback(task_id, upload_start)
+
+        if filesize > limit:
+            await self._send_bot_panel(
+                chat_id, self.strings["too_large_over_limit"].format(size_mb=filesize, limit=limit),
+                topic_id=reply_to_topic,
+            )
+            return None
 
         if filesize <= BOT_LIMIT:
             sent_msg = await self._bot.send_file(
@@ -2953,13 +2993,6 @@ print(json.dumps(["file", out[0]]), flush=True)
                 progress_callback=cb,
             )
             return sent_msg
-
-        if filesize > USER_LIMIT:
-            await self._send_bot_panel(
-                chat_id, self.strings["too_large_over_limit"].format(size_mb=filesize),
-                topic_id=reply_to_topic,
-            )
-            return None
 
         me = await self._client.get_me()
         if not getattr(me, "premium", False):
@@ -2972,7 +3005,7 @@ print(json.dumps(["file", out[0]]), flush=True)
         asset_channel = self._db.get("heroku.forums", "channel_id", None)
         if not asset_channel or not self._grabber_topic_id:
             await self._send_bot_panel(
-                chat_id, self.strings["too_large_no_premium"].format(size_mb=filesize),
+                chat_id, self.strings["relay_missing"],
                 topic_id=reply_to_topic,
             )
             return None
@@ -3007,7 +3040,7 @@ print(json.dumps(["file", out[0]]), flush=True)
             chat_id, input_doc,
             caption=caption, parse_mode="html",
             force_document=False, supports_streaming=(not is_audio),
-            attributes=attrs,
+            attributes=attrs, reply_to=reply_to_topic,
         )
         return sent_msg
 
@@ -3189,6 +3222,11 @@ print(json.dumps(["file", out[0]]), flush=True)
         finally:
             up_loop.cancel()
             await asyncio.gather(up_loop, return_exceptions=True)
+
+        if not sent_msg:
+            self._stats["errors"] += 1
+            await self._safe_delete(chat_id, msg_id)
+            return False
 
         if not is_audio:
             final_caption = self.strings["file_caption"].format(

@@ -1,3 +1,4 @@
+import html
 import ast
 import asyncio
 import re
@@ -18,14 +19,14 @@ def _namespace():
     path = Path(__file__).resolve().parents[1] / "InlineDL.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     functions = {"_save_photo", "_retry_topic_send", "_fmt_elapsed"}
-    methods = {"_process", "_deliver"}
+    methods = {"_process", "_deliver", "_disk_job"}
     body = [node for node in tree.body if getattr(node, "name", None) in functions]
     cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "InlineDL")
     cls.body = [node for node in cls.body if getattr(node, "name", None) in methods]
     cls.bases = []
     cls.decorator_list = []
     scope = {
-        "asyncio": asyncio, "secrets": secrets, "mimetypes": mimetypes, "os": os, "time": time,
+        "asyncio": asyncio, "html_lib": html, "secrets": secrets, "mimetypes": mimetypes, "os": os, "time": time,
         "Image": Image, "ImageOps": ImageOps, "BytesIO": BytesIO, "MB": 1024**2, "BOT_LIMIT": 2000 * 1024**2,
         "_pick_thumb": lambda entry: None,
         "utils": SimpleNamespace(escape_html=lambda value: value),

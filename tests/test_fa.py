@@ -26,6 +26,8 @@ async def setup():
     await module.client_ready(client, db)
     db.set.assert_called_once_with("FA", "swmute", {"77": 10})
     module.inline = SimpleNamespace(form=AsyncMock())
+    module.inline._rich_controls = True
+    module._edit_rich = lambda call, text, **kw: call.edit(rich_message=module._rich_message(text), **kw)
     return module, chat
 
 
@@ -142,6 +144,9 @@ def test_full_admin_includes_group_rights_without_anonymity():
         assert isinstance(request, fa.EditAdminRequest)
         assert request.admin_rights.anonymous is False
         assert all(getattr(request.admin_rights, name) for name in allowed)
+        assert request.channel == chat_id and request.user_id.id == 77
+        request.channel = tl.InputChannel(42, 0)
+        request.user_id = tl.InputUser(77, 0)
         assert bytes(request)
 
     asyncio.run(scenario())

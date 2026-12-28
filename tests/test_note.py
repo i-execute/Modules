@@ -43,6 +43,8 @@ def module():
     mod._storage_topic = NS(id=55)
     mod._client = AsyncMock()
     mod.inline = AsyncMock()
+    mod._edit_rich = lambda call, *args, **kwargs: call.edit(*args, **kwargs)
+    mod._form_rich = mod.inline.form
     mod.get_prefix = lambda: "."
     mod.answer = utils.answer
     return mod
@@ -94,7 +96,6 @@ def test_create_append_and_send(module):
     press(m, "New album", "A & B")
     press(m, "Add to existing")
     press(m, "A & B · global")
-    press(m, "Append to album")
     assert m._folders()["global"]["A & B"] == [[11], [12, 13]]
     m._client.send_file.reset_mock()
     m._get_messages_from_storage = AsyncMock(
@@ -114,8 +115,10 @@ def test_shared_ids_and_confirmation(module):
     m._folders()["global"]["mix"] = [[3, 4], 5]
     open_menu(m)
     press(m, "mix · global")
+    press(m, "Manage album")
     press(m, "Copy to folder")
     press(m, "global_copy")
+    press(m, "Manage album")
     press(m, "Group 1 · Files: 2")
     press(m, "File 1")
     press(m, "Delete file")
@@ -124,10 +127,12 @@ def test_shared_ids_and_confirmation(module):
     press(m, "Delete file")
     press(m, "Delete")
     assert m._folders()["global_copy"]["mix"] == [[4], 5]
+    press(m, "Manage album")
     press(m, "Delete album")
     press(m, "Delete")
     m._client.delete_messages.assert_not_awaited()
     press(m, "mix · global")
+    press(m, "Manage album")
     press(m, "Group 2 · Files: 1")
     press(m, "Delete group")
     press(m, "Delete")
@@ -159,6 +164,7 @@ def test_missing_files_and_forum(module):
     open_menu(m, args="partial")
     m._client.send_file.assert_not_awaited()
     open_menu(m)
+    press(m, "Folders")
     press(m, "Check storage")
     press(m, "Remove empty albums")
     press(m, "Delete")
@@ -234,6 +240,7 @@ def test_stale_confirmation_and_busy(module):
     m._folders()["global"]["song"] = [[1]]
     open_menu(m)
     press(m, "song · global")
+    press(m, "Manage album")
     cb = press(m, "Delete album")
     menu = next(iter(m._menus.values()))
     menu["busy"] = True

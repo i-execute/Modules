@@ -41,6 +41,8 @@ def command():
     mod.config = {"TIMEZONE_OFFSET": 0}
     mod.strings = {k: k for k in ("no_reply", "no_count", "no_user", "main_menu", "error")}
     mod.inline = AsyncMock()
+    mod._edit_rich = lambda call, *args, **kwargs: call.edit(*args, **kwargs)
+    mod._form_rich = mod.inline.form
     mod._main_markup = lambda: []
     mod._topic_from_message = lambda msg: None
     mod._bulk_delete = AsyncMock(return_value=(1, 0))

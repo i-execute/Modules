@@ -29,6 +29,10 @@ def setup(monkeypatch, data):
     topic = SimpleNamespace(id=42, icon_emoji_id=5386654279341747455)
     monkeypatch.setattr(rp.utils, "asset_forum_topic", AsyncMock(return_value=topic))
     monkeypatch.setattr(rp, "LOG_INTERVAL", 0)
+    async def send_rich(client, peer, topic, text, image_url=None, silent=None):
+        return await client.send_rich_message(peer, text, reply_to=topic)
+
+    monkeypatch.setattr(rp, "_send_rich_topic", send_rich)
     return module
 
 
@@ -40,7 +44,7 @@ def test_ban_id_and_missing_topic(monkeypatch, caplog):
         await m._process_ban(SimpleNamespace(raw_text="<test>"), 88)
         assert data["pending_ban_ids"] == [88]
         await m._sender_task
-        send = m._bot().send_message
+        send = m._bot().send_rich_message
         send.assert_awaited_once()
         assert send.await_args.args[0] == -1001234567890
         assert send.await_args.kwargs["reply_to"] == 42
@@ -62,14 +66,14 @@ def test_flood_wait_preserves_order(monkeypatch):
     async def scenario():
         data = {}
         m = setup(monkeypatch, data)
-        send = m._bot().send_message
+        send = m._bot().send_rich_message
         send.side_effect = [errors.FloodWaitError(None, capture=1), True, True]
         await m._send_log("first", 1)
         await m._send_log("second", 2)
         started = asyncio.get_running_loop().time()
         await asyncio.sleep(.05)
         assert data["pending_ban_ids"] == [1, 2] and send.await_count == 1
-        m._client.send_message.assert_not_awaited()
+        m._client.send_rich_message.assert_not_awaited()
         await asyncio.wait_for(m._sender_task, 3)
         assert asyncio.get_running_loop().time() - started >= .99
         assert [c.args[1] for c in send.await_args_list] == ["first", "first", "second"]
@@ -82,7 +86,7 @@ def test_restart_during_flood(monkeypatch):
     async def scenario():
         data = {}
         m = setup(monkeypatch, data)
-        m._bot().send_message.side_effect = errors.SlowModeWaitError(None, capture=1)
+        m._bot().send_rich_message.side_effect = errors.SlowModeWaitError(None, capture=1)
         await m._send_log("private content", 75)
         await asyncio.sleep(.05)
         await m.on_unload()
@@ -90,9 +94,9 @@ def test_restart_during_flood(monkeypatch):
         restored = setup(monkeypatch, data)
         await restored.client_ready(restored._client, restored._db)
         await asyncio.sleep(.05)
-        restored._bot().send_message.assert_not_awaited()
+        restored._bot().send_rich_message.assert_not_awaited()
         await asyncio.wait_for(restored._sender_task, 3)
-        assert "<code>75</code>" in restored._bot().send_message.await_args.args[1]
+        assert "<code>75</code>" in restored._bot().send_rich_message.await_args.args[1]
         assert not data["pending_ban_ids"]
         await restored.on_unload()
 
@@ -130,7 +134,7 @@ def test_rejected_attachment_falls_back_to_ids(monkeypatch):
         for uid in range(10, 13):
             await m._send_log(str(uid), uid)
         await asyncio.wait_for(m._sender_task, 1)
-        assert "<code>10, 11, 12</code>" in m._client.send_message.await_args.args[1]
+        assert "<code>10, 11, 12</code>" in m._client.send_rich_message.await_args.args[1]
         assert not m.get("pending_ban_ids")
 
     asyncio.run(scenario())

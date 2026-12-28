@@ -173,3 +173,65 @@ class GrabberRichButtonTests(TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             asyncio.run(scenario(Path(folder)))
+
+    def test_connection_preserves_workers(self):
+        scope = methods("_check_connection", "_resize_workers")
+        scope.update(asyncio=asyncio)
+        bot = SimpleNamespace(is_connected=Mock(return_value=False), connect=AsyncMock(), get_me=AsyncMock(return_value=True))
+        mod = SimpleNamespace(_running=True, _bot=bot, _start_locked=AsyncMock(), _active_worker_count=2)
+        asyncio.run(scope["_check_connection"](mod))
+        bot.connect.assert_awaited_once()
+        bot.is_connected.return_value = True
+        bot.get_me.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            asyncio.run(scope["_check_connection"](mod))
+        mod._start_locked.assert_not_awaited()
+        asyncio.run(scope["_resize_workers"](mod))
+
+    def test_upload_boundaries(self):
+        import time
+
+        async def relay(send, refresh):
+            return await send()
+
+        scope = methods("_send_or_forward")
+        scope.update(time=time, _retry_topic_send=relay)
+        doc = SimpleNamespace(id=1, access_hash=2, file_reference=b"file")
+        bot = SimpleNamespace(send_file=AsyncMock(), get_messages=AsyncMock(return_value=SimpleNamespace(media=SimpleNamespace(document=doc))))
+        client = SimpleNamespace(get_me=AsyncMock(return_value=SimpleNamespace(premium=True)), send_file=AsyncMock())
+        mod = SimpleNamespace(_bot=bot, _client=client, _get_setting=lambda key: 4000, _make_upload_callback=Mock(),
+                              _send_bot_panel=AsyncMock(), _log_to_topic=AsyncMock(), _refresh_grabber_topic=AsyncMock(),
+                              _grabber_topic_id=5, _db=Mock(), strings=dict(log_large="relay", too_large_over_limit="limit", too_large_no_premium="premium"))
+        mod._db.get.return_value = 22
+
+        def send(size):
+            return asyncio.run(scope["_send_or_forward"](mod, 1, 2, "file", "", [], size, 7, False))
+
+        send(2000)
+        client.send_file.assert_not_awaited()
+        for size in (2000 + 1 / 1048576, 4000):
+            send(size)
+            self.assertIsInstance(bot.send_file.await_args.args[1], tl.InputDocument)
+            self.assertEqual(bot.send_file.await_args.kwargs["reply_to"], 7)
+        self.assertIsNone(send(4000 + 1 / 1048576))
+        self.assertIsNone(send(4097))
+        client.get_me.return_value.premium = False
+        self.assertIsNone(send(2001))
+        self.assertEqual(client.send_file.await_count, 2)
+        self.assertEqual(bot.send_file.await_count, 3)
+
+    def test_analysis_reuse(self):
+        async def run():
+            scope = methods("_get_info")
+            scope.update(asyncio=asyncio)
+            extract = Mock(return_value={"title": "clip"})
+            mod = SimpleNamespace(_analysis_cache={}, _running=True, _executor=None, _yt_extract_info=extract,
+                                  _get_setting=lambda key: False)
+            for _ in range(3):
+                await scope["_get_info"](mod, "url")
+            extract.assert_called_once_with("url")
+            mod._analysis_cache["url", None] = (0, {})
+            await scope["_get_info"](mod, "url")
+            self.assertEqual(extract.call_count, 2)
+
+        asyncio.run(run())

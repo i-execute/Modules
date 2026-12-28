@@ -31,6 +31,7 @@ def test_stories_distinguishes_empty_albums_from_load_failure(failed):
         return []
 
     owner = SimpleNamespace(
+        _edit_rich=lambda call, *args, **kwargs: call.edit(*args, **kwargs),
         strings={"loading_albums": "loading", "albums_failed": "failed", "btn_back": "back"},
         _get_albums=load,
         _cb_main_menu=AsyncMock(),

@@ -64,26 +64,38 @@ def test_no_cover_is_fetched_from_a_file_host(name):
 @pytest.mark.parametrize("mode", ["present", "missing", "edit_failed", "no_form"])
 def test_cover_is_optional_and_applied_after_form_creation(name, mode):
     tree = ast.parse(MUSIC[name])
-    (method,) = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "_safe_form"
-    ]
-    scope = {"_log": Mock()}
-    exec(compile(ast.Module(body=[method], type_ignores=[]), name, "exec"), scope)
-    form = AsyncMock() if mode != "no_form" else None
+    import io
+    from telethon.tl import types
+    from telethon.tl.functions.messages import UploadMediaRequest
+
+    methods = [node for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef)
+               and node.name in ("_safe_form", "_safe_edit")]
+    scope = dict(_log=Mock(), music_tl=types, MusicUploadMediaRequest=UploadMediaRequest, io=io)
+    exec(compile(ast.Module(body=methods, type_ignores=[]), name, "exec"), scope)
+    form = Mock() if mode != "no_form" else None
+    bot = AsyncMock(return_value=SimpleNamespace(photo=types.InputPhoto(1, 2, b"photo")))
+    owner = SimpleNamespace(_form_rich=AsyncMock(return_value=form), _edit_rich=AsyncMock(),
+                            _client=SimpleNamespace(tg_id=1), inline=SimpleNamespace(_bot_client=bot),
+                            _rich_track=types.InputRichMessageHTML)
+    owner._safe_edit = scope["_safe_edit"].__get__(owner)
     if mode == "edit_failed":
-        form.edit.side_effect = RuntimeError("upload failed")
-    inline = SimpleNamespace(form=AsyncMock(return_value=form))
+        owner._edit_rich.side_effect = [RuntimeError("edit failed"), True]
     kwargs = {"text": "track", "reply_markup": [[{"text": "play"}]]}
     photo = None if mode == "missing" else b"cover"
-    result = asyncio.run(scope["_safe_form"](SimpleNamespace(inline=inline), photo=photo, **kwargs))
-    inline.form.assert_awaited_once_with(**kwargs)
+    result = asyncio.run(scope["_safe_form"](owner, photo=photo, **kwargs))
+    owner._form_rich.assert_awaited_once_with(**kwargs)
     assert result is form
-    if mode == "missing":
-        form.edit.assert_not_awaited()
-    elif form is not None:
-        form.edit.assert_awaited_once_with(photo=photo, **kwargs)
+    if mode in ("missing", "no_form"):
+        owner._edit_rich.assert_not_awaited()
+        bot.upload_file.assert_not_awaited()
+    else:
+        bot.upload_file.assert_awaited_once()
+        edit = owner._edit_rich.await_args_list[0]
+        assert edit.args == (form, "track")
+        assert edit.kwargs["reply_markup"] == kwargs["reply_markup"]
+        assert bytes(edit.kwargs["rich"]) and edit.kwargs["rich"].files
+        if mode == "edit_failed":
+            assert not owner._edit_rich.await_args.kwargs["rich"].files
 
 
 @pytest.mark.parametrize(

@@ -21,6 +21,8 @@ def uploader():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     instance = mod.Uploader()
+    instance._edit_rich = lambda call, text, **kw: call.edit(text, **kw)
+    instance._form_rich = lambda **kw: instance.inline.form(**kw)
     instance.get_prefix = lambda: "."
     return instance, next(iter(mod.PROVIDERS))
 

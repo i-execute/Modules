@@ -149,6 +149,7 @@ def test_site_refresh_shows_progress_then_updates_link():
         return site["url"]
 
     owner = SimpleNamespace(
+        _edit_rich=lambda call, *args, **kwargs: call.edit(*args, **kwargs),
         strings=dict(
             refreshing_sites="loading",
             site_detail="{url}",

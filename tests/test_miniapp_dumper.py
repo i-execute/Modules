@@ -93,6 +93,7 @@ def test_reply_with_url_does_not_scan_history():
     module._menu_button = AsyncMock(return_value=None)
     module._scan_buttons = AsyncMock()
     module.inline = SimpleNamespace(form=AsyncMock())
+    module._form_rich = module.inline.form
     asyncio.run(module.mad(message))
     module._scan_buttons.assert_not_awaited()
     module.inline.form.assert_awaited_once()

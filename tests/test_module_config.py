@@ -55,11 +55,13 @@ def test_invoice_config_fields():
 
 def test_tw_config_callbacks():
     instance = load("TW").TW()
+    instance._edit_rich = AsyncMock()
     instance._authorized_input = Mock(return_value=True)
     instance._log_event = AsyncMock()
     instance._panel_text = Mock(return_value="panel")
-    for row in instance._main_markup()[:2]:
-        button = row[0]
+    toggles = [b for row in instance._main_markup() for b in row if b.get("callback") == instance._cb_toggle]
+    assert {b["args"][0] for b in toggles} == {"NOTIFY_TAGS", "PM_AUTOREAD"}
+    for button in toggles:
         key, = button["args"]
         before = instance.config[key]
         asyncio.run(button["callback"](AsyncMock(), key))
@@ -69,6 +71,7 @@ def test_tw_config_callbacks():
 def test_info_quote_media(monkeypatch):
     module = load("FInfo")
     instance = module.FInfo()
+    instance.config["RICH_MODE"] = False
     instance.config["CUSTOM_MESSAGE"] = "test"
     url = "https://example.com/image.jpg"
     instance.config["BANNER_URL"] = url

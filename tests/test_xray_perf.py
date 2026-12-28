@@ -65,6 +65,7 @@ def _scope():
 def _module():
     scope = _scope()
     module = scope["XRay"]()
+    module._edit_rich = lambda call, *args, **kwargs: call.edit(*args, **kwargs)
     module._root = "/tmp/xray-test"
     module._external_ip = "203.0.113.10"
     module._save_users = lambda: None
