@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 3, 11)
+__version__ = (7, 3, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://github.com/i-execute/Modules/raw/main/Storage/XRay/MetaBanner.jpeg
 
@@ -644,6 +644,15 @@ class XRay(loader.Module):
         "btn_set_limit": "Device Limit",
         "btn_encryption": "Encryption",
         "btn_socks5": "SOCKS5",
+        "network": "Network",
+        "direct": "Current server",
+        "proxy": "Proxy",
+        "proxy_host": "IP or domain",
+        "proxy_port": "Port",
+        "proxy_login": "Login",
+        "proxy_password": "Password",
+        "proxy_check": "<b>Checking SOCKS5 connection</b>",
+        "proxy_failed": "Proxy check failed. Settings unchanged.",
         "btn_transport": "Transport",
         "core_old_warn": (
             "<blockquote><b>Vulnerable core</b> | <code>{version}</code>\n"
@@ -1186,6 +1195,15 @@ class XRay(loader.Module):
         "btn_gh_revoke": "Отозвать токен",
 
         "btn_socks5": "SOCKS5",
+        "network": "Сеть",
+        "direct": "Текущий сервер",
+        "proxy": "Прокси",
+        "proxy_host": "IP или домен",
+        "proxy_port": "Порт",
+        "proxy_login": "Логин",
+        "proxy_password": "Пароль",
+        "proxy_check": "<b>Проверяю подключение SOCKS5</b>",
+        "proxy_failed": "Прокси не прошёл проверку. Настройки сохранены без изменений.",
         "btn_transport": "Транспорт",
         "core_old_warn": (
             "<blockquote><b>Ядро уязвимо</b> | <code>{version}</code>\n"
@@ -2280,7 +2298,10 @@ class XRay(loader.Module):
         if level:
             config["policy"] = {"levels": {"0": level}}
         ds = perf["domain_strategy"]
-        if ds and ds != PERF_DEFAULTS["domain_strategy"]:
+        if user.get("proxy") is not None:
+            server = self._proxy_server(user["proxy"])
+            config["outbounds"][0] = {"protocol": "socks", "tag": "proxy", "settings": {"servers": [server]}}
+        elif ds and ds != PERF_DEFAULTS["domain_strategy"]:
             config["outbounds"][0]["settings"] = {"domainStrategy": ds}
         if user["transport"] == "xhttp":
             xhttp_settings = inbound["streamSettings"]["xhttpSettings"]
@@ -2305,6 +2326,130 @@ class XRay(loader.Module):
         if not low <= value <= high:
             return None
         return value
+
+    @staticmethod
+    def _proxy_host(value):
+        value = value.strip()
+        if "%" in value:
+            raise ValueError
+        if value.startswith("[") and value.endswith("]"):
+            return str(ipaddress.IPv6Address(value[1:-1]))
+        try:
+            return str(ipaddress.ip_address(value))
+        except ValueError:
+            host = value.removesuffix(".").encode("idna").decode("ascii").lower()
+            labels = host.split(".")
+            if len(host) > 253 or labels[-1].isdigit() or any(
+                not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in labels
+            ):
+                raise ValueError
+            return host
+
+    @staticmethod
+    def _proxy_port(value):
+        value = str(value).strip()
+        if not re.fullmatch("[0-9]{1,5}", value) or not 1 <= int(value) <= 65535:
+            raise ValueError
+        return int(value)
+
+    @staticmethod
+    def _credential(value):
+        if not isinstance(value, str) or not 1 <= len(value.encode()) <= 255 or not value.isprintable():
+            raise ValueError
+        return value
+
+    def _proxy_server(self, proxy):
+        server = {"address": self._proxy_host(proxy["address"]), "port": self._proxy_port(proxy["port"])}
+        if "user" in proxy or "pass" in proxy:
+            server["users"] = [{"user": self._credential(proxy["user"]), "pass": self._credential(proxy["pass"])}]
+        return server
+
+    async def _probe_proxy(self, proxy):
+        server = self._proxy_server(proxy)
+        reader, writer = await asyncio.open_connection(server["address"], server["port"])
+        try:
+            method = 2 if "users" in server else 0
+            writer.write(bytes([5, 1, method]))
+            await writer.drain()
+            if await reader.readexactly(2) != bytes([5, method]):
+                return False
+            if method:
+                login, password = proxy["user"].encode(), proxy["pass"].encode()
+                writer.write(bytes([1, len(login)]) + login + bytes([len(password)]) + password)
+                await writer.drain()
+                if await reader.readexactly(2) != bytes([1, 0]):
+                    return False
+            host = b"api.ipify.org"
+            writer.write(bytes([5, 1, 0, 3, len(host)]) + host + (443).to_bytes(2, "big"))
+            await writer.drain()
+            reply = await reader.readexactly(4)
+            if reply[:3] != bytes([5, 0, 0]):
+                return False
+            size = (await reader.readexactly(1))[0] if reply[3] == 3 else {1: 4, 4: 16}.get(reply[3])
+            if not size:
+                return False
+            await reader.readexactly(size + 2)
+            return True
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async def _cb_network(self, call, name, error=False):
+        user = self._users.get(name)
+        if not user:
+            return await self._settings_error(call, name, "missing_user")
+        active = user.get("proxy") is not None
+        text = f"<b>{self.strings['network']}</b> · <code>{_escape(name)}</code>"
+        if error:
+            text += f"<blockquote>{self.strings['proxy_failed']}</blockquote>"
+        rows = []
+        for enabled, key, callback in ((False, "direct", self._cb_direct), (True, "proxy", self._cb_proxy_step)):
+            rows.append([{"text": self.strings[key], "callback": callback, "args": (name,),
+                          "style": "success" if active == enabled else "primary"}])
+        rows.append([{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,)}])
+        await self._edit_rich(call, text, reply_markup=rows)
+
+    async def _cb_direct(self, call, name):
+        if await self._apply_settings(call, name, proxy=None):
+            await self._cb_network(call, name)
+
+    async def _cb_proxy_step(self, call, name, fields=(), invalid=False):
+        key = ("proxy_host", "proxy_port", "proxy_login", "proxy_password")[len(fields)]
+        prompt = self.strings[key]
+        text = f"<b>SOCKS5 · {len(fields) + 1}/4</b> · <code>{_escape(name)}</code><blockquote>{prompt}</blockquote>"
+        if invalid:
+            text += self.strings["invalid_entry"]
+        rows = [[{"text": prompt, "input": prompt, "handler": self._cb_proxy_input,
+                  "args": (name, fields), "style": "primary"}]]
+        if len(fields) == 2:
+            rows.append([{"text": "Skip", "callback": self._cb_proxy_save, "args": (name, fields)}])
+        back = self._cb_proxy_step if fields else self._cb_network
+        rows.append([{"text": self.strings["btn_back"], "callback": back,
+                      "args": (name, fields[:-1]) if fields else (name,)}])
+        await self._edit_rich(call, text, reply_markup=rows)
+
+    async def _cb_proxy_input(self, call, value, name, fields):
+        try:
+            parse = (self._proxy_host, self._proxy_port, self._credential, self._credential)[len(fields)]
+            updated = (*fields, parse(value))
+        except (ValueError, UnicodeError):
+            return await self._cb_proxy_step(call, name, fields, True)
+        if len(updated) == 4:
+            return await self._cb_proxy_save(call, name, updated)
+        await self._cb_proxy_step(call, name, updated)
+
+    async def _cb_proxy_save(self, call, name, fields):
+        proxy = dict(zip(("address", "port", "user", "pass"), fields))
+        await self._edit_rich(call, self.strings["proxy_check"], reply_markup=[])
+        try:
+            ok = await asyncio.wait_for(self._probe_proxy(proxy), timeout=10)
+        except (OSError, EOFError, ValueError, asyncio.TimeoutError):
+            ok = False
+        if not ok:
+            return await self._cb_network(call, name, True)
+        if await self._apply_settings(call, name, proxy=proxy):
+            await self._cb_network(call, name)
 
     def _build_config(self, user: Dict) -> Dict:
         transport = user["transport"]
@@ -3456,6 +3601,7 @@ class XRay(loader.Module):
 
             markup.append([{"text": self.strings["btn_set_fp"], "callback": self._cb_fp_menu, "args": (name,), "style": "primary"}])
 
+        markup.append([{"text": self.strings["network"], "callback": self._cb_network, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_perf"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_set_limit"], "input": self.strings["input_limit"], "handler": self._cb_set_limit, "args": (name,), "style": "primary"}])
         markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}])

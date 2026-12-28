@@ -216,3 +216,60 @@ def test_site_outage_notifications_respect_cooldown() -> None:
     asyncio.run(owner._heal_sites())
     assert owner.restarts == 2
     assert owner.notes == ["down index.html"], "a second window must not repeat the notice"
+
+
+def test_web_source_retry(tmp_path):
+    target = tmp_path / "source.js"
+    attempts = iter([b"abc", b"abcdef"])
+
+    async def download(file):
+        assert not target.exists()
+        Path(file).write_bytes(next(attempts))
+
+    ns = _namespace(WEB, "_download_source", asyncio=SimpleNamespace(sleep=AsyncMock(), TimeoutError=TimeoutError))
+    asyncio.run(ns["_download_source"](None, SimpleNamespace(download_media=download), target, 6))
+    assert target.read_bytes() == b"abcdef"
+    ns["asyncio"].sleep.assert_awaited_once()
+
+
+def test_web_tunnel_prefers_latest_site(tmp_path):
+    log = tmp_path / "cf.log"
+    log.write_text("https://old.trycloudflare.com\nhttps://new.trycloudflare.com\nhttps://api.trycloudflare.com/tunnel")
+    ns = _namespace(WEB, "_tail_log", "_read_site_host", "_wait_for_tunnel_url")
+    owner = SimpleNamespace(_tail_log=ns["_tail_log"])
+    owner._read_site_host = ns["_read_site_host"].__get__(owner)
+    assert asyncio.run(ns["_wait_for_tunnel_url"](owner, str(log))) == "https://new.trycloudflare.com"
+
+
+def test_web_app_js_fallback_and_panel(tmp_path):
+    import sys
+    from unittest.mock import Mock
+
+    ns = _namespace(WEB, "_deploy_file", "_download_source", sys=sys, utils=SimpleNamespace(rand=lambda n: "a" * n))
+    owner = SimpleNamespace(_root=str(tmp_path), _cf_bin="cloudflared", _unique_site_name=str,
+                            _next_port=lambda: 12345, _vendor_assets=AsyncMock(return_value=set()),
+                            strings={k: k for k in ("deploying", "btn_open_site", "btn_stop", "btn_sites", "btn_close")},
+                            _unit_name=lambda uid, kind: kind, _write_unit=Mock(), _start_unit=AsyncMock(return_value=(True, "")),
+                            _wait_for_port=AsyncMock(return_value=True), _wait_for_tunnel_url=AsyncMock(return_value="https://test.trycloudflare.com"),
+                            _add_site=Mock(), _notify=AsyncMock(), _form_rich=AsyncMock(return_value=False),
+                            _cb_close=Mock(), _cb_stop_site=Mock(), _cb_sites_menu=Mock())
+    owner.strings["deployed"] = "{name} {url}"
+    owner._download_source = ns["_download_source"].__get__(owner)
+
+    async def bundle(path, folder, *args):
+        (Path(folder) / "app.js").unlink(missing_ok=True)
+        return False
+
+    async def download(file):
+        Path(file).write_text("app")
+
+    owner._bundle_js = bundle
+    owner._build_html_from_js = lambda path, *args: Path(path).read_text()
+    reply = SimpleNamespace(media=SimpleNamespace(document=SimpleNamespace(size=3)), download_media=download)
+    status = AsyncMock()
+    asyncio.run(ns["_deploy_file"](owner, reply, "app.js", "js", None, status))
+    assert (tmp_path / "site_aaaaaaaa/index.html").read_text() == "app"
+    owner._add_site.assert_called_once()
+    assert owner._form_rich.await_args.kwargs["message"] is status
+    assert "https://test.trycloudflare.com" in status.edit.await_args.args[0]
+    status.delete.assert_not_awaited()

@@ -1,3 +1,4 @@
+import ipaddress
 import ast
 import asyncio
 import json
@@ -41,6 +42,7 @@ def _scope():
     scope = {
         "loader": loader,
         "urllib": urllib,
+        "ipaddress": ipaddress,
         "datetime": datetime,
         "timezone": timezone,
         "logging": logging,
@@ -547,3 +549,134 @@ def test_unload_preserves_resume_state_after_failure(failure):
     module._stop_user.assert_awaited_once_with("alice")
     assert module._users["alice"]["resume_on_module_load"] is True
     module._save_users.assert_called_once_with()
+
+
+@pytest.mark.parametrize("transport", ["socks5", "tcp", "xhttp"])
+@pytest.mark.parametrize("auth", [False, True])
+def test_proxy_config(transport, auth, tmp_path):
+    import base64
+    import shutil
+    import subprocess
+
+    module, _ = _module()
+    module._root = str(tmp_path)
+    (tmp_path / "users/alice").mkdir(parents=True)
+    user = _user(transport=transport, socks_user="in", socks_pass="test",
+                 private_key=base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("="),
+                 perf={"domain_strategy": "UseIPv4"})
+    link = module._build_vless_link(user)
+    user["proxy"] = {"address": "proxy.example.org", "port": 1080}
+    if auth:
+        user["proxy"].update(user="login", **{"pass": "password"})
+    config = module._build_config(user)
+    assert module._build_vless_link(user) == link
+    outbound, = config["outbounds"]
+    assert outbound["protocol"] == "socks"
+    server, = outbound["settings"]["servers"]
+    assert server["address"] == "proxy.example.org" and server["port"] == 1080
+    if auth:
+        assert server["users"] == [{"user": "login", "pass": "password"}]
+    else:
+        assert "users" not in server
+    user["proxy"] = None
+    assert module._build_config(user)["outbounds"][0]["protocol"] == "freedom"
+    if shutil.which("xray"):
+        path = tmp_path / "config.json"
+        path.write_text(json.dumps(config))
+        subprocess.run(["xray", "run", "-test", "-config", str(path)], check=True, timeout=10)
+
+
+def test_proxy_validation():
+    m, _ = _module()
+    for host in ("", "256.0.0.1", "127.1", "a..b", "-proxy", "http://host", "host:42", "1:2:3", "[::1%lo]"):
+        with pytest.raises(ValueError):
+            m._proxy_host(host)
+    for port in ("+1", "0", "65536", "1.5", "", "abc"):
+        with pytest.raises(ValueError):
+            m._proxy_port(port)
+    assert m._proxy_host("[::1]") == "::1"
+    assert m._proxy_host("Proxy.Example") == "proxy.example"
+
+
+def test_proxy_wizard_and_isolation():
+    async def run():
+        m = _active_module("tcp")
+        m._users["bob"] = _user(name="bob")
+        m._processes["bob"] = "bob.service"
+        m._probe_proxy = AsyncMock(return_value=True)
+        call = AsyncMock()
+        await m._cb_user_settings(call, "alice")
+
+        def buttons():
+            return [b for row in call.edit.await_args.kwargs["reply_markup"] for b in row]
+
+        async def click(key):
+            b = next(b for b in buttons() if b["text"] == key)
+            await b["callback"](call, *b["args"])
+
+        async def enter(value):
+            b = buttons()[0]
+            await b["handler"](call, value, *b["args"])
+
+        await click(m.strings["network"])
+        assert buttons()[0]["style"] == "success"
+        await click(m.strings["proxy"])
+        await enter("proxy.example.org")
+        await enter("1080")
+        await click("Skip")
+        assert "user" not in m._users["alice"]["proxy"]
+        assert buttons()[1]["style"] == "success"
+        await click(m.strings["proxy"])
+        for value in ("localhost", "1081", "login", "secret123"):
+            await enter(value)
+        assert "secret123" not in str(call.edit.await_args_list)
+        assert m._users["alice"]["proxy"]["pass"] == "secret123"
+        m._probe_proxy.return_value = False
+        await m._cb_proxy_save(call, "alice", ("localhost", 1082))
+        assert m._users["alice"]["proxy"]["port"] == 1081
+        m._unit_active = AsyncMock(return_value=True)
+        m._processes.clear()
+        await m._reattach_processes()
+        assert m._build_config(m._users["alice"])["outbounds"][0]["protocol"] == "socks"
+        await click(m.strings["direct"])
+        assert not m._users["alice"].get("proxy")
+        assert m._users["bob"] == _user(name="bob")
+        assert [c.args for c in m._start_user_impl.await_args_list] == [("alice",)] * 3
+
+    asyncio.run(run())
+
+
+def test_proxy_handshake():
+    async def run():
+        m, _ = _module()
+
+        async def socks(reader, writer):
+            try:
+                method = (await reader.readexactly(3))[2]
+                writer.write(bytes([5, method]))
+                if method:
+                    await reader.readexactly(1)
+                    login = await reader.readexactly((await reader.readexactly(1))[0])
+                    password = await reader.readexactly((await reader.readexactly(1))[0])
+                    if (login, password) != (b"user", b"good"):
+                        writer.write(bytes([1, 1]))
+                        return
+                    writer.write(bytes([1, 0]))
+                head = await reader.readexactly(5)
+                await reader.readexactly(head[4] + 2)
+                writer.write(bytes([5, 0, 0, 1, 127, 0, 0, 1, 0, 42]))
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        async with await asyncio.start_server(socks, "127.0.0.1", 0) as server:
+            data = {"address": "127.0.0.1", "port": server.sockets[0].getsockname()[1]}
+            assert await m._probe_proxy(data)
+            data.update({"user": "user", "pass": "bad"})
+            assert not await m._probe_proxy(data)
+            data["pass"] = "good"
+            assert await m._probe_proxy(data)
+        with pytest.raises(OSError):
+            await m._probe_proxy(data)
+
+    asyncio.run(run())

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 11)
+__version__ = (1, 2, 12)
 # meta developer: Execute_forge.t.me
 
 import asyncio
@@ -789,6 +789,7 @@ class WebDeployer(loader.Module):
         self._cf_bin = None
         self._db = None
         self._client = None
+        self._deploy_lock = asyncio.Lock()
         self._releases_cache = None
         self._logger_topic = None
         self._asset_channel = None
@@ -1040,18 +1041,11 @@ class WebDeployer(loader.Module):
         await self._systemctl("disable", "--now", unit)
 
     async def _wait_for_tunnel_url(self, log_path: str, timeout: int = 60):
-        pattern = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
         for _ in range(timeout):
+            url = self._read_site_host(log_path)
+            if url:
+                return url
             await asyncio.sleep(1)
-            try:
-                with open(log_path, "r", encoding="utf-8", errors="replace") as f:
-                    content = f.read()
-            except OSError:
-                continue
-            for match in pattern.finditer(content):
-                url = match.group(0)
-                if url != "https://api.trycloudflare.com":
-                    return url
         return None
 
     async def _wait_for_port(self, port: int, unit: str = None, timeout: int = 60):
@@ -1077,18 +1071,18 @@ class WebDeployer(loader.Module):
     @staticmethod
     def _tail_log(path: str, limit: int = 600) -> str:
         try:
-            with open(path, "r", encoding="utf-8", errors="replace") as f:
-                data = f.read()
+            with open(path, "rb") as f:
+                f.seek(max(0, os.fstat(f.fileno()).st_size - limit * 4))
+                return f.read().decode("utf-8", errors="replace")[-limit:].strip()
         except OSError:
             return ""
-        return data[-limit:].strip()
 
     def _read_site_host(self, cf_log: str) -> str:
         if not cf_log:
             return ""
         text = self._tail_log(cf_log, 20000)
         matches = re.findall(r"https://([a-z0-9-]+\.trycloudflare\.com)", text, re.I)
-        return "https://" + matches[-1] if matches else ""
+        return next(("https://" + host for host in reversed(matches) if host.lower() != "api.trycloudflare.com"), "")
 
     async def _refresh_site_url(self, site_id: str) -> str:
         sites = self._get_sites()
@@ -1126,11 +1120,15 @@ class WebDeployer(loader.Module):
         if not await self._wait_for_port(port, http_unit):
             logger.warning("[WD] the app of %s does not answer on port %s", site_id, port)
             return False
+        log = site.get("cf_log")
+        if log and not await self._unit_active(cf_unit) and os.path.isfile(log):
+            os.replace(log, log + ".previous")
         ok, _ = await self._start_unit(cf_unit)
         if not ok and not await self._unit_active(cf_unit):
             logger.warning("[WD] the tunnel unit of %s refused to start", site_id)
             return False
-        await self._wait_for_tunnel_url(site.get("cf_log") or "", timeout=40)
+        if not await self._wait_for_tunnel_url(log or "", timeout=40):
+            return False
         await self._refresh_site_url(site_id)
         return True
 
@@ -2080,7 +2078,7 @@ if (typeof App !== 'undefined') {{
             await utils.answer(message, self.strings["wrong_type"])
             return
 
-        display_name = self._unique_site_name(filename)
+        filename = os.path.basename(filename.replace("\\", "/"))
 
         archive_kind = _archive_kind(filename)
         if archive_kind:
@@ -2095,12 +2093,32 @@ if (typeof App !== 'undefined') {{
         if isinstance(m, list):
             m = m[0]
 
+        async with self._deploy_lock:
+            await self._deploy_file(reply, filename, ext, archive_kind, m)
+
+    async def _download_source(self, reply, path, expected):
+        for attempt in range(3):
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+                await reply.download_media(file=path)
+                size = os.path.getsize(path)
+                if not size or (expected and size != expected):
+                    raise OSError("Incomplete download")
+                return
+            except (OSError, asyncio.TimeoutError):
+                if attempt == 2:
+                    raise
+                await asyncio.sleep(attempt + 1)
+
+    async def _deploy_file(self, reply, filename, ext, archive_kind, m):
+        display_name = self._unique_site_name(filename)
         site_dir = os.path.join(self._root, f"site_{utils.rand(8)}")
         os.makedirs(site_dir, exist_ok=True)
-        file_path = os.path.join(site_dir, filename)
+        file_path = os.path.join(site_dir, "source." + ext if ext != "archive" else filename)
 
         try:
-            await reply.download_media(file=file_path)
+            await self._download_source(reply, file_path, getattr(reply.media.document, "size", None))
         except Exception as e:
             await self._fail_deploy(m, filename, str(e)[:400], site_dir)
             return
@@ -2134,12 +2152,13 @@ if (typeof App !== 'undefined') {{
                     html = self._build_html_from_js(file_path, filename, ext, vendored)
                     with open(os.path.join(site_dir, "index.html"), "w", encoding="utf-8") as f:
                         f.write(html)
+                os.remove(file_path)
                 work_dir = site_dir
                 cmd = [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", site_dir]
             else:
                 dest = os.path.join(site_dir, "index.html")
                 if file_path != dest:
-                    shutil.copy2(file_path, dest)
+                    os.replace(file_path, dest)
                 work_dir = site_dir
                 cmd = [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", site_dir]
 
@@ -2222,24 +2241,30 @@ if (typeof App !== 'undefined') {{
             "cf_log": cf_log,
         })
 
-        await m.delete()
         await self._notify(
             f"<b>Site deployed</b>\n<blockquote>{_escape(display_name)}\n{url}</blockquote>"
         )
-        await self._form_rich(
-            text=self.strings["deployed"].format(
-                name=_escape(display_name),
-                url=url,
-            ),
-            message=message,
-            reply_markup=[
-                [{"text": self.strings["btn_open_site"], "url": url, "style": "success"}],
-                [{"text": self.strings["btn_stop"], "callback": self._cb_stop_site, "args": (site_id,), "style": "danger"}],
-                [{"text": self.strings["btn_sites"], "callback": self._cb_sites_menu, "style": "primary"}],
-                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
-            ],
-            silent=True,
-        )
+        try:
+            form = await self._form_rich(
+                text=self.strings["deployed"].format(
+                    name=_escape(display_name),
+                    url=url,
+                ),
+                message=m,
+                reply_markup=[
+                    [{"text": self.strings["btn_open_site"], "url": url, "style": "success"}],
+                    [{"text": self.strings["btn_stop"], "callback": self._cb_stop_site, "args": (site_id,), "style": "danger"}],
+                    [{"text": self.strings["btn_sites"], "callback": self._cb_sites_menu, "style": "primary"}],
+                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                ],
+                silent=True,
+            )
+        except Exception as exc:
+            logger.warning("[WD] Deployment panel failed: %s", type(exc).__name__)
+            form = None
+        if not form:
+            await m.edit(self.strings["deployed"].format(name=_escape(display_name), url=url), parse_mode="html")
+
     @staticmethod
     def _rich_message(text):
         return InputRichMessageHTML(_rich_html(text), noautolink=True)
