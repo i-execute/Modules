@@ -1,4 +1,4 @@
-__version__ = (2, 0, 4)
+__version__ = (2, 0, 5)
 
 import asyncio
 import math
@@ -6,6 +6,7 @@ import getpass
 import logging
 import os
 import platform
+import random
 import re
 import socket
 import sys
@@ -14,14 +15,16 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
+from unicodedata import lookup
 from urllib.parse import quote
 
 import aiohttp
 import psutil
 import telethon
+from telethon.tl.functions.messages import GetCustomEmojiDocumentsRequest, SearchCustomEmojiRequest
 from telethon.tl.functions.payments import GetStarsStatusRequest
 from telethon.tl.functions.users import GetFullUserRequest
-from telethon.tl.types import InputMediaWebPage, Message
+from telethon.tl.types import DocumentAttributeCustomEmoji, InputMediaWebPage, Message
 from telethon.utils import get_display_name
 
 from .. import loader, utils, version
@@ -30,6 +33,14 @@ from ..assets import FEROKU_IMAGE_URL
 logger = logging.getLogger(__name__)
 
 STAR_USD = 0.022
+LEGACY_FIELDS = {
+    "{pfx}": "{prefix}",
+    "{ver}": "{version}",
+    "{py_ver}": "{python_version}",
+    "{htl_ver}": "{telethon_version}",
+    "{branch}": "{git_branch}",
+    "{bio_description}": "{bio}",
+}
 
 
 class AsyncTTLCache:
@@ -94,10 +105,10 @@ class FInfo(loader.Module):
             "<b>CPU  ::</b> <code>{cpu_usage}%</code>\n"
             "<b>RAM  ::</b> <code>{ram_usage}</code>\n"
             "<b>[ SOFTWARE &amp; GIT ]</b>\n"
-            "<b>PY   ::</b> <code>{py_ver} | Telethon {telethon_version}</code>\n"
-            "<b>VER  ::</b> <code>{ver}</code>\n"
+            "<b>Python ::</b> <code>{python_version} | Telethon {telethon_version}</code>\n"
+            "<b>Feroku ::</b> <code>{version}</code>\n"
             "<b>GIT  ::</b> <code>{git_branch} -&gt; {git_status}</code>\n"
-            "<b>PFX  ::</b> <code>{pfx}</code>\n"
+            "<b>Prefix ::</b> <code>{prefix}</code>\n"
             "<b>Upd:</b> <code>{upd}</code>"
             "</blockquote>"
         ),
@@ -113,11 +124,11 @@ class FInfo(loader.Module):
             "<p><b>Uptime:</b> <code>{os_uptime}</code></p>"
             "</details>"
             "<details><summary><b>Software &amp; Git</b></summary>"
-            "<p><b>Python:</b> <code>{py_ver}</code></p>"
+            "<p><b>Python:</b> <code>{python_version}</code></p>"
             "<p><b>Telethon:</b> <code>{telethon_version} (layer {layer})</code></p>"
-            "<p><b>Version:</b> <code>{ver}</code></p>"
+            "<p><b>Version:</b> <code>{version}</code></p>"
             "<p><b>Branch:</b> <code>{git_branch}</code> (<code>{git_status}</code>)</p>"
-            "<p><b>Prefix:</b> <code>{pfx}</code></p>"
+            "<p><b>Prefix:</b> <code>{prefix}</code></p>"
             "<p><b>Status:</b> <code>{upd}</code></p>"
             "</details>"
         ),
@@ -129,6 +140,24 @@ class FInfo(loader.Module):
         "city_doc": "City for weather placeholder (e.g. 'Berlin', 'Moscow').",
         "github_user_doc": "Default GitHub username for repos and followers placeholders.",
         "no_val": "N/A",
+        "weather_clear": "Clear",
+        "weather_cloud": "Cloudy",
+        "weather_fog": "Fog",
+        "weather_rain": "Rain",
+        "weather_snow": "Snow",
+        "weather_storm": "Thunderstorm",
+        "jokes": (
+            "I told my computer I needed a break. It went to sleep.\n"
+            "The best thing about a Boolean is that even if you are wrong, you are only off by a bit.\n"
+            "My backup plan is on the same drive.\n"
+            "My code works on my machine. We are shipping the machine."
+        ),
+        "affirmations": (
+            "I can take this one step at a time.\n"
+            "I can change my mind when I learn something new.\n"
+            "I deserve time to rest.\n"
+            "I can ask for help when I need it."
+        ),
         "no_bio": "No bio",
         "no_premium": "No Premium",
         "up_to_date": "In sync with local upstream ref",
@@ -152,10 +181,10 @@ class FInfo(loader.Module):
             "<b>CPU  ::</b> <code>{cpu_usage}%</code>\n"
             "<b>RAM  ::</b> <code>{ram_usage}</code>\n"
             "<b>[ ПО &amp; GIT ]</b>\n"
-            "<b>PY   ::</b> <code>{py_ver} | Telethon {telethon_version}</code>\n"
-            "<b>VER  ::</b> <code>{ver}</code>\n"
+            "<b>Python ::</b> <code>{python_version} | Telethon {telethon_version}</code>\n"
+            "<b>Feroku ::</b> <code>{version}</code>\n"
             "<b>GIT  ::</b> <code>{git_branch} -&gt; {git_status}</code>\n"
-            "<b>ПРЕФИКС  ::</b> <code>{pfx}</code>\n"
+            "<b>ПРЕФИКС  ::</b> <code>{prefix}</code>\n"
             "<b>Обновление:</b> <code>{upd}</code>"
             "</blockquote>"
         ),
@@ -171,11 +200,11 @@ class FInfo(loader.Module):
             "<p><b>Время работы:</b> <code>{os_uptime}</code></p>"
             "</details>"
             "<details><summary><b>Программы &amp; Git</b></summary>"
-            "<p><b>Python:</b> <code>{py_ver}</code></p>"
+            "<p><b>Python:</b> <code>{python_version}</code></p>"
             "<p><b>Telethon:</b> <code>{telethon_version} (слой {layer})</code></p>"
-            "<p><b>Версия:</b> <code>{ver}</code></p>"
+            "<p><b>Версия:</b> <code>{version}</code></p>"
             "<p><b>Ветка:</b> <code>{git_branch}</code> (<code>{git_status}</code>)</p>"
-            "<p><b>Префикс:</b> <code>{pfx}</code></p>"
+            "<p><b>Префикс:</b> <code>{prefix}</code></p>"
             "<p><b>Статус:</b> <code>{upd}</code></p>"
             "</details>"
         ),
@@ -189,6 +218,24 @@ class FInfo(loader.Module):
         "city_doc": "Город для погоды.",
         "github_user_doc": "Имя пользователя GitHub.",
         "no_val": "Н/Д",
+        "weather_clear": "Ясно",
+        "weather_cloud": "Облачно",
+        "weather_fog": "Туман",
+        "weather_rain": "Дождь",
+        "weather_snow": "Снег",
+        "weather_storm": "Гроза",
+        "jokes": (
+            "Сказал компьютеру, что пора отдохнуть. Он ушёл в спящий режим.\n"
+            "Вчера весь вечер искал ошибку в коде. Сегодня она сама пришла с отчётом от пользователя.\n"
+            "Резервная копия у меня есть. На том же диске.\n"
+            "На моей машине всё работает. Решили отправить заказчику машину."
+        ),
+        "affirmations": (
+            "Я могу двигаться в своём темпе.\n"
+            "Я могу менять мнение, когда узнаю что-то новое.\n"
+            "Я заслуживаю отдыха.\n"
+            "Я могу попросить о помощи, когда она мне нужна."
+        ),
         "no_bio": "Нет описания",
         "no_premium": "Нет Premium",
         "up_to_date": "Совпадает с локальной копией удалённой ветки",
@@ -289,8 +336,7 @@ class FInfo(loader.Module):
             ("username", self.get_username, "Username"),
             ("name", self.get_name, "First name"),
             ("surname", self.get_surname, "Last name"),
-            ("bio_description", self.get_bio_description, "Bio"),
-            ("bio", self.get_bio_description, "Bio"),
+            ("bio", self.get_bio, "Bio"),
             ("user_id", self.get_user_id, "Account ID"),
             ("phone_number", self.get_phone_number, "Phone"),
             ("dc_id", self.get_dc_id, "DC ID"),
@@ -331,19 +377,14 @@ class FInfo(loader.Module):
             ("battery", self.get_battery, "Battery level"),
             ("cpu_usage", self.get_cpu_usage, "CPU load"),
             ("ram_usage", self.get_ram_usage, "RAM usage"),
-            ("py_ver", self.get_py_ver, "Python version"),
-            ("python_version", self.get_py_ver, "Python version"),
-            ("htl_ver", self.get_telethon_version, "Legacy alias of telethon_version"),
+            ("python_version", self.get_python_version, "Python version"),
             ("telethon_version", self.get_telethon_version, "Telethon version"),
             ("layer", self.get_layer, "Telethon layer"),
-            ("ver", self.get_ver, "Feroku version"),
-            ("version", self.get_ver, "Feroku version"),
+            ("version", self.get_feroku_version, "Feroku version"),
             ("build", self.get_build, "Commit URL"),
             ("git_branch", self.get_git_branch, "Git branch"),
-            ("branch", self.get_git_branch, "Git branch"),
             ("git_status", self.get_git_status, "Git status"),
-            ("pfx", self.get_pfx, "Command prefix"),
-            ("prefix", self.get_pfx, "Command prefix"),
+            ("prefix", self.get_command_prefix, "Command prefix"),
             ("upd", self.get_upd, "Update status"),
             ("uptime", self.get_uptime, "Feroku process uptime"),
             ("time", self.get_time, "Time"),
@@ -356,7 +397,7 @@ class FInfo(loader.Module):
             ("weather", self.get_weather, "Weather"),
             ("outdoor_temperature", self.get_outdoor_temperature, "Temperature"),
             ("weather_and_temperature", self.get_weather_and_temperature, "Weather & temperature"),
-            ("weather_emoji", self.get_weather_emoji, "Weather condition"),
+            ("weather_emoji", self.get_weather_emoji, "Premium weather icon or localized condition"),
             ("feels_like", self.get_feels_like, "Feels like"),
             ("humidity", self.get_humidity, "Humidity"),
             ("pressure", self.get_pressure, "Pressure"),
@@ -474,7 +515,7 @@ class FInfo(loader.Module):
         me = await self._account()
         return utils.escape_html(me.last_name or "") if me else ""
 
-    async def get_bio_description(self, data=None) -> str:
+    async def get_bio(self, data=None) -> str:
         full = await self._get_full_me()
         bio = getattr(getattr(full, "full_user", None), "about", "") or self.strings["no_bio"]
         return utils.escape_html(bio)
@@ -633,7 +674,16 @@ class FInfo(loader.Module):
         return (await self._fetch_text("https://api.ipify.org", timeout=3)) or self.strings["no_val"]
 
     async def get_ip_info(self, data=None) -> str:
-        return await self.get_public_ip()
+        result = await self._fetch_json("https://ipwho.is/", timeout=3)
+        if not isinstance(result, dict) or result.get("success") is not True:
+            return self.strings["no_val"]
+        fields = (
+            self._external_text(result, "ip"),
+            self._external_text(result, "city"),
+            self._external_text(result, "country"),
+            self._external_text(result, "connection", "isp"),
+        )
+        return " · ".join(dict.fromkeys(v for v in fields if v != self.strings["no_val"])) or self.strings["no_val"]
 
     async def get_user_and_hostname(self, data=None) -> str:
         return f"{getpass.getuser()}@{socket.gethostname()}"
@@ -654,7 +704,7 @@ class FInfo(loader.Module):
         mem = psutil.virtual_memory()
         return f"{round(mem.used / (1024**3), 1)} / {round(mem.total / (1024**3), 1)} GB ({round(mem.percent)}%)"
 
-    async def get_py_ver(self, data=None) -> str:
+    async def get_python_version(self, data=None) -> str:
         return sys.version.split()[0]
 
     async def get_telethon_version(self, data=None) -> str:
@@ -663,7 +713,7 @@ class FInfo(loader.Module):
     async def get_layer(self, data=None) -> str:
         return str(telethon.tl.alltlobjects.LAYER)
 
-    async def get_ver(self, data=None) -> str:
+    async def get_feroku_version(self, data=None) -> str:
         return ".".join(map(str, version.__version__))
 
     @staticmethod
@@ -708,7 +758,7 @@ class FInfo(loader.Module):
             return self.strings["no_val"]
         return self.strings["modified"].format(count=changed) if changed else self.strings["clean"]
 
-    async def get_pfx(self, data=None) -> str:
+    async def get_command_prefix(self, data=None) -> str:
         return utils.escape_html(self.get_prefix())
 
     async def get_upd(self, data=None) -> str:
@@ -807,8 +857,46 @@ class FInfo(loader.Module):
         temp = await self.get_outdoor_temperature()
         return ", ".join(v for v in (cond, temp) if v != self.strings["no_val"]) or self.strings["no_val"]
 
+    async def _weather_icon(self, symbol):
+        matches = await self._client(SearchCustomEmojiRequest(symbol, 0))
+        ids = getattr(matches, "document_id", [])[:10]
+        if ids:
+            docs = await self._client(GetCustomEmojiDocumentsRequest(ids))
+            for doc in docs:
+                for attr in getattr(doc, "attributes", ()):
+                    if isinstance(attr, DocumentAttributeCustomEmoji) and attr.alt.rstrip("\ufe0f") == symbol and doc.id in ids:
+                        return f'<tg-emoji emoji-id="{doc.id}">{attr.alt}</tg-emoji>'
+        return ""
+
     async def get_weather_emoji(self, data=None) -> str:
-        return await self.get_weather()
+        code = await self._weather("weatherCode")
+        if not re.fullmatch(r"[0-9]{3}", code):
+            return self.strings["no_val"]
+        code = int(code)
+        groups = (
+            ("clear", "BLACK SUN WITH RAYS", {113}),
+            ("cloud", "CLOUD", {116, 119, 122}),
+            ("fog", "FOG", {143, 248, 260}),
+            ("storm", "THUNDER CLOUD AND RAIN", {200, 386, 389, 392, 395}),
+            ("snow", "SNOWFLAKE", {179, 182, 185, 227, 230, 281, 284, 311, 314, 317, 320, 323, 326, 329, 332, 335, 338, 350, 362, 365, 368, 371, 374, 377}),
+            ("rain", "CLOUD WITH RAIN", {176, 263, 266, 293, 296, 299, 302, 305, 308, 353, 356, 359}),
+        )
+        for name, symbol, codes in groups:
+            if code not in codes:
+                continue
+            label = self.strings["weather_" + name]
+            if not getattr(await self._account(), "premium", False):
+                return label
+            key = "weather_icon:" + name
+            icon = await self._cache.get(key)
+            if icon is None:
+                try:
+                    icon = await asyncio.wait_for(self._weather_icon(lookup(symbol)), 4)
+                except (OSError, asyncio.TimeoutError, telethon.errors.RPCError):
+                    icon = ""
+                await self._cache.set(key, icon, ttl=86400 if icon else 300)
+            return icon or label
+        return self.strings["no_val"]
 
     async def get_feels_like(self, data=None) -> str:
         return await self._weather("FeelsLikeC", "°C")
@@ -867,7 +955,7 @@ class FInfo(loader.Module):
         return f"«{content}» - {author}" if content != self.strings["no_val"] else content
 
     async def get_joke(self, data=None) -> str:
-        return await self.get_random_fact()
+        return random.choice(self.strings["jokes"].splitlines())
 
     async def get_advice(self, data=None) -> str:
         adv = await self._fetch_json("https://api.adviceslip.com/advice", timeout=3)
@@ -882,7 +970,7 @@ class FInfo(loader.Module):
         return self._external_text(kanye, "quote")
 
     async def get_affirmation(self, data=None) -> str:
-        return await self.get_advice()
+        return random.choice(self.strings["affirmations"].splitlines())
 
     @loader.command(
         ru_doc="Показать статус и системную информацию Feroku.",
@@ -897,6 +985,10 @@ class FInfo(loader.Module):
 
         custom = self.config["CUSTOM_MESSAGE"]
         template = str(custom) if custom else (self.strings["rich_status_bar"] if rich else self.strings["default_status_bar"])
+
+        if custom:
+            for old, new in LEGACY_FIELDS.items():
+                template = template.replace(old, new)
 
         data = {
             "ping": round((time.perf_counter() - start) * 1000, 2),

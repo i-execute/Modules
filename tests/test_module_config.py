@@ -172,3 +172,42 @@ def test_finfo_external_data():
         assert await instance.get_random_fact() == "A &lt;b&gt; &amp; B"
 
     asyncio.run(verify())
+
+
+def test_finfo_unique_registry():
+    module = load("FInfo")
+    definitions = module.FInfo()._placeholder_definitions()
+    assert len(definitions) == len({callback for _, callback, _ in definitions}) == 83
+    names = {name for name, _, _ in definitions}
+    assert not names.intersection({"pfx", "ver", "py_ver", "htl_ver", "branch", "bio_description"})
+    assert {"prefix", "version", "python_version", "telethon_version", "git_branch", "bio"} <= names
+
+
+def test_finfo_distinct_placeholders():
+    from types import SimpleNamespace
+    module = load("FInfo")
+    instance = module.FInfo()
+    tl = module.telethon.tl.types
+
+    async def verify():
+        instance._fetch_json = AsyncMock(return_value={"success": True, "ip": "192.0.2.1", "city": "A & B",
+                                                       "country": "Test", "connection": {"isp": "Demo"}})
+        assert await instance.get_ip_info() == "192.0.2.1 · A &amp; B · Test · Demo"
+        instance._fetch_json.return_value = {"current_condition": [{"weatherCode": "113"}]}
+        instance._client = AsyncMock()
+        instance._client.feroku_me = tl.User(123, premium=False)
+        assert await instance.get_weather_emoji() == instance.strings["weather_clear"]
+        instance._client.assert_not_awaited()
+        instance._client.feroku_me.premium = True
+        attr = tl.DocumentAttributeCustomEmoji(module.lookup("BLACK SUN WITH RAYS"), tl.InputStickerSetEmpty())
+        instance._client.side_effect = [tl.EmojiList(1, [12]), [SimpleNamespace(id=12, attributes=[attr])]]
+        assert 'emoji-id="12"' in await instance.get_weather_emoji()
+        instance._fetch_json.return_value = {"current_condition": [{"weatherCode": "143"}]}
+        instance._client.side_effect = [tl.EmojiList(1, [])]
+        assert await instance.get_weather_emoji() == instance.strings["weather_fog"]
+        for strings in (instance.strings, instance.strings_ru):
+            instance.strings = strings
+            assert await instance.get_joke() in strings["jokes"].splitlines()
+            assert await instance.get_affirmation() in strings["affirmations"].splitlines()
+
+    asyncio.run(verify())
