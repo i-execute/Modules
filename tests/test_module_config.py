@@ -87,3 +87,88 @@ def test_info_quote_media(monkeypatch):
             assert isinstance(media, module.InputMediaWebPage) and media.url == url
         else:
             assert media == url
+
+
+def test_finfo_telethon_templates(monkeypatch):
+    module = load("FInfo")
+    instance = module.FInfo()
+    instance.get_prefix = lambda: "<&"
+    send = AsyncMock()
+    monkeypatch.setattr(module.utils, "answer", AsyncMock())
+    monkeypatch.setattr(module.utils, "answer_with_media_fallback", send)
+
+    async def verify():
+        await instance.client_ready()
+        try:
+            expected = module.telethon.__version__
+            layer = str(module.telethon.tl.alltlobjects.LAYER)
+            for strings in (instance.strings, instance.strings_ru):
+                instance.strings = strings
+                for rich in (True, False):
+                    instance.config["RICH_MODE"] = rich
+                    await instance.info(Mock())
+                    result = send.await_args.kwargs["rich_message"] if rich else send.await_args.args[1]
+                    assert "Telethon" in result and expected in result and "HTL" not in result
+                    assert "&lt;&amp;" in result and not re.search(r"\{\w+\}", result)
+                    if rich:
+                        assert layer in result
+            instance.config["CUSTOM_MESSAGE"] = "{htl_ver}|{telethon_version}|{layer}"
+            await instance.info(Mock())
+            assert send.await_args.args[1] == f"{expected}|{expected}|{layer}"
+        finally:
+            await instance.on_unload()
+
+    asyncio.run(verify())
+
+
+def test_finfo_placeholder_audit():
+    from types import SimpleNamespace
+
+    module = load("FInfo")
+    tl = module.telethon.tl.types
+    instance = module.FInfo()
+    instance.get_prefix = lambda: "."
+    instance._client = AsyncMock()
+    instance._client.feroku_me = tl.User(123, first_name="A & B", premium=True)
+    instance._client.session = SimpleNamespace(dc_id=4)
+    instance._client.return_value = SimpleNamespace(balance=tl.StarsAmount(12, 340000000))
+    instance._fetch_json = AsyncMock(return_value=None)
+    instance._fetch_text = AsyncMock(return_value=None)
+
+    async def verify():
+        definitions = instance._placeholder_definitions()
+        values = {key: await callback({}) for key, callback, _ in definitions}
+        assert len(values) == len(definitions)
+        assert all(isinstance(value, str) for value in values.values())
+        assert values["amount_stars"] == "12.34"
+        assert values["name"] == "A &amp; B"
+        instance._client.get_me.assert_not_awaited()
+        assert values["dollars_in_rub"] == values["btc_in_rub"] == instance.strings["no_val"]
+        instance._git_info = AsyncMock(return_value={})
+        assert await instance.get_upd() == instance.strings["no_val"]
+        instance._git_info.return_value = {"ahead": 0, "behind": 4}
+        assert await instance.get_upd() == instance.strings["behind"].format(count=4)
+
+    asyncio.run(verify())
+
+
+def test_finfo_external_data():
+    module = load("FInfo")
+    instance = module.FInfo()
+
+    async def verify():
+        instance._fetch_json = AsyncMock(side_effect=[
+            {"rates": {"RUB": 100, "EUR": 0.8, "CNY": "bad"}},
+            {"nano": {"rub": 40}, "bitcoin": None},
+        ])
+        assert await instance.get_euros_in_rub() == "125.00 ₽"
+        assert await instance.get_xno_in_rub() == "40.00 ₽"
+        assert await instance.get_yuan_in_rub() == instance.strings["no_val"]
+        instance._fetch_json = AsyncMock(return_value={"current_condition": [], "data": []})
+        assert await instance.get_weather() == instance.strings["no_val"]
+        assert await instance.get_pressure() == instance.strings["no_val"]
+        assert await instance.get_cat_fact() == instance.strings["no_val"]
+        instance._fetch_json.return_value = {"text": "A <b> & B"}
+        assert await instance.get_random_fact() == "A &lt;b&gt; &amp; B"
+
+    asyncio.run(verify())

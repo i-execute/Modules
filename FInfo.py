@@ -1,7 +1,7 @@
-__version__ = (2, 0, 3)
+__version__ = (2, 0, 4)
 
 import asyncio
-import contextlib
+import math
 import getpass
 import logging
 import os
@@ -12,6 +12,7 @@ import sys
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
@@ -93,7 +94,7 @@ class FInfo(loader.Module):
             "<b>CPU  ::</b> <code>{cpu_usage}%</code>\n"
             "<b>RAM  ::</b> <code>{ram_usage}</code>\n"
             "<b>[ SOFTWARE &amp; GIT ]</b>\n"
-            "<b>PY   ::</b> <code>{py_ver} | HTL {htl_ver}</code>\n"
+            "<b>PY   ::</b> <code>{py_ver} | Telethon {telethon_version}</code>\n"
             "<b>VER  ::</b> <code>{ver}</code>\n"
             "<b>GIT  ::</b> <code>{git_branch} -&gt; {git_status}</code>\n"
             "<b>PFX  ::</b> <code>{pfx}</code>\n"
@@ -113,7 +114,7 @@ class FInfo(loader.Module):
             "</details>"
             "<details><summary><b>Software &amp; Git</b></summary>"
             "<p><b>Python:</b> <code>{py_ver}</code></p>"
-            "<p><b>Telethon:</b> <code>{htl_ver} (layer {layer})</code></p>"
+            "<p><b>Telethon:</b> <code>{telethon_version} (layer {layer})</code></p>"
             "<p><b>Version:</b> <code>{ver}</code></p>"
             "<p><b>Branch:</b> <code>{git_branch}</code> (<code>{git_status}</code>)</p>"
             "<p><b>Prefix:</b> <code>{pfx}</code></p>"
@@ -130,7 +131,11 @@ class FInfo(loader.Module):
         "no_val": "N/A",
         "no_bio": "No bio",
         "no_premium": "No Premium",
-        "up_to_date": "Up-to-date",
+        "up_to_date": "In sync with local upstream ref",
+        "behind": "Behind local upstream ref by {count}",
+        "ahead": "Ahead of local upstream ref by {count}",
+        "diverged": "Diverged from local upstream ref",
+        "modified": "Changed files: {count}",
         "clean": "clean",
     }
 
@@ -147,7 +152,7 @@ class FInfo(loader.Module):
             "<b>CPU  ::</b> <code>{cpu_usage}%</code>\n"
             "<b>RAM  ::</b> <code>{ram_usage}</code>\n"
             "<b>[ ПО &amp; GIT ]</b>\n"
-            "<b>PY   ::</b> <code>{py_ver} | HTL {htl_ver}</code>\n"
+            "<b>PY   ::</b> <code>{py_ver} | Telethon {telethon_version}</code>\n"
             "<b>VER  ::</b> <code>{ver}</code>\n"
             "<b>GIT  ::</b> <code>{git_branch} -&gt; {git_status}</code>\n"
             "<b>ПРЕФИКС  ::</b> <code>{pfx}</code>\n"
@@ -167,7 +172,7 @@ class FInfo(loader.Module):
             "</details>"
             "<details><summary><b>Программы &amp; Git</b></summary>"
             "<p><b>Python:</b> <code>{py_ver}</code></p>"
-            "<p><b>Telethon:</b> <code>{htl_ver} (слой {layer})</code></p>"
+            "<p><b>Telethon:</b> <code>{telethon_version} (слой {layer})</code></p>"
             "<p><b>Версия:</b> <code>{ver}</code></p>"
             "<p><b>Ветка:</b> <code>{git_branch}</code> (<code>{git_status}</code>)</p>"
             "<p><b>Префикс:</b> <code>{pfx}</code></p>"
@@ -186,7 +191,11 @@ class FInfo(loader.Module):
         "no_val": "Н/Д",
         "no_bio": "Нет описания",
         "no_premium": "Нет Premium",
-        "up_to_date": "Актуально",
+        "up_to_date": "Совпадает с локальной копией удалённой ветки",
+        "behind": "Отставание от локальной копии ветки: {count}",
+        "ahead": "Опережение локальной копии ветки: {count}",
+        "diverged": "История веток разошлась",
+        "modified": "Изменено файлов: {count}",
         "clean": "чисто",
     }
 
@@ -265,7 +274,6 @@ class FInfo(loader.Module):
             ),
         )
         self._cache = AsyncTTLCache(max_size=256, default_ttl=300)
-        self._full_me_cache = None
 
     async def client_ready(self, client=None, db=None):
         self._register_all_placeholders()
@@ -287,7 +295,7 @@ class FInfo(loader.Module):
             ("phone_number", self.get_phone_number, "Phone"),
             ("dc_id", self.get_dc_id, "DC ID"),
             ("amount_stars", self.get_amount_stars, "Stars balance"),
-            ("premium_check", self.get_premium_check, "Premium expiry date"),
+            ("premium_check", self.get_premium_check, "Premium status"),
             ("me", self.get_me_link, "Formatted profile link"),
             ("dollars_in_rub", self.get_dollars_in_rub, "USD → RUB"),
             ("rub_in_dollars", self.get_rub_in_dollars, "RUB → USD"),
@@ -325,8 +333,8 @@ class FInfo(loader.Module):
             ("ram_usage", self.get_ram_usage, "RAM usage"),
             ("py_ver", self.get_py_ver, "Python version"),
             ("python_version", self.get_py_ver, "Python version"),
-            ("htl_ver", self.get_htl_ver, "Telethon version"),
-            ("telethon_version", self.get_htl_ver, "Telethon version"),
+            ("htl_ver", self.get_telethon_version, "Legacy alias of telethon_version"),
+            ("telethon_version", self.get_telethon_version, "Telethon version"),
             ("layer", self.get_layer, "Telethon layer"),
             ("ver", self.get_ver, "Feroku version"),
             ("version", self.get_ver, "Feroku version"),
@@ -410,69 +418,60 @@ class FInfo(loader.Module):
         if isinstance(cached, dict):
             return cached
 
-        rates: dict[str, float] = {
-            "USD_RUB": 95.0,
-            "EUR_RUB": 102.0,
-            "CNY_RUB": 13.0,
-            "KZT_RUB": 0.19,
-            "USDT_RUB": 95.5,
-            "TON_RUB": 520.0,
-            "BTC_RUB": 6500000.0,
-            "ETH_RUB": 250000.0,
-            "XNO_RUB": 18.0,
-        }
+        def positive(value):
+            try:
+                number = float(value)
+            except (TypeError, ValueError, OverflowError):
+                return None
+            return number if math.isfinite(number) and number > 0 else None
 
-        data = await self._fetch_json("https://open.er-api.com/v6/latest/USD", timeout=4)
-        if isinstance(data, dict) and "rates" in data:
-            er = data["rates"]
-            usd_rub = float(er.get("RUB", 95.0))
-            rates["USD_RUB"] = usd_rub
-            if er.get("EUR"):
-                rates["EUR_RUB"] = usd_rub / float(er["EUR"])
-            if er.get("CNY"):
-                rates["CNY_RUB"] = usd_rub / float(er["CNY"])
-            if er.get("KZT"):
-                rates["KZT_RUB"] = usd_rub / float(er["KZT"])
-
-        crypto = await self._fetch_json(
-            "https://api.coingecko.com/api/v3/simple/price?ids=tether,the-open-network,bitcoin,ethereum,nano&vs_currencies=usd,rub",
-            timeout=4,
+        rates = {}
+        fiat, crypto = await asyncio.gather(
+            self._fetch_json("https://open.er-api.com/v6/latest/USD", timeout=4),
+            self._fetch_json(
+                "https://api.coingecko.com/api/v3/simple/price?ids=tether,the-open-network,bitcoin,ethereum,nano&vs_currencies=usd,rub",
+                timeout=4,
+            ),
         )
+        er = fiat.get("rates") if isinstance(fiat, dict) else None
+        if isinstance(er, dict) and (usd := positive(er.get("RUB"))):
+            rates["USD"] = usd
+            for symbol in ("EUR", "CNY", "KZT"):
+                if price := positive(er.get(symbol)):
+                    rates[symbol] = usd / price
         if isinstance(crypto, dict):
-            if "tether" in crypto:
-                rates["USDT_RUB"] = float(crypto["tether"].get("rub", rates["USD_RUB"]))
-            if "the-open-network" in crypto:
-                rates["TON_RUB"] = float(crypto["the-open-network"].get("rub", 500.0))
-            if "bitcoin" in crypto:
-                rates["BTC_RUB"] = float(crypto["bitcoin"].get("rub", 6000000.0))
-            if "ethereum" in crypto:
-                rates["ETH_RUB"] = float(crypto["ethereum"].get("rub", 240000.0))
-            if "nano" in crypto:
-                rates["XNO_RUB"] = float(crypto["nano"].get("rub", 18.0))
-
-        await self._cache.set("rates_dict", rates, ttl=600)
+            for coin, symbol in (("tether", "USDT"), ("the-open-network", "TON"), ("bitcoin", "BTC"),
+                                 ("ethereum", "ETH"), ("nano", "XNO")):
+                entry = crypto.get(coin)
+                if isinstance(entry, dict) and (price := positive(entry.get("rub"))):
+                    rates[symbol] = price
+        await self._cache.set("rates_dict", rates, ttl=600 if len(rates) == 9 else 30)
         return rates
 
+    async def _account(self):
+        return getattr(self._client, "feroku_me", None) or await self._client.get_me()
+
     async def _get_full_me(self):
-        if self._full_me_cache:
-            return self._full_me_cache
-        try:
-            me = getattr(self._client, "heroku_me", None) or await self._client.get_me()
-            self._full_me_cache = await self._client(GetFullUserRequest(me.id))
-        except Exception:
-            pass
-        return self._full_me_cache
+        full = await self._cache.get("full_me")
+        if full is None:
+            try:
+                me = await self._account()
+                full = await self._client(GetFullUserRequest(me.id))
+                await self._cache.set("full_me", full, ttl=60)
+            except Exception:
+                return None
+        return full
 
     async def get_username(self, data=None) -> str:
-        me = getattr(self._client, "heroku_me", None) or await self._client.get_me()
+        me = await self._account()
         return f"@{me.username}" if me and me.username else self.strings["no_val"]
 
     async def get_name(self, data=None) -> str:
-        me = getattr(self._client, "heroku_me", None) or await self._client.get_me()
+        me = await self._account()
         return utils.escape_html(me.first_name or "") if me else self.strings["no_val"]
 
     async def get_surname(self, data=None) -> str:
-        me = getattr(self._client, "heroku_me", None) or await self._client.get_me()
+        me = await self._account()
         return utils.escape_html(me.last_name or "") if me else ""
 
     async def get_bio_description(self, data=None) -> str:
@@ -481,11 +480,11 @@ class FInfo(loader.Module):
         return utils.escape_html(bio)
 
     async def get_user_id(self, data=None) -> str:
-        me = getattr(self._client, "heroku_me", None) or await self._client.get_me()
+        me = await self._account()
         return str(me.id) if me else self.strings["no_val"]
 
     async def get_phone_number(self, data=None) -> str:
-        me = getattr(self._client, "heroku_me", None) or await self._client.get_me()
+        me = await self._account()
         phone = getattr(me, "phone", None)
         return str(phone) if phone else self.strings["no_val"]
 
@@ -493,104 +492,85 @@ class FInfo(loader.Module):
         try:
             return str(self._client.session.dc_id)
         except Exception:
-            return "2"
+            return self.strings["no_val"]
 
     async def get_amount_stars(self, data=None) -> str:
         try:
             res = await self._client(GetStarsStatusRequest(peer="me"))
-            return str(getattr(res, "balance", 0))
+            balance = res.balance
+            if isinstance(balance, int):
+                return str(balance)
+            total = balance.amount * 10**9 + balance.nanos
+            whole, fraction = divmod(abs(total), 10**9)
+            return ("-" if total < 0 else "") + f"{whole}.{fraction:09d}".rstrip("0").rstrip(".")
         except Exception:
-            return "0"
+            return self.strings["no_val"]
 
     async def get_premium_check(self, data=None) -> str:
-        me = getattr(self._client, "heroku_me", None) or await self._client.get_me()
-        if not getattr(me, "premium", False):
-            return self.strings["no_premium"]
-        full = await self._get_full_me()
-        until = getattr(getattr(full, "full_user", None), "premium_until", None)
-        if until and until > time.time():
-            days_left = max(0, round((until - time.time()) / 86400))
-            dt = datetime.fromtimestamp(until).strftime("%d.%m.%Y")
-            return f"{dt} ({days_left}d left)"
-        return "Premium"
+        me = await self._account()
+        return "Premium" if getattr(me, "premium", False) else self.strings["no_premium"]
 
     async def get_me_link(self, data=None) -> str:
-        me = getattr(self._client, "heroku_me", None) or await self._client.get_me()
+        me = await self._account()
         return f'<b><a href="tg://user?id={me.id}">{utils.escape_html(get_display_name(me))}</a></b>'
 
-    async def get_dollars_in_rub(self, data=None) -> str:
+    async def _convert(self, source, target, precision, suffix):
         rates = await self._get_rates()
-        return f"{rates.get('USD_RUB', 95.0):.2f} ₽"
+        values = {"RUB": 1.0, "STAR": STAR_USD * rates.get("USD", 0), **rates}
+        if not values.get(source) or not values.get(target):
+            return self.strings["no_val"]
+        return f"{values[source] / values[target]:{precision}} {suffix}"
+
+    async def get_dollars_in_rub(self, data=None) -> str:
+        return await self._convert("USD", "RUB", ".2f", "₽")
 
     async def get_rub_in_dollars(self, data=None) -> str:
-        rates = await self._get_rates()
-        usd = rates.get("USD_RUB", 95.0)
-        return f"{1 / usd:.4f} $" if usd else "0"
+        return await self._convert("RUB", "USD", ".4f", "$")
 
     async def get_euros_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{rates.get('EUR_RUB', 102.0):.2f} ₽"
+        return await self._convert("EUR", "RUB", ".2f", "₽")
 
     async def get_rub_in_euros(self, data=None) -> str:
-        rates = await self._get_rates()
-        eur = rates.get("EUR_RUB", 102.0)
-        return f"{1 / eur:.4f} €" if eur else "0"
+        return await self._convert("RUB", "EUR", ".4f", "€")
 
     async def get_yuan_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{rates.get('CNY_RUB', 13.0):.2f} ₽"
+        return await self._convert("CNY", "RUB", ".2f", "₽")
 
     async def get_tenge_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{rates.get('KZT_RUB', 0.19):.4f} ₽"
+        return await self._convert("KZT", "RUB", ".4f", "₽")
 
     async def get_rub_in_tenge(self, data=None) -> str:
-        rates = await self._get_rates()
-        kzt = rates.get("KZT_RUB", 0.19)
-        return f"{1 / kzt:.2f} ₸" if kzt else "0"
+        return await self._convert("RUB", "KZT", ".2f", "₸")
 
     async def get_usdt_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{rates.get('USDT_RUB', rates.get('USD_RUB', 95.0)):.2f} ₽"
+        return await self._convert("USDT", "RUB", ".2f", "₽")
 
     async def get_rub_in_usdt(self, data=None) -> str:
-        rates = await self._get_rates()
-        usdt = rates.get("USDT_RUB", rates.get("USD_RUB", 95.0))
-        return f"{1 / usdt:.4f} USDT" if usdt else "0"
+        return await self._convert("RUB", "USDT", ".4f", "USDT")
 
     async def get_ton_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{rates.get('TON_RUB', 520.0):.2f} ₽"
+        return await self._convert("TON", "RUB", ".2f", "₽")
 
     async def get_rub_in_ton(self, data=None) -> str:
-        rates = await self._get_rates()
-        ton = rates.get("TON_RUB", 520.0)
-        return f"{1 / ton:.4f} TON" if ton else "0"
+        return await self._convert("RUB", "TON", ".4f", "TON")
 
     async def get_btc_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{rates.get('BTC_RUB', 6500000.0):,.0f} ₽"
+        return await self._convert("BTC", "RUB", ",.0f", "₽")
 
     async def get_eth_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{rates.get('ETH_RUB', 250000.0):,.0f} ₽"
+        return await self._convert("ETH", "RUB", ",.0f", "₽")
 
     async def get_xno_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{rates.get('XNO_RUB', 18.0):.2f} ₽"
+        return await self._convert("XNO", "RUB", ".2f", "₽")
 
     async def get_stars_in_rub(self, data=None) -> str:
-        rates = await self._get_rates()
-        return f"{STAR_USD * rates.get('USD_RUB', 95.0):.2f} ₽"
+        return await self._convert("STAR", "RUB", ".2f", "₽")
 
     async def get_stars_in_ton(self, data=None) -> str:
-        rates = await self._get_rates()
-        ton = rates.get("TON_RUB", 520.0)
-        star_rub = STAR_USD * rates.get("USD_RUB", 95.0)
-        return f"{star_rub / ton:.5f} TON" if ton else "0.006 TON"
+        return await self._convert("STAR", "TON", ".5f", "TON")
 
     async def get_stars_in_usdt(self, data=None) -> str:
-        return f"{STAR_USD:.4f} $"
+        return await self._convert("STAR", "USDT", ".4f", "USDT")
 
     async def get_host(self, data=None) -> str:
         if isinstance(data, dict):
@@ -643,11 +623,9 @@ class FInfo(loader.Module):
 
     async def get_local_ip(self, data=None) -> str:
         try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.connect(("8.8.8.8", 80))
-            ip = s.getsockname()[0]
-            s.close()
-            return ip
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(("8.8.8.8", 80))
+                return sock.getsockname()[0]
         except Exception:
             return "127.0.0.1"
 
@@ -679,40 +657,69 @@ class FInfo(loader.Module):
     async def get_py_ver(self, data=None) -> str:
         return sys.version.split()[0]
 
-    async def get_htl_ver(self, data=None) -> str:
+    async def get_telethon_version(self, data=None) -> str:
         return telethon.__version__
 
     async def get_layer(self, data=None) -> str:
-        return str(getattr(telethon.tl.alltlobjects, "LAYER", 199))
+        return str(telethon.tl.alltlobjects.LAYER)
 
     async def get_ver(self, data=None) -> str:
-        return ".".join(map(str, getattr(version, "__version__", (3, 0, 0))))
+        return ".".join(map(str, version.__version__))
+
+    @staticmethod
+    def _read_git():
+        import git
+
+        with git.Repo(Path(version.__file__).resolve().parents[1]) as repo:
+            branch = None if repo.head.is_detached else repo.active_branch
+            tracked = branch.tracking_branch() if branch else None
+            result = {
+                "hash": repo.head.commit.hexsha,
+                "branch": branch.name if branch else "HEAD",
+                "changed": len(repo.git.status("--porcelain").splitlines()),
+            }
+            if tracked and tracked.is_valid():
+                counts = repo.git.rev_list("--left-right", "--count", f"HEAD...{tracked.path}")
+                result["ahead"], result["behind"] = map(int, counts.split())
+            return result
+
+    async def _git_info(self):
+        info = await self._cache.get("git_info")
+        if info is None:
+            try:
+                info = await asyncio.to_thread(self._read_git)
+            except Exception:
+                info = {}
+            await self._cache.set("git_info", info, ttl=10)
+        return info
 
     async def get_build(self, data=None) -> str:
-        return utils.get_commit_url()
+        commit = (await self._git_info()).get("hash")
+        if not commit:
+            return self.strings["no_val"]
+        return f'<a href="https://github.com/i-execute/Feroku/commit/{commit}">#{commit[:7]}</a>'
 
     async def get_git_branch(self, data=None) -> str:
-        branch = getattr(version, "branch", "main")
-        with contextlib.suppress(Exception):
-            import git
-            with git.Repo() as repo:
-                branch = repo.active_branch.name
-        return branch
+        return utils.escape_html((await self._git_info()).get("branch", version.branch))
 
     async def get_git_status(self, data=None) -> str:
-        status = self.strings["clean"]
-        with contextlib.suppress(Exception):
-            import git
-            with git.Repo() as repo:
-                changed = len(repo.index.diff(None)) + len(repo.untracked_files)
-                if changed > 0:
-                    status = f"{changed} modified"
-        return status
+        changed = (await self._git_info()).get("changed")
+        if changed is None:
+            return self.strings["no_val"]
+        return self.strings["modified"].format(count=changed) if changed else self.strings["clean"]
 
     async def get_pfx(self, data=None) -> str:
         return utils.escape_html(self.get_prefix())
 
     async def get_upd(self, data=None) -> str:
+        info = await self._git_info()
+        if "behind" not in info:
+            return self.strings["no_val"]
+        if info["ahead"] and info["behind"]:
+            return self.strings["diverged"]
+        for key in ("ahead", "behind"):
+            if info[key]:
+                return self.strings[key].format(count=info[key])
         return self.strings["up_to_date"]
 
     async def get_uptime(self, data=None) -> str:
@@ -766,58 +773,57 @@ class FInfo(loader.Module):
             (12, 31, "Capricorn"),
         ]
         for m, d, name in zodiacs:
-            if month == m and day <= d:
+            if (month, day) <= (m, d):
                 return name
         return "Capricorn"
 
-    async def _get_weather_data(self) -> dict | None:
-        city_param = quote(str(self.config["CITY"]).strip()) if self.config["CITY"] else ""
-        return await self._fetch_json(f"https://wttr.in/{city_param}?format=j1", timeout=3)
+    def _external_text(self, obj, *keys):
+        for key in keys:
+            if isinstance(obj, dict):
+                obj = obj.get(key)
+            elif isinstance(obj, list) and key == 0 and obj:
+                obj = obj[0]
+            else:
+                return self.strings["no_val"]
+        if not isinstance(obj, (str, int, float)) or obj == "":
+            return self.strings["no_val"]
+        return escape(str(obj), quote=True)
+
+    async def _weather(self, field, suffix=""):
+        city = quote(str(self.config["CITY"] or "").strip(), safe="")
+        result = await self._fetch_json(f"https://wttr.in/{city}?format=j1", timeout=3)
+        path = ("weatherDesc", 0, "value") if field == "weatherDesc" else (field,)
+        value = self._external_text(result, "current_condition", 0, *path)
+        return value if value == self.strings["no_val"] else value + suffix
 
     async def get_weather(self, data=None) -> str:
-        w = await self._get_weather_data()
-        if isinstance(w, dict) and "current_condition" in w:
-            return w["current_condition"][0].get("weatherDesc", [{}])[0].get("value", self.strings["no_val"])
-        return self.strings["no_val"]
+        return await self._weather("weatherDesc")
 
     async def get_outdoor_temperature(self, data=None) -> str:
-        w = await self._get_weather_data()
-        if isinstance(w, dict) and "current_condition" in w:
-            return f"{w['current_condition'][0].get('temp_C', '0')}°C"
-        return self.strings["no_val"]
+        return await self._weather("temp_C", "°C")
 
     async def get_weather_and_temperature(self, data=None) -> str:
         cond = await self.get_weather()
         temp = await self.get_outdoor_temperature()
-        return f"{cond}, {temp}" if cond != self.strings["no_val"] else self.strings["no_val"]
+        return ", ".join(v for v in (cond, temp) if v != self.strings["no_val"]) or self.strings["no_val"]
 
     async def get_weather_emoji(self, data=None) -> str:
         return await self.get_weather()
 
     async def get_feels_like(self, data=None) -> str:
-        w = await self._get_weather_data()
-        if isinstance(w, dict) and "current_condition" in w:
-            return f"{w['current_condition'][0].get('FeelsLikeC', '0')}°C"
-        return self.strings["no_val"]
+        return await self._weather("FeelsLikeC", "°C")
 
     async def get_humidity(self, data=None) -> str:
-        w = await self._get_weather_data()
-        if isinstance(w, dict) and "current_condition" in w:
-            return f"{w['current_condition'][0].get('humidity', '0')}%"
-        return self.strings["no_val"]
+        return await self._weather("humidity", "%")
 
     async def get_pressure(self, data=None) -> str:
-        w = await self._get_weather_data()
-        if isinstance(w, dict) and "current_condition" in w:
-            p = float(w["current_condition"][0].get("pressure", 1013))
-            return f"{round(p * 0.750062)} mmHg"
-        return self.strings["no_val"]
+        try:
+            return f"{round(float(await self._weather('pressure')) * 0.750062)} mmHg"
+        except (ValueError, OverflowError):
+            return self.strings["no_val"]
 
     async def get_wind_speed(self, data=None) -> str:
-        w = await self._get_weather_data()
-        if isinstance(w, dict) and "current_condition" in w:
-            return f"{w['current_condition'][0].get('windspeedKmph', '0')} km/h"
-        return self.strings["no_val"]
+        return await self._weather("windspeedKmph", " km/h")
 
     async def get_my_crypto_address(self, data=None) -> str:
         return str(self.config["MY_CRYPTO_ADDRESS"]) or self.strings["no_val"]
@@ -852,26 +858,28 @@ class FInfo(loader.Module):
 
     async def get_random_fact(self, data=None) -> str:
         fact = await self._fetch_json("https://uselessfacts.jsph.pl/random.json?language=en", timeout=3)
-        return fact.get("text", self.strings["no_val"]) if isinstance(fact, dict) else self.strings["no_val"]
+        return self._external_text(fact, "text")
 
     async def get_quote(self, data=None) -> str:
         q = await self._fetch_json("https://api.quotable.io/random", timeout=3)
-        return f"«{q.get('content')}» - {q.get('author')}" if isinstance(q, dict) and "content" in q else self.strings["no_val"]
+        content = self._external_text(q, "content")
+        author = self._external_text(q, "author")
+        return f"«{content}» - {author}" if content != self.strings["no_val"] else content
 
     async def get_joke(self, data=None) -> str:
         return await self.get_random_fact()
 
     async def get_advice(self, data=None) -> str:
         adv = await self._fetch_json("https://api.adviceslip.com/advice", timeout=3)
-        return adv.get("slip", {}).get("advice", self.strings["no_val"]) if isinstance(adv, dict) else self.strings["no_val"]
+        return self._external_text(adv, "slip", "advice")
 
     async def get_cat_fact(self, data=None) -> str:
         cat = await self._fetch_json("https://meowfacts.herokuapp.com/", timeout=3)
-        return cat.get("data", [self.strings["no_val"]])[0] if isinstance(cat, dict) else self.strings["no_val"]
+        return self._external_text(cat, "data", 0)
 
     async def get_kanye_quote(self, data=None) -> str:
         kanye = await self._fetch_json("https://api.kanye.rest/", timeout=3)
-        return kanye.get("quote", self.strings["no_val"]) if isinstance(kanye, dict) else self.strings["no_val"]
+        return self._external_text(kanye, "quote")
 
     async def get_affirmation(self, data=None) -> str:
         return await self.get_advice()
@@ -882,8 +890,8 @@ class FInfo(loader.Module):
     )
     async def info(self, message: Message):
         """Show Feroku runtime, status bar and placeholders."""
-        await utils.answer(message, self.strings["fetching"])
         start = time.perf_counter()
+        await utils.answer(message, self.strings["fetching"])
         banner_raw = str(self.config["BANNER_URL"]).strip() if self.config["BANNER_URL"] else ""
         rich = bool(self.config["RICH_MODE"])
 
@@ -895,9 +903,8 @@ class FInfo(loader.Module):
             "uptime": utils.formatted_uptime(),
         }
         data = await utils.get_placeholders(data, template)
-        data["ping"] = str(round((time.perf_counter() - start) * 1000, 2))
         if "{img}" in template:
-            data["img"] = f'<figure><img src="{utils.escape_html(banner_raw)}"/></figure>' if banner_raw else ""
+            data["img"] = f'<figure><img src="{escape(banner_raw, quote=True)}"/></figure>' if banner_raw else ""
 
         def repl(match):
             key = match.group(1)
