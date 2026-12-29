@@ -2,8 +2,9 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 11)
+__version__ = (1, 2, 12)
 # meta developer: Execute_forge.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/MetaBanner.jpeg
 
 import asyncio
 import importlib

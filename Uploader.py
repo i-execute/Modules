@@ -2,8 +2,9 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 9)
+__version__ = (1, 5, 10)
 # meta developer: I_execute.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Uploader/MetaBanner.jpeg
 
 import os
 import json

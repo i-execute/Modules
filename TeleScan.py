@@ -2,8 +2,9 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 5)
+__version__ = (2, 0, 6)
 # meta developer: Execute_forge.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/TeleScan/MetaBanner.jpeg
 
 import io
 import json

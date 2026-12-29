@@ -2,8 +2,9 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 8, 8)
+__version__ = (1, 8, 9)
 # meta developer: Execute_forge.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/NetTester/MetaBanner.jpeg
 
 import secrets
 import os

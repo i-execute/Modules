@@ -1,4 +1,5 @@
-__version__ = (2, 0, 5)
+__version__ = (2, 0, 6)
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/FInfo/MetaBanner.jpeg
 
 import asyncio
 import math

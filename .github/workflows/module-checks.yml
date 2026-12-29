@@ -13,10 +13,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install ruff==0.11.13 telethon==1.46.0 "rlottie-python[full]"
+      - run: python -m pip install ruff==0.11.13 telethon==1.46.0 pillow "rlottie-python[full]"
       - run: python -m ruff check --select F401,F821 *.py
       - run: python -m unittest discover -s tests -p test_token_dump_security.py
       - run: python -m unittest discover -s tests -p test_topic_rich.py
+      - run: python -m unittest discover -s tests -p test_module_artwork.py
       - run: python -m unittest discover -s tests -p test_rich_controls.py
       - run: python -m unittest discover -s tests -p test_inlinedl_controls.py
       - run: python -m unittest discover -s tests -p test_grabber_rich_buttons.py

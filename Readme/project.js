@@ -54,16 +54,23 @@ function findBanner(root, mod) {
 }
 
 function withBanners(root, catalog) {
-  return (catalog || []).map((m) => Object.assign({}, m, { banner: findBanner(root, m) }));
+  return (catalog || []).map((m) => {
+    const banner = findBanner(root, m);
+    const original = banner && path.posix.join(path.posix.dirname(banner), "Origin.jpeg");
+    return Object.assign({}, m, {
+      banner,
+      original: original && fs.existsSync(path.join(root, original)) ? original : null
+    });
+  });
 }
 
 function project(catalog) {
   const n = (catalog || []).length;
   return {
     name: "Modules",
-    subtitle: "Heroku userbot modules · Telethon · .dlm · .addrepo",
+    subtitle: "Execute Forge · Feroku userbot modules",
     version: String(n),
-    chips: ["Python 3.10+", "Telethon", "Heroku", n + " modules"],
+    chips: ["Python 3.10+", "Telethon", "Feroku", n + " modules"],
     icon: "code",
     repo: "https://github.com/i-execute/Modules",
     logo: "Storage/Modules.PNG"
@@ -80,34 +87,33 @@ function sections(cfg, catalog, R) {
       { alt: "Modules", label: "Modules", msg: String(n), color: "5862c4", labelColor: "3c4279" }
     ]},
     { type: "image", key: "logo", width: 96, center: true, alt: "Modules logo" },
-    { type: "image", key: "hero", width: 840, center: true, alt: "Modules — Heroku userbot modules" },
+    { type: "image", key: "hero", width: 840, center: true, alt: "Execute Forge modules for Feroku" },
     { type: "block", key: "intro", body: [
-      { type: "p", text: "A collection of modules for [Heroku](https://github.com/coddrago/Heroku), a Telethon-based Telegram userbot. VPN, media and session tools, Minecraft world conversion, downloaders, Telegram utilities — some are written up below, the rest live in the catalog." }
+      { type: "p", text: "A collection of tools for [Feroku](https://github.com/i-execute/Feroku), a Telegram userbot built on Telethon. Browse the cards below for media tools, chat management, system monitoring and more." }
     ]},
-    { type: "block", key: "features", title: "Features", body: [
-      { type: "p", text: "Every module installs the same way. Use Heroku's `.dlm` with a raw link, add this repository once with `.addrepo` and install by name, or pull the whole set with `.dlmall`." },
+    { type: "block", key: "features", title: "Using the gallery", body: [
       { type: "ul", items: [
-        "Raw install: `.dlm` plus a `raw/main/Name.py` URL (blob links work too)",
-        "After `.addrepo`, install by name — `.dlm Robber`",
-        "`.dlmall` installs every module from this repository"
+        "Select a module name to read its Python source.",
+        "Open a card to view the full banner. The Original link opens earlier artwork where available.",
+        "Each module folder in Storage includes separate images for loading and reloading."
       ]}
     ]},
     { type: "block", key: "install", title: "Installation", body: [
-      { type: "p", text: "Replace the filename with the module you want. After `.addrepo`, names work without the full URL:" }
+      { type: "p", text: "Use the first command to install directly, or add this repository to Installer and use the module name." }
     ]},
     { type: "code", lang: "bash", text:
-      ".dlm https://github.com/i-execute/Modules/raw/main/Robber.py\n" +
-      ".addrepo https://raw.githubusercontent.com/i-execute/Modules/main\n" +
-      ".dlm Robber\n" +
-      ".dlmall" },
+      ".dlm https://raw.githubusercontent.com/i-execute/Modules/main/Note.py\n" +
+      ".cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main\n" +
+      ".dlm Note" },
     { type: "block", key: "shots", title: "Modules", body: [
-      { type: "p", text: "Every module with a Storage banner is below. The rest are in the catalog." }
+      { type: "p", text: "Execute Forge collection · " + n + " modules" }
     ]},
     { type: "gallery", key: "gallery", items: (catalog || []).filter((m) => m.banner).map((m) => ({
       name: m.name,
       version: m.version,
       file: m.file,
       src: m.banner,
+      original: m.original,
       summary: m.summary || ""
     })) },
     { type: "block", key: "more", title: "Other interesting modules", body: [

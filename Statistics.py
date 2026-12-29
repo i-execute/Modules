@@ -2,8 +2,9 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 6, 6)
+__version__ = (3, 6, 7)
 # meta developer: Execute_forge.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Statistics/MetaBanner.jpeg
 
 import shutil
 import asyncio

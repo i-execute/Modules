@@ -480,10 +480,11 @@
           function gCell(it) {
             if (!it) return '<td width="50%"></td>';
             var href = it.file || (it.name + ".py");
-            var cap = "<strong>" + esc(it.name) + "</strong>" + (it.version ? " · v" + esc(it.version) : "");
+            var cap = '<a href="' + esc(href) + '"><strong>' + esc(it.name) + '</strong></a>' + (it.version ? " · v" + esc(it.version) : "");
+            if (it.original) cap += ' · <a href="' + esc(it.original) + '">Original</a>';
             return '<td width="50%" valign="top" align="center">' +
               "<p>" + cap + "</p>\n" +
-              '  <a href="' + href + '"><img src="' + it.src + '" alt="' + esc(it.name) + '" width="400"></a></td>';
+              '  <a href="' + esc(it.src) + '"><img src="' + esc(it.src) + '" alt="' + esc(it.name) + '" width="400"></a></td>';
           }
           for (var gi = 0; gi < gItems.length; gi += 2) {
             rows.push("  <tr>\n    " + gCell(gItems[gi]) + "\n    " + gCell(gItems[gi + 1]) + "\n  </tr>");

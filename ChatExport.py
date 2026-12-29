@@ -1,4 +1,5 @@
-__version__ = (1, 1, 1)
+__version__ = (1, 1, 2)
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ChatExport/MetaBanner.jpeg
 
 import asyncio
 import base64

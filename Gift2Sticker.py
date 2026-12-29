@@ -2,8 +2,9 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 7)
+__version__ = (1, 1, 8)
 # meta developer: Execute_forge.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Gift2Sticker/MetaBanner.jpeg
 
 from telethon.tl.types import Message
 from telethon.tl.functions.payments import GetUniqueStarGiftRequest, GetSavedStarGiftsRequest, GetStarGiftsRequest

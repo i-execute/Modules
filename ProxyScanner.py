@@ -2,8 +2,9 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 8)
+__version__ = (2, 0, 9)
 # meta developer: Execute_forge.t.me
+# meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ProxyScanner/MetaBanner.jpeg
 
 import secrets
 import shutil
