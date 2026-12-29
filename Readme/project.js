@@ -73,41 +73,26 @@ function project(catalog) {
     chips: ["Python 3.10+", "Telethon", "Feroku", n + " modules"],
     icon: "code",
     repo: "https://github.com/i-execute/Modules",
-    logo: "Storage/Modules.PNG"
+    logo: "Storage/execute-forge.svg"
   };
 }
 
 function sections(cfg, catalog, R) {
   const n = (catalog || []).length;
   return [
-    { type: "badges", items: [
-      { alt: "Telegram", label: "Telegram", msg: "@I_execute", color: "545a92", labelColor: "3c4279", logo: "telegram", href: "https://t.me/I_execute" },
-      { alt: "Python", label: "Python", msg: "3.10+", color: "5862c4", labelColor: "3c4279", logo: "python" },
-      { alt: "Telethon", label: "Powered by", msg: "Telethon", color: "545a92", labelColor: "3c4279" },
-      { alt: "Modules", label: "Modules", msg: String(n), color: "5862c4", labelColor: "3c4279" }
-    ]},
-    { type: "image", key: "logo", width: 96, center: true, alt: "Modules logo" },
-    { type: "image", key: "hero", width: 840, center: true, alt: "Execute Forge modules for Feroku" },
-    { type: "block", key: "intro", body: [
-      { type: "p", text: "A collection of tools for [Feroku](https://github.com/i-execute/Feroku), a Telegram userbot built on Telethon. Browse the cards below for media tools, chat management, system monitoring and more." }
-    ]},
-    { type: "block", key: "features", title: "Using the gallery", body: [
-      { type: "ul", items: [
-        "Select a module name to read its Python source.",
-        "Open a card to view the full banner. The Original link opens earlier artwork where available.",
-        "Each module folder in Storage includes separate images for loading and reloading."
-      ]}
-    ]},
-    { type: "block", key: "install", title: "Installation", body: [
-      { type: "p", text: "Use the first command to install directly, or add this repository to Installer and use the module name." }
-    ]},
-    { type: "code", lang: "bash", text:
-      ".dlm https://raw.githubusercontent.com/i-execute/Modules/main/Note.py\n" +
-      ".cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main\n" +
-      ".dlm Note" },
-    { type: "block", key: "shots", title: "Modules", body: [
-      { type: "p", text: "Execute Forge collection · " + n + " modules" }
-    ]},
+    { type: "image", key: "hero", width: 840, center: true, alt: "Execute Forge · " + n + " Telegram modules for Feroku" },
+    { type: "navigation", items: [
+      { key: "feroku", title: "Feroku", href: "https://github.com/i-execute/Feroku/tree/develop" },
+      { key: "gallery", title: "Gallery", href: "#gallery" },
+      { key: "telegram", title: "Telegram", href: "https://t.me/Execute_forge" }
+    ] },
+    { type: "h2", text: "Installation" },
+    { type: "p", text: "Install one module by URL. Review its source first. Modules run with access to your Telegram account." },
+    { type: "code", lang: "text", text: ".dlm https://raw.githubusercontent.com/i-execute/Modules/main/Note.py" },
+    { type: "p", text: "To install by name, register the repository once. If you already have repositories in Installer, append the URL in .cfg to keep them." },
+    { type: "code", lang: "text", text: ".cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main\n.dlm Note" },
+    { type: "h2", text: "Gallery" },
+    { type: "p", text: "Select a name for the Python source, a banner for the full image or **Original** for the earlier artwork." },
     { type: "gallery", key: "gallery", items: (catalog || []).filter((m) => m.banner).map((m) => ({
       name: m.name,
       version: m.version,
@@ -116,20 +101,13 @@ function sections(cfg, catalog, R) {
       original: m.original,
       summary: m.summary || ""
     })) },
-    { type: "block", key: "more", title: "Other interesting modules", body: [
-      { type: "ul", items: [
-        "**Chunker** — Minecraft Bedrock ←→ Java world conversion via a Chunker CLI instance on your VPS",
-        "**InlineDL** — inline downloader for Instagram, TikTok, Pinterest and more",
-        "**ShorBot** — demonstration of Shor's quantum factorization via Telegram Bot API rich messages",
-        "**NFTChecker** — check Telegram NFT gifts on the blockchain"
-      ]}
-    ]},
+    { type: "raw", text: "<details><summary>All modules and versions</summary>" },
     { type: "catalog", key: "catalog", title: "All modules", items: catalog || [] },
-    { type: "block", key: "contrib", title: "Contributing", body: [
-      { type: "p", text: "Pull requests are welcome. For major changes, open an issue first or contact me in Telegram via comments in [@Execute_forge](https://t.me/Execute_forge). You can suggest a module idea — star the repository first." }
-    ]},
+    { type: "raw", text: "</details>" },
+    { type: "h2", text: "Contributing" },
+    { type: "p", text: "Pull requests are welcome. For larger changes, open an issue first or share your idea in the comments on [Execute Forge](https://t.me/Execute_forge)." },
+    { type: "raw", text: '<p align="center"><a href="#gallery">Back to gallery</a> · <a href="https://github.com/i-execute/Modules/issues">Report an issue</a> · <a href="https://t.me/I_execute">Contact i-execute</a></p>' },
     { type: "image", key: "wave", width: 840, center: true, alt: "" },
-    { type: "raw", text: '<p align="center"><a href="https://github.com/i-execute/Modules">github.com/i-execute/Modules</a></p>' },
     { type: "raw", text: '<p align="center"><strong>CopyLeft 2026</strong></p>' }
   ];
 }

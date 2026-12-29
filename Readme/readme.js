@@ -1,9 +1,9 @@
 
 (function (root, factory) {
   if (typeof module === "object" && module.exports)
-    module.exports = factory(require("./todo-svg.js"));
-  else root.ReadmeCards = factory(root.TodoSvg);
-})(typeof self !== "undefined" ? self : this, function (T) {
+    module.exports = factory(require("./todo-svg.js"), require("./forge.js"));
+  else root.ReadmeCards = factory(root.TodoSvg, root.Forge);
+})(typeof self !== "undefined" ? self : this, function (T, Forge) {
   "use strict";
 
   var W = 840;
@@ -339,63 +339,8 @@
   }
 
   function heroSvg(theme, opts) {
-    opts = opts || {};
-    theme = theme === "dark" ? "dark" : "light";
-    var t = T.PALETTES[theme];
-    var uid = opts.uid || "h" + Math.random().toString(36).slice(2, 8);
-    var p = opts.project || {};
-    var name = p.name || "README";
-    var subtitle = p.subtitle || "";
-    var version = p.version != null ? String(p.version) : "";
-    var chips = p.chips || [];
-    var iconName = p.icon || "code";
-    var chipY = 156;
-    var H = 236;
-    var placed = [];
-    var x = 28;
-    chips.forEach(function (c, i) {
-      var w = Math.ceil(est(c, 14, 600) + 28);
-      if (x > 28 && x + w > W - 28) {
-        chipY += 40;
-        x = 28;
-        H = Math.max(H, chipY + 32 + 28);
-      }
-      placed.push({ x: x, y: chipY, label: c, i: i, w: w });
-      x += w + 8;
-    });
-    var s = svgOpen(uid, H, name + (subtitle ? " — " + subtitle : ""));
-    s += '<clipPath id="' + uid + '-c"><rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32"/></clipPath>';
-    s += '<g clip-path="url(#' + uid + '-c)">';
-    var heroStroke = theme === "light" ? ' stroke="' + t.outlineVariant + '" stroke-width="1.5"' : "";
-    s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32" fill="' + t.surfaceContainer + '"' + heroStroke + "/>";
-    s += deco("flower", 790, 8, 0.55, t.primaryContainer, "spin");
-    s += deco("sunny", 818, 200, 0.55, t.secondaryContainer, "spin-r");
-    s += deco("clover", 700, 200, 0.7, t.tertiaryContainer, "spin");
-    s += "</g>";
-    s += blob(28, 32, 48, t.primaryContainer, iconName, t.onPrimaryContainer);
-    s += text(90, 72, name, { size: 44, weight: 700, fill: t.onSurface, cls: "up", delay: 0.05 });
-    if (subtitle) {
-      s += text(90, 110, ellipsize(subtitle, 24, 500, W - 120), {
-        size: 24, weight: 500, fill: t.onSurfaceVariant, cls: "up", delay: 0.15
-      });
-    }
-    placed.forEach(function (c) {
-      var r = chip(c.x, c.y, c.label, {
-        fill: c.i === 0 ? t.primaryContainer : t.secondaryContainer,
-        textFill: c.i === 0 ? t.onPrimaryContainer : t.onSecondaryContainer,
-        delay: 0.35 + c.i * 0.08
-      });
-      s += r.svg;
-    });
-    if (version) {
-      var vLabel = /^v/i.test(version) ? version : version;
-      var vc = chip(W - 28 - Math.ceil(est(vLabel, 14, 600) + 28), 32, vLabel, {
-        fill: t.primaryContainer, textFill: t.onPrimaryContainer, delay: 0.25
-      });
-      s += vc.svg;
-    }
-    s += "</svg>";
-    return s;
+    const { project = {}, uid = "forge" } = opts || {};
+    return Forge.header(theme, project.version, uid, styleBlock());
   }
 
   function waveSvg(theme, opts) {
@@ -450,11 +395,21 @@
     return '<img src="' + pair + '" alt="' + esc(alt) + '" width="840">';
   }
 
+  function navigation(items, embed) {
+    return '<p align="center">' + items.map(({key, href, title}) => {
+      const src = theme => embed
+        ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(Forge.link(theme, key, title))
+        : `Storage/link-${key}-${theme}.svg`;
+      return `<a href="${esc(href)}"><picture><source media="(prefers-color-scheme: dark)" srcset="${src("dark")}"><img src="${src("light")}" width="31%" alt="${esc(title)}"></picture></a>`;
+    }).join(" ") + "</p>";
+  }
+
   function toMd(sec, imgs) {
     imgs = imgs || {};
     var out = [];
     sec.forEach(function (s) {
       switch (s.type) {
+        case "navigation": out.push(navigation(s.items, false)); break;
         case "badges":
           out.push('<p align="center">\n  ' + s.items.map(function (b) {
             var img = '<img src="' + shieldsUrl(b) + '" alt="' + esc(b.alt) + '">';
@@ -483,8 +438,8 @@
             var cap = '<a href="' + esc(href) + '"><strong>' + esc(it.name) + '</strong></a>' + (it.version ? " · v" + esc(it.version) : "");
             if (it.original) cap += ' · <a href="' + esc(it.original) + '">Original</a>';
             return '<td width="50%" valign="top" align="center">' +
-              "<p>" + cap + "</p>\n" +
-              '  <a href="' + esc(it.src) + '"><img src="' + esc(it.src) + '" alt="' + esc(it.name) + '" width="400"></a></td>';
+              '<a href="' + esc(it.src) + '"><img src="' + esc(it.src) + '" alt="' + esc(it.name) + '" width="400"></a>' +
+              "<br>" + cap + "</td>";
           }
           for (var gi = 0; gi < gItems.length; gi += 2) {
             rows.push("  <tr>\n    " + gCell(gItems[gi]) + "\n    " + gCell(gItems[gi + 1]) + "\n  </tr>");
@@ -536,6 +491,7 @@
     var out = [];
     sec.forEach(function (s) {
       switch (s.type) {
+        case "navigation": out.push(navigation(s.items, true)); break;
         case "badges":
           out.push('<div class="rmd-badges">' + s.items.map(badgeHtml).join("") + "</div>");
           break;
@@ -558,7 +514,7 @@
           out.push(pairHtml("rmd-img", "max-width:840px", bL, bD));
           break;
         }
-        case "h2": out.push("<h2>" + inlineHtml(s.text) + "</h2>"); break;
+        case "h2": out.push('<h2 id="' + esc(s.text.toLowerCase()) + '">' + inlineHtml(s.text) + "</h2>"); break;
         case "p": out.push("<p" + (s.center ? ' class="rmd-center"' : "") + ">" + inlineHtml(s.text) + "</p>"); break;
         case "raw": out.push(s.text.replace(/align="center"/g, 'class="rmd-center"')); break;
         case "ul": out.push("<ul>" + s.items.map(function (i) { return "<li>" + inlineHtml(i) + "</li>"; }).join("") + "</ul>"); break;
@@ -569,8 +525,11 @@
           function hCell(it) {
             if (!it) return "<td></td>";
             var src = (inline && (inline["banner-" + it.name] || inline["banner-" + it.file])) || it.src;
-            var cap = esc(it.name) + (it.version ? ' <span>v' + esc(it.version) + "</span>" : "");
-            return '<td><div class="mod-name">' + cap + '</div><img src="' + src + '" alt="' + esc(it.name) + '"></td>';
+            const link = file => "https://github.com/i-execute/Modules/blob/main/" + esc(file);
+            let cap = '<a href="' + link(it.file) + '">' + esc(it.name) + '</a>';
+            if (it.version) cap += ' <span>v' + esc(it.version) + '</span>';
+            if (it.original) cap += ' · <a href="' + link(it.original) + '">Original</a>';
+            return '<td><a href="' + link(it.src) + '"><img src="' + src + '" alt="' + esc(it.name) + '"></a><div class="mod-name">' + cap + '</div></td>';
           }
           for (var hi = 0; hi < hItems.length; hi += 2) {
             hRows.push("<tr>" + hCell(hItems[hi]) + hCell(hItems[hi + 1]) + "</tr>");

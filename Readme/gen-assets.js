@@ -9,8 +9,7 @@ const GEN_DIR = __dirname;
 const IN_REPO = fs.existsSync(path.join(ROOT, ".git"));
 const OUT_DIR = IN_REPO ? ROOT : path.join(ROOT, "modules-readme");
 const HTML_DIR = process.env.README_HTML_DIR || "";
-const LOGO_NAME = "Modules.PNG";
-const LOGO_SRC = path.join(OUT_DIR, "Storage", LOGO_NAME);
+const Forge = require("./forge.js");
 
 globalThis.__TODO_ASSETS__ = JSON.parse(
   fs.readFileSync(path.join(GEN_DIR, "build-assets.json"), "utf8")
@@ -44,12 +43,18 @@ for (const th of ["light", "dark"]) {
 
 const secs = P.sections(cfg, catalog, R);
 const imgs = {
-  logo: "Storage/" + LOGO_NAME,
   hero: ["Storage/hero-light.svg", "Storage/hero-dark.svg"],
   wave: ["Storage/wave-light.svg", "Storage/wave-dark.svg"]
 };
 
 for (const s of secs) {
+  if (s.type === "navigation") {
+    for (const item of s.items) {
+      for (const th of ["light", "dark"]) {
+        writeSvg(`link-${item.key}-${th}.svg`, Forge.link(th, item.key, item.title));
+      }
+    }
+  }
   if (s.type !== "block" && s.type !== "catalog") continue;
   for (const th of ["light", "dark"]) {
     const svg = s.type === "catalog"
@@ -63,7 +68,7 @@ for (const s of secs) {
     : ["Storage/block-" + s.key + "-light.svg", "Storage/block-" + s.key + "-dark.svg"];
 }
 
-if (fs.existsSync(LOGO_SRC)) written.push("Storage/" + LOGO_NAME + " (logo)");
+writeSvg("execute-forge.svg", Forge.logo());
 
 const md = R.toMd(secs, imgs);
 fs.writeFileSync(path.join(OUT_DIR, "README.md"), md);
@@ -108,11 +113,8 @@ function loadBannerUris() {
 }
 
 function buildPages() {
-  if (!fs.existsSync(LOGO_SRC)) return null;
-  const logoData = "data:image/png;base64," + fs.readFileSync(LOGO_SRC).toString("base64");
   const bannerUris = loadBannerUris();
   const inline = {
-    logoLight: '<img src="' + logoData + '" alt="Modules logo">',
     heroLight: R.heroSvg("light", { uid: "phl" }),
     heroDark: R.heroSvg("dark", { uid: "phd" }),
     todoLight: T.render(cfg, { theme: "light", variant: "pro", uid: "ptl" }),
