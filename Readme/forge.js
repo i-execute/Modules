@@ -5,8 +5,8 @@
   "use strict";
 
   const group = (t, content) => `<g transform="${t}">${content}</g>`;
-  function mark(id, animated = true) {
-    const samples = animated ? Array.from({length: 41}, (_,i) => i/40) : [0];
+  function mark(id, animated = true, steps = 40) {
+    const samples = animated ? Array.from({length: steps+1}, (_,i) => i/steps) : [0];
     const clamp = x => Math.max(0, Math.min(1, x));
     const poses = samples.map(t => {
       const yaw = .51 + .14 * Math.sin(2*Math.PI*t);
@@ -34,7 +34,7 @@
         const transforms = planes.map(frame=>frame[j].map(v=>+v.toFixed(4)).join(","));
         const width=j===0?1.84*d:w, height=j===1?1.84*d:h;
         const color=["#403773","#211e45",i===2?"#655b9b":"#aea3e2"][j];
-        if(animated) css+=`@keyframes ${name}{${transforms.map((v,k)=>`${k*2.5}%{transform:matrix(${v})}`).join("")}}`;
+        if(animated) css+=`@keyframes ${name}{${transforms.map((v,k)=>`${k*100/steps}%{transform:matrix(${v})}`).join("")}}`;
         const outline=i===3 ? "M20 17.8V35.2 M20 52.8V88H0V0H20.2" : `M-.25 0H${w}V${h}H-.25`;
         const glow=animated && j===2 ? `<path class="rim" d="${outline}" stroke="#edeaff" fill="none" stroke-width="1.7"/>`:"";
         return `<g transform="matrix(${transforms[0]})" ${animated?`style="animation:${name} 3.75s linear infinite"`:""}><rect width="${width}" height="${height}" fill="${color}" stroke="${color}" stroke-width=".28"/>${glow}</g>`;
@@ -87,9 +87,6 @@
     const accent = dark ? "#b3a5ed" : "#63579c";
     const label = (x, y, str, size, weight, color, attrs = "") =>
       `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" ${attrs}>${str}</text>`;
-    const dots = Array.from({ length: 60 }, (_, i) =>
-      group(`rotate(${i * 6})`, `<path d="M0 -88v${i % 5 ? 2 : 6}" stroke="${accent}" stroke-width="1.5"/>`),
-    ).join("");
     const chips = [
       ["Python 3.10+", 137],
       ["Telethon", 105],
@@ -110,15 +107,14 @@
     const assembly = group(
       "translate(692 120)",
       `<circle r="101" fill="${dark ? "#0c1534" : "#dadffc"}"/>` +
-        dots +
         gear(0, 0, 20, accent) +
         gear(82.52, -59.95, 10, muted, true, 18) +
         gear(-82.52, 59.95, 10, muted, true, 18) +
         '<circle r="50" fill="#070d21"/>' +
-        group("scale(.59)", mark(id)),
+        group("scale(.59)", mark(id,true,10)),
     );
     return (
-      `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="240" viewBox="0 0 840 240" role="img" aria-label="Execute Forge, ${count} modules for Feroku"><title>Execute Forge</title><style>${font}${motion}</style><rect width="840" height="240" rx="34" fill="${bg}"/>` +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="240" viewBox="0 0 840 240" role="img" aria-label="Execute Forge, ${count} modules for Feroku"><title>Execute Forge</title><style>text{font-family:system-ui,sans-serif}.mono{font-family:monospace}${motion}</style><rect width="840" height="240" rx="34" fill="${bg}"/>` +
       label(38, 45, "I-EXECUTE / MODULES", 15, 700, accent, 'class="mono" letter-spacing="2"') +
       label(34, 107, "Execute Forge", 58, 800, ink, 'letter-spacing="-2"') +
       label(37, 143, "Telegram modules for Feroku", 24, 500, muted) +

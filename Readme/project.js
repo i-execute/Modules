@@ -92,13 +92,12 @@ function sections(cfg, catalog, R) {
     { type: "block", key: "repository", title: "Install by name", body: [{ type: "p", text: "Register this repository once. If Installer already lists other repositories, append the URL in .cfg to keep them." }] },
     { type: "code", lang: "text", text: ".cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main\n.dlm Note" },
     { type: "raw", text: '<a name="gallery"></a>' },
-    { type: "block", key: "browse", title: "Gallery", body: [{ type: "p", text: "Tap a banner for the full image. Source opens the Python file. Original shows the earlier artwork." }] },
+    { type: "block", key: "browse", title: "Gallery", body: [{ type: "p", text: "Open a banner at full size or select Source to review the module code." }] },
     { type: "gallery", key: "gallery", items: (catalog || []).filter((m) => m.banner).map((m) => ({
       name: m.name,
       version: m.version,
       file: m.file,
       src: m.banner,
-      original: m.original,
       summary: m.summary || ""
     })) },
     { type: "block", key: "contribute", title: "Contributing", body: [{ type: "p", text: "Pull requests are welcome. For larger changes, open an issue or discuss your idea on Execute Forge first." }] },

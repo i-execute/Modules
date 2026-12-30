@@ -78,9 +78,10 @@ function button(key, label, width = 196, soft = false) {
   writeSvg("Cards/" + key + ".svg", `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="54" viewBox="0 0 ${width} 54"><rect x="1" y="1" width="${width-2}" height="52" rx="16" fill="${bg}" stroke="#858fc7"/><text x="50%" y="34" text-anchor="middle" fill="${fg}" font-family="Arial,sans-serif" font-size="20" font-weight="bold">${label}</text></svg>`);
 }
 for (const m of catalog) {
-  button(m.file.slice(0,-3), "Source" + (m.version ? "  v" + m.version : ""));
+  const version = m.version ? "v" + m.version : "";
+  writeSvg("Cards/" + m.file.slice(0,-3) + ".svg", `<svg xmlns="http://www.w3.org/2000/svg" width="216" height="70" viewBox="0 0 216 70"><rect x="2" y="10" width="212" height="52" rx="26" fill="#303963"/><g text-anchor="middle" font-family="Arial,sans-serif" font-size="22"><text x="58" y="44" font-weight="bold" fill="#eef1ff">Source</text><text x="159" y="44" fill="#c9d5f5">${version}</text></g></svg>`);
 }
-button("original", "Original", 128, true);
+
 button("back", "Gallery");
 button("issues", "Report an issue");
 button("contact", "Contact");

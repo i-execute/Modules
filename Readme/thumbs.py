@@ -8,5 +8,5 @@ for module in root.glob("*.py"):
     banner = root / "Storage" / module.stem / "MetaBanner.jpeg"
     if banner.exists():
         with Image.open(banner) as image:
-            image.thumbnail((720, 360), Image.Resampling.LANCZOS)
-            image.convert("RGB").save(out / (module.stem + ".jpg"), quality=87, optimize=True, progressive=True, subsampling=0)
+            image.thumbnail((840, 420), Image.Resampling.LANCZOS)
+            image.convert("RGB").save(out / (module.stem + ".jpg"), quality=91, optimize=True, progressive=True, subsampling=0)

@@ -439,11 +439,10 @@
             var href = it.file || (it.name + ".py");
             const stem = esc(href.replace(/\.py$/, ""));
             const base = "Storage/Cards/" + stem;
-            const source = '<a href="' + esc(href) + '"><img src="' + base + '.svg" width="58%" alt="Source v' + esc(it.version) + '"></a>';
-            const original = it.original ? ' <a href="' + esc(it.original) + '"><img src="Storage/Cards/original.svg" width="38%" alt="Original"></a>' : "";
+            const source = '<a href="' + esc(href) + '"><img src="' + base + '.svg" width="53%" alt="Source v' + esc(it.version) + '"></a>';
             return '<td width="50%" valign="top" align="center">' +
               '<a href="' + esc(it.src) + '"><img src="' + base + '.jpg" alt="' + esc(it.name) + '" width="100%"></a><br>' +
-              source + original + "</td>";
+              source + "</td>";
           }
           for (var gi = 0; gi < gItems.length; gi += 2) {
             rows.push("  <tr>\n    " + gCell(gItems[gi]) + "\n    " + gCell(gItems[gi + 1]) + "\n  </tr>");
@@ -530,9 +529,8 @@
             if (!it) return "<td></td>";
             var src = (inline && (inline["banner-" + it.name] || inline["banner-" + it.file])) || it.src;
             const link = file => "https://github.com/i-execute/Modules/blob/main/" + esc(file);
-            let cap = '<a href="' + link(it.file) + '">' + esc(it.name) + '</a>';
+            let cap = '<a href="' + link(it.file) + '">Source' + '</a>';
             if (it.version) cap += ' <span>v' + esc(it.version) + '</span>';
-            if (it.original) cap += ' · <a href="' + link(it.original) + '">Original</a>';
             return '<td><a href="' + link(it.src) + '"><img src="' + src + '" alt="' + esc(it.name) + '"></a><div class="mod-name">' + cap + '</div></td>';
           }
           for (var hi = 0; hi < hItems.length; hi += 2) {
