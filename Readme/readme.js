@@ -291,7 +291,9 @@
   function catalogSvg(items, theme, opts) {
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
-    var pal = T.PALETTES[theme];
+    var pal = theme === "dark"
+      ? {surfaceContainer:"#070d21",outlineVariant:"#273366",tertiaryContainer:"#242759",secondaryContainer:"#383c76",onSurface:"#e4eaff",primaryContainer:"#282d63",onPrimaryContainer:"#d2dbf9",primary:"#c1b4f4"}
+      : {surfaceContainer:"#ecedff",outlineVariant:"#bfc8ef",tertiaryContainer:"#d5d9fa",secondaryContainer:"#dadffc",onSurface:"#0c1534",primaryContainer:"#d5d9fa",onPrimaryContainer:"#242759",primary:"#554986"};
     var uid = opts.uid || "c" + Math.random().toString(36).slice(2, 8);
     var title = opts.title || "All modules";
     var PAD = 44;
@@ -346,7 +348,7 @@
   function waveSvg(theme, opts) {
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
-    var t = T.PALETTES[theme];
+    var t = {primary:theme === "dark" ? "#b3a5ed" : "#63579c"};
     var uid = opts.uid || "w" + Math.random().toString(36).slice(2, 8);
     var pts = [];
     for (var i = 0; i <= W + 96; i += 4)

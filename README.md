@@ -24,7 +24,7 @@ To install by name, register the repository once. If you already have repositori
 
 ## Gallery
 
-Select a name for the Python source, a banner for the full image or **Original** for the earlier artwork.
+Open a module name for its Python source or a banner for the full image. **Original** opens the earlier artwork.
 
 <table width="100%">
   <tr>
@@ -185,4 +185,4 @@ Pull requests are welcome. For larger changes, open an issue first or share your
   </picture>
 </p>
 
-<p align="center"><strong>CopyLeft 2026</strong></p>
+<p align="center"><strong>CopyLeft 2026</strong> · <a href="Storage/execute-forge.svg">Execute Forge</a> · <a href="Readme/Lucide-LICENSE.txt">Lucide icons</a></p>

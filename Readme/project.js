@@ -92,7 +92,7 @@ function sections(cfg, catalog, R) {
     { type: "p", text: "To install by name, register the repository once. If you already have repositories in Installer, append the URL in .cfg to keep them." },
     { type: "code", lang: "text", text: ".cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main\n.dlm Note" },
     { type: "h2", text: "Gallery" },
-    { type: "p", text: "Select a name for the Python source, a banner for the full image or **Original** for the earlier artwork." },
+    { type: "p", text: "Open a module name for its Python source or a banner for the full image. **Original** opens the earlier artwork." },
     { type: "gallery", key: "gallery", items: (catalog || []).filter((m) => m.banner).map((m) => ({
       name: m.name,
       version: m.version,
@@ -108,7 +108,7 @@ function sections(cfg, catalog, R) {
     { type: "p", text: "Pull requests are welcome. For larger changes, open an issue first or share your idea in the comments on [Execute Forge](https://t.me/Execute_forge)." },
     { type: "raw", text: '<p align="center"><a href="#gallery">Back to gallery</a> · <a href="https://github.com/i-execute/Modules/issues">Report an issue</a> · <a href="https://t.me/I_execute">Contact i-execute</a></p>' },
     { type: "image", key: "wave", width: 840, center: true, alt: "" },
-    { type: "raw", text: '<p align="center"><strong>CopyLeft 2026</strong></p>' }
+    { type: "raw", text: '<p align="center"><strong>CopyLeft 2026</strong> · <a href="Storage/execute-forge.svg">Execute Forge</a> · <a href="Readme/Lucide-LICENSE.txt">Lucide icons</a></p>' }
   ];
 }
 

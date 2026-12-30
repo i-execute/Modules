@@ -4,64 +4,43 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const path = (d, fill) => `<path d="${d}" fill="${fill}"/>`;
   const group = (t, content) => `<g transform="${t}">${content}</g>`;
-  const paint = (id, name) => `url(#${id}-${name})`;
-
-  function metals(id) {
-    return Object.entries({
-      ice: ["#ffffff", "#d2dbf9", "#a7b7e2"],
-      top: ["#e3eaff", "#aabdfc", "#7e8fcd"],
-      edge: ["#91a7ff", "#5f71bb", "#383c76"],
-      side: ["#5f71bb", "#313f89", "#17275a"],
-    })
-      .map(
-        ([name, colors]) =>
-          `<linearGradient id="${id}-${name}" x2="0.35" y2="1">${colors.map((c, i) => `<stop offset="${i / 2}" stop-color="${c}"/>`).join("")}</linearGradient>`,
-      )
-      .join("");
-  }
-
-  function mark(id) {
-    const face = (d, name) => path(d, paint(id, name));
-    const planes = [
-      ["bottom", face("M0 66H72V82H0Z", "edge")],
-      ["shelf", face("M0 0H72V44H0Z", "side")],
-      ["middle", face("M0 0H59V44H0Z", "top")],
-      ["side", face("M0 0H44V82H0Z", "side") + path("M9 23 34 37V44L9 58V48L24 40 9 33Z", "#d2dbf9")],
-      ["top", face("M0 0H72V44H0Z", "top")],
-      ["front", face("M0 0H72V17H18V32H59V49H18V82H0Z", "ice") + path("M0 0H72L0 1.5Z", "#ffffff")],
-    ];
-    const frames = Array.from({ length: 17 }, (_, i) => {
-      const t = (Math.PI * i) / 8;
-      const yaw = 0.64 + 0.24 * Math.sin(t);
-      const pitch = 0.46 + 0.09 * Math.cos(t);
-      const a = Math.cos(yaw),
-        b = Math.sin(yaw);
-      const c = Math.sin(pitch),
-        d = Math.cos(pitch);
-      const x = 53 - 36 * a + 22 * b;
-      const y = 55 + 36 * b * c + 22 * a * c - 41 * d;
-      const front = [a, -b * c, 0, d, x, y];
-      const top = [a, -b * c, b, a * c, x - 44 * b, y - 44 * a * c];
-      const shelf = (h) => [...top.slice(0, 5), top[5] + h * d];
-      return {
-        top,
-        front,
-        bottom: front,
-        side: [b, a * c, 0, d, top[4], top[5]],
-        middle: shelf(32),
-        shelf: shelf(66),
-      };
+  function mark(id, animated = true) {
+    const samples = animated ? Array.from({length: 41}, (_,i) => i/40) : [0];
+    const clamp = x => Math.max(0, Math.min(1, x));
+    const poses = samples.map(t => {
+      const yaw = .51 + .14 * Math.sin(2*Math.PI*t);
+      const step = (3.75*t-.875)/2.1;
+      const p = clamp((step-.11)/.285);
+      const split = p**3*(10+p*(-15+6*p))*(1-clamp((step-.46)/.29)**3);
+      return {sin:Math.sin(yaw),cos:Math.cos(yaw),lift:8*Math.sin(Math.PI*t)**2,split};
     });
-    return planes
-      .map(([key, shape]) => {
-        const name = id + "-" + key;
-        const matrices = frames.map((frame) => frame[key].map((v) => +v.toFixed(4)).join(","));
-        const steps = matrices.map((m, i) => `${i * 6.25}%{transform:matrix(${m})}`).join("");
-        return `<style>@keyframes ${name}{${steps}}</style><g transform="matrix(${matrices[0]})" style="animation:${name} 8s linear infinite">${shape}</g>`;
-      })
-      .join("");
+    const blocks = [
+      [-22,-44,0,63,18,22,11,-13,0],
+      [-22,-9,0,47,18,22,24,0,14],
+      [-22,26,-9,63,18,13,11,13,-15],
+      [-42,-44,0,20,88,22,-10,0,0]
+    ];
+    let css = "";
+    const pieces = blocks.map(([x,y,z,w,h,d,dx,dy,dz],i) => {
+      const planes = poses.map(({sin,cos,lift,split})=>{
+        const X=x+dx*split, Y=y+dy*split-lift, Z=(z+d+dz*split)*.92;
+        const u=X*cos+Z*sin, v=Y*Math.cos(.48)+(X*sin-Z*cos)*Math.sin(.48);
+        const a=sin*Math.sin(.48), b=Math.cos(.48), c=cos*Math.sin(.48);
+        return [[-sin,c,0,b,u,v],[cos,a,-sin,c,u,v+h*b],[cos,a,0,b,u,v]];
+      });
+      return [0,1,2].map(j=>{
+        const name = `${id}-b${i}-p${j}`;
+        const transforms = planes.map(frame=>frame[j].map(v=>+v.toFixed(4)).join(","));
+        const width=j===0?1.84*d:w, height=j===1?1.84*d:h;
+        const color=["#403773","#211e45",i===2?"#655b9b":"#aea3e2"][j];
+        if(animated) css+=`@keyframes ${name}{${transforms.map((v,k)=>`${k*2.5}%{transform:matrix(${v})}`).join("")}}`;
+        const outline=i===3 ? "M20 17.8V35.2 M20 52.8V88H0V0H20.2" : `M-.25 0H${w}V${h}H-.25`;
+        const glow=animated && j===2 ? `<path class="rim" d="${outline}" stroke="#edeaff" fill="none" stroke-width="1.7"/>`:"";
+        return `<g transform="matrix(${transforms[0]})" ${animated?`style="animation:${name} 3.75s linear infinite"`:""}><rect width="${width}" height="${height}" fill="${color}" stroke="${color}" stroke-width=".28"/>${glow}</g>`;
+      }).join("");
+    }).join("");
+    return (animated?`<style>${css}</style>`:"")+pieces;
   }
 
   function gear(x, y, teeth, color, reverse = false, phase = 0) {
@@ -94,25 +73,18 @@
     );
   }
 
-  const motion = `@keyframes turn{to{transform:rotate(360deg)}}@keyframes drift{50%{transform:translateY(-5px)}}@keyframes pulse{50%{opacity:.28;transform:scale(.62)}}.float{animation:drift 4s ease-in-out infinite}.shine{animation:pulse 4s ease-in-out infinite}@media(prefers-reduced-motion:reduce){svg *{animation:none!important}}`;
-
-  function star(x, y, s, c) {
-    return group(
-      `translate(${x} ${y}) scale(${s})`,
-      '<g class="shine">' + path("M0 -12Q1 -1 10 0Q1 1 0 12Q-1 1 -10 0Q-1 -1 0 -12", c) + "</g>",
-    );
-  }
+  const motion = `@keyframes turn{to{transform:rotate(360deg)}}@keyframes edge{0%,64%,78%,100%{opacity:0}65%{opacity:1}69%{opacity:.42}}.rim{opacity:0;animation:edge 3.75s linear infinite;filter:drop-shadow(0 0 2px #917aff)}@media(prefers-reduced-motion:reduce){svg *{animation:none!important}}`;
 
   function logo() {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="Execute Forge"><title>Execute Forge</title><style>${motion}</style><defs>${metals("ef")}</defs><rect width="160" height="160" rx="38" fill="#080f23"/>${group("translate(27 25)", '<g class="float">' + mark("ef") + "</g>")}${star(130, 31, 0.74, "#d2dbf9")}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-80 -80 160 160" role="img" aria-label="Execute Forge"><title>Execute Forge</title><style>${motion}</style><rect x="-80" y="-80" width="160" height="160" rx="36" fill="#060a1a"/>${mark("ef")}</svg>`;
   }
 
   function header(theme, count, id, font) {
     const dark = theme === "dark";
-    const bg = dark ? "#080f23" : "#e4eaff";
+    const bg = dark ? "#070d21" : "#ecedff";
     const ink = dark ? "#eef2ff" : "#0c1534";
-    const muted = dark ? "#a7b7e2" : "#383c76";
-    const accent = dark ? "#91a7ff" : "#4f569c";
+    const muted = dark ? "#aebfee" : "#383c76";
+    const accent = dark ? "#b3a5ed" : "#63579c";
     const label = (x, y, str, size, weight, color, attrs = "") =>
       `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${color}" ${attrs}>${str}</text>`;
     const dots = Array.from({ length: 60 }, (_, i) =>
@@ -128,7 +100,7 @@
       .map(([name, w]) => {
         const svg = group(
           `translate(${left} 172)`,
-          `<rect width="${w}" height="36" rx="13" fill="${dark ? "#223267" : "#cad5fb"}"/>` +
+          `<rect width="${w}" height="36" rx="13" fill="${dark ? "#282d63" : "#d5d9fa"}"/>` +
             label(w / 2, 24, name, 16, 650, ink, 'text-anchor="middle"'),
         );
         left += w + 10;
@@ -137,32 +109,28 @@
       .join("");
     const assembly = group(
       "translate(692 120)",
-      `<circle r="101" fill="${dark ? "#0c1534" : "#d2dbf9"}"/>` +
+      `<circle r="101" fill="${dark ? "#0c1534" : "#dadffc"}"/>` +
         dots +
         gear(0, 0, 20, accent) +
         gear(82.52, -59.95, 10, muted, true, 18) +
         gear(-82.52, 59.95, 10, muted, true, 18) +
-        '<circle r="50" fill="#080f23"/>' +
-        group("translate(-36 -36) scale(.68)", '<g class="float">' + mark(id) + "</g>"),
+        '<circle r="50" fill="#070d21"/>' +
+        group("scale(.59)", mark(id)),
     );
     return (
-      `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="240" viewBox="0 0 840 240" role="img" aria-label="Execute Forge, ${count} modules for Feroku"><title>Execute Forge</title><style>${font}${motion}</style><defs>${metals(id)}</defs><rect width="840" height="240" rx="34" fill="${bg}"/>` +
-      label(38, 45, ">_  I-EXECUTE / MODULES", 15, 700, accent, 'class="mono" letter-spacing="2"') +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="240" viewBox="0 0 840 240" role="img" aria-label="Execute Forge, ${count} modules for Feroku"><title>Execute Forge</title><style>${font}${motion}</style><rect width="840" height="240" rx="34" fill="${bg}"/>` +
+      label(38, 45, "I-EXECUTE / MODULES", 15, 700, accent, 'class="mono" letter-spacing="2"') +
       label(34, 107, "Execute Forge", 58, 800, ink, 'letter-spacing="-2"') +
       label(37, 143, "Telegram modules for Feroku", 24, 500, muted) +
       tags +
       assembly +
-      star(575, 63, 1.3, accent) +
-      star(556, 83, 0.55, muted) +
-      star(790, 182, 1.15, accent) +
-      star(755, 208, 0.64, muted) +
       "</svg>"
     );
   }
 
   function link(theme, key, title) {
-    const bg = theme === "dark" ? "#17275a" : "#d2dbf9";
-    const fg = theme === "dark" ? "#e4eaff" : "#17275a";
+    const bg = theme === "dark" ? "#242759" : "#dadffc";
+    const fg = theme === "dark" ? "#ecedff" : "#242759";
     const icons = {
       feroku: "M8 5 1 12l7 7M16 5l7 7-7 7M14 2l-4 20",
       gallery: "M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z",
@@ -172,5 +140,5 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="${title}"><title>${title}</title><rect width="264" height="56" rx="20" fill="${bg}"/><circle cx="31" cy="28" r="20" fill="${fg}" opacity=".085"/><g stroke="${fg}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(19 16)" d="${icons[key]}"/><path opacity=".8" d="${arrow}"/></g><text x="64" y="35" font-family="Arial,sans-serif" font-size="20" font-weight="600" fill="${fg}">${title}</text></svg>`;
   }
 
-  return { logo, header, link };
+  return { logo, header, link, mark };
 });
