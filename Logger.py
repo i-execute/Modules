@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 12)
+__version__ = (3, 2, 13)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Logger/MetaBanner.jpeg
 
@@ -263,6 +263,8 @@ class Logger(loader.Module):
             await self._send_topic_rich(chat_id, text, image_url=url)
         except Exception as exc:
             logger.error("[Logger] Failed to send greeting: %s", type(exc).__name__)
+        else:
+            return True
 
     async def _send_topic_rich(self, chat_id, text, image_url=None):
         return await _retry_topic_send(
@@ -276,10 +278,10 @@ class Logger(loader.Module):
         self._owner = await self._client.get_me()
         self._owner_usernames = set(self._get_all_usernames(self._owner))
 
-        self._asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
 
         if not self._asset_channel:
-            logger.warning("[Logger] heroku.forums channel_id not found in DB, logging will be disabled.")
+            logger.warning("[Logger] forum channel_id not found in DB, logging will be disabled.")
             return
 
         try:
@@ -308,12 +310,12 @@ class Logger(loader.Module):
         if already_greeted:
             await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
         else:
-            self.set(greeting_key, True)
-            await self._send_with_preview(
+            if await self._send_with_preview(
                 chat_id,
                 self.strings["greeting"].format(**values),
                 is_greeting=True,
-            )
+            ):
+                self.set(greeting_key, True)
 
     async def _refresh_logger_topic(self):
         self._logger_topic = await utils.asset_forum_topic(

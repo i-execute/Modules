@@ -3,6 +3,8 @@ name: Render README
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "27 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -22,10 +24,18 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: node Readme/gen-assets.js
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/cards"
+          "$RUNNER_TEMP/cards/bin/pip" install Pillow==11.3.0
+          "$RUNNER_TEMP/cards/bin/python" Readme/thumbs.py
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stars=$(gh api "repos/$GITHUB_REPOSITORY" --jq .stargazers_count)
+          REPO_STARS="$stars" node Readme/gen-assets.js
       - name: Publish README and graphics
         run: |
-          git add README.md Storage/*.svg
+          git add README.md Storage/*.svg Storage/Cards
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -70,6 +70,26 @@ for (const s of secs) {
 
 writeSvg("execute-forge.svg", Forge.logo());
 
+const cards = path.join(out, "Cards");
+fs.mkdirSync(cards, {recursive: true});
+function button(key, label, width = 196, soft = false) {
+  const bg = soft ? "#d6dcfa" : "#232c58";
+  const fg = soft ? "#192044" : "#f1f3ff";
+  writeSvg("Cards/" + key + ".svg", `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="54" viewBox="0 0 ${width} 54"><rect x="1" y="1" width="${width-2}" height="52" rx="16" fill="${bg}" stroke="#858fc7"/><text x="50%" y="34" text-anchor="middle" fill="${fg}" font-family="Arial,sans-serif" font-size="20" font-weight="bold">${label}</text></svg>`);
+}
+for (const m of catalog) {
+  button(m.file.slice(0,-3), "Source" + (m.version ? "  v" + m.version : ""));
+}
+button("original", "Original", 128, true);
+button("back", "Gallery");
+button("issues", "Report an issue");
+button("contact", "Contact");
+button("forge", "CopyLeft 2026 · EF", 230, true);
+button("license", "Lucide icons", 230, true);
+if (/^\d+$/.test(process.env.REPO_STARS || "")) {
+  button("stars", "GitHub stars · " + process.env.REPO_STARS, 230, true);
+}
+
 const md = R.toMd(secs, imgs);
 fs.writeFileSync(path.join(OUT_DIR, "README.md"), md);
 

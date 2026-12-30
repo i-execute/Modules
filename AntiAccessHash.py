@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 9)
+__version__ = (1, 1, 10)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
 
@@ -249,9 +249,9 @@ class AntiAccessHash(loader.Module):
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
-        self._asset_channel = db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = db.get("feroku.forums", "channel_id", None) or db.get("heroku.forums", "channel_id", None)
         if not self._asset_channel:
-            logger.warning("[AntiAccessHash] heroku.forums channel_id not found in DB, module works without topic logs")
+            logger.warning("[AntiAccessHash] forum channel_id not found in DB, module works without topic logs")
             return
         try:
             self._topic = await utils.asset_forum_topic(
@@ -280,8 +280,8 @@ class AntiAccessHash(loader.Module):
         if already_greeted:
             await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
         else:
-            self.set(greeting_key, True)
-            await self._send_with_preview(chat_id, self.strings["greeting"].format(**values), is_greeting=True)
+            if await self._send_with_preview(chat_id, self.strings["greeting"].format(**values), is_greeting=True):
+                self.set(greeting_key, True)
 
     def _stats(self):
         return dict(self.get("stats", {}) or {})
@@ -527,6 +527,8 @@ class AntiAccessHash(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def _send_log(self, text: str):
         if not self._topic or not self._asset_channel:

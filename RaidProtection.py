@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 7, 9)
+__version__ = (2, 7, 10)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/MetaBanner.jpeg
 
@@ -50,6 +50,35 @@ async def _retry_topic_send(send, refresh):
     except Exception:
         await refresh()
         return await send()
+
+
+async def _migrate_topic(client, db, peer):
+    from telethon.tl.functions.messages import GetForumTopicsRequest
+
+    old, title = "Raid Logs", "RaidProtection"
+    group = await client.get_entity(peer)
+    cache = db.pointer("feroku.forums", "forums_cache", {})
+    if cache.get(group.title, {}).get(title):
+        return
+    result = await client(GetForumTopicsRequest(
+        peer=group, q=title[:4], offset_date=None, offset_id=0, offset_topic=0, limit=100,
+    ))
+    topics = {getattr(item, "title", None): item.id for item in result.topics}
+    if title in topics:
+        topic_id = topics[title]
+    elif old in topics:
+        topic_id = topics[old]
+        await client(EditForumTopicRequest(peer=group, topic_id=topic_id, title=title))
+    else:
+        return
+    for key in {group.title, "feroku-userbot", "heroku-userbot", "ataraxia-userbot"}:
+        entries = dict(cache.get(key, {}))
+        if key not in (group.title, "feroku-userbot") and entries.get(old) != topic_id:
+            continue
+        if entries.get(old) == topic_id:
+            entries.pop(old)
+        entries[title] = topic_id
+        cache[key] = entries
 
 
 async def _apply_topic_icon(client, peer, topic, icon_id):
@@ -477,11 +506,12 @@ class RaidProtection(loader.Module):
                 if not cid:
                     return
                 self._asset_channel = cid
+                await _migrate_topic(self._client, self._db, self._asset_channel)
                 self._storage_topic = await utils.asset_forum_topic(
                     self._client,
                     self._db,
                     cid,
-                    "Raid Logs",
+                    "RaidProtection",
                     description="Raid protection logs.",
                     icon_emoji_id=5386654279341747455,
                 )
@@ -533,7 +563,7 @@ class RaidProtection(loader.Module):
                 asyncio.ensure_future(self._guard_safe_start(username))
 
         cid = self._asset_channel_id()
-        if cid and self._storage_topic and not self._logs:
+        if cid and self._storage_topic:
             greet_key = f"rp_greeted_{cid}_{self._storage_topic.id}"
             already = self.get(greet_key, False)
             values = {
@@ -544,8 +574,8 @@ class RaidProtection(loader.Module):
             if already:
                 await self._send_with_preview(self.strings["reloaded"].format(**values))
             else:
-                self.set(greet_key, True)
-                await self._send_with_preview(self.strings["greeting_first"].format(**values), is_greeting=True)
+                if await self._send_with_preview(self.strings["greeting_first"].format(**values), is_greeting=True):
+                    self.set(greet_key, True)
 
     async def _send_with_preview(self, text, is_greeting=False):
         cid = self._asset_channel_id()
@@ -561,6 +591,8 @@ class RaidProtection(loader.Module):
             self._pause_logs(exc)
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def on_unload(self):
         if self._sender_task:
@@ -579,7 +611,7 @@ class RaidProtection(loader.Module):
         if not self._storage_topic or self._asset_channel != self._get_asset_channel():
             await self._ensure_log_topic()
         if not self._storage_topic:
-            raise RuntimeError("Raid Logs unavailable")
+            raise RuntimeError("RaidProtection unavailable")
 
         async def send(client):
             peer = self._asset_channel_id()
@@ -606,7 +638,7 @@ class RaidProtection(loader.Module):
                 logger.warning("[RaidProtection] Bot delivery failed: %s", type(exc).__name__)
                 await self._ensure_log_topic()
                 if not self._storage_topic:
-                    raise RuntimeError("Raid Logs unavailable") from exc
+                    raise RuntimeError("RaidProtection unavailable") from exc
         try:
             return await send(self._client)
         except FloodError:

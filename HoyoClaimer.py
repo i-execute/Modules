@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 12)
+__version__ = (1, 2, 13)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/MetaBanner.jpeg
 
@@ -710,7 +710,6 @@ class HoyoClaimer(loader.Module):
         auto = self.strings["auto_on" if self.config["AUTO_CLAIM"] else "auto_off"]
         is_greeting = not self.get(key, False)
         if is_greeting:
-            self.set(key, True)
             text = self._s(
                 "greeting",
                 version=".".join(map(str, __version__)),
@@ -728,7 +727,8 @@ class HoyoClaimer(loader.Module):
                 tz=self._tz_name(),
                 next=self._next_text(),
             )
-        await self._send_with_preview(channel, topic_id, text, is_greeting=is_greeting)
+        if await self._send_with_preview(channel, topic_id, text, is_greeting=is_greeting) and is_greeting:
+            self.set(key, True)
 
     async def _send_with_preview(self, channel, topic_id, text, is_greeting=False):
         image_url = GREETING_MEDIA_URL if is_greeting else RELOAD_BANNER
@@ -739,6 +739,8 @@ class HoyoClaimer(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     def _s(self, key, **kwargs):
         try:
@@ -753,7 +755,7 @@ class HoyoClaimer(loader.Module):
         return getattr(self.inline, "_bot_client", None) or self.inline.bot.client
 
     def _asset_channel(self):
-        cid = self._db.get("heroku.forums", "channel_id", None)
+        cid = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
         if not cid:
             return None
         cid = abs(int(cid))

@@ -437,11 +437,13 @@
           function gCell(it) {
             if (!it) return '<td width="50%"></td>';
             var href = it.file || (it.name + ".py");
-            var cap = '<a href="' + esc(href) + '"><strong>' + esc(it.name) + '</strong></a>' + (it.version ? " · v" + esc(it.version) : "");
-            if (it.original) cap += ' · <a href="' + esc(it.original) + '">Original</a>';
+            const stem = esc(href.replace(/\.py$/, ""));
+            const base = "Storage/Cards/" + stem;
+            const source = '<a href="' + esc(href) + '"><img src="' + base + '.svg" width="58%" alt="Source v' + esc(it.version) + '"></a>';
+            const original = it.original ? ' <a href="' + esc(it.original) + '"><img src="Storage/Cards/original.svg" width="38%" alt="Original"></a>' : "";
             return '<td width="50%" valign="top" align="center">' +
-              '<a href="' + esc(it.src) + '"><img src="' + esc(it.src) + '" alt="' + esc(it.name) + '" width="400"></a>' +
-              "<br>" + cap + "</td>";
+              '<a href="' + esc(it.src) + '"><img src="' + base + '.jpg" alt="' + esc(it.name) + '" width="100%"></a><br>' +
+              source + original + "</td>";
           }
           for (var gi = 0; gi < gItems.length; gi += 2) {
             rows.push("  <tr>\n    " + gCell(gItems[gi]) + "\n    " + gCell(gItems[gi + 1]) + "\n  </tr>");

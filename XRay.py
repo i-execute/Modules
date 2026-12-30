@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 3, 13)
+__version__ = (7, 3, 14)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/XRay/MetaBanner.jpeg
 
@@ -1298,7 +1298,7 @@ class XRay(loader.Module):
 
         self._users = self._db.get("XR", "users", {})
         self._external_ip = await self._detect_external_ip()
-        self._asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
 
         if self._asset_channel:
             await self._ensure_logger_topic()
@@ -1349,12 +1349,12 @@ class XRay(loader.Module):
             if already_greeted:
                 await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
             else:
-                self.set(greeting_key, True)
-                await self._send_with_preview(
+                if await self._send_with_preview(
                     chat_id,
                     self.strings["greeting"].format(**values),
                     is_greeting=True,
-                )
+                ):
+                    self.set(greeting_key, True)
 
     async def _send_with_preview(self, chat_id, text, is_greeting=False):
         image_url = GREETING_MEDIA_URL if is_greeting else RELOADING_MEDIA_URL
@@ -1365,6 +1365,8 @@ class XRay(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def _ensure_logger_topic(self):
         if not self._asset_channel:

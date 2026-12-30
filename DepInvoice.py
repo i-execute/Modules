@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 7)
+__version__ = (2, 0, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
 
@@ -270,7 +270,7 @@ class DepInvoice(loader.Module):
             )
             logger.info("[DepInvoice] Payment handler registered on bot client")
 
-        self._asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
 
         if self._asset_channel:
             try:
@@ -301,12 +301,12 @@ class DepInvoice(loader.Module):
             if already_greeted:
                 await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
             else:
-                self.set(greeting_key, True)
-                await self._send_with_preview(
+                if await self._send_with_preview(
                     chat_id,
                     self.strings["greeting"].format(**values),
                     is_greeting=True,
-                )
+                ):
+                    self.set(greeting_key, True)
 
     async def _refresh_invoice_topic(self):
         self._logger_topic = await utils.asset_forum_topic(
@@ -328,6 +328,8 @@ class DepInvoice(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def on_unload(self):
         if self._payment_handler and hasattr(self, "inline") and hasattr(self.inline, "_bot_client"):

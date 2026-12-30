@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 13)
+__version__ = (1, 2, 14)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/WebDeployer/MetaBanner.jpeg
 
@@ -836,7 +836,7 @@ class WebDeployer(loader.Module):
         self._site_task = None
         self._site_heal_attempts = {}
         self._site_down_notified = set()
-        self._asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
         if self._asset_channel:
             try:
                 self._logger_topic = await utils.asset_forum_topic(
@@ -865,12 +865,12 @@ class WebDeployer(loader.Module):
             if already_greeted:
                 await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
             else:
-                self.set(greeting_key, True)
-                await self._send_with_preview(
+                if await self._send_with_preview(
                     chat_id,
                     self.strings["greeting"].format(**values),
                     is_greeting=True,
-                )
+                ):
+                    self.set(greeting_key, True)
 
 
     async def _refresh_webdeployer_topic(self):
@@ -893,6 +893,8 @@ class WebDeployer(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def _notify(self, text: str):
         if not self._logger_topic or not self._asset_channel:

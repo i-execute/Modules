@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 12)
+__version__ = (3, 5, 13)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
 
@@ -619,7 +619,7 @@ class Robber(loader.Module):
         return _tmp_file(self._tmp, name)
 
     def _asset_channel(self):
-        cid = self._db.get("heroku.forums", "channel_id", None)
+        cid = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
         if not cid:
             return None
         cid = abs(int(cid))
@@ -671,6 +671,8 @@ class Robber(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def _notify_ready(self):
         await asyncio.sleep(2)
@@ -702,9 +704,9 @@ class Robber(loader.Module):
             text = self.strings["reloaded"].format(**values)
             await self._send_with_preview(chat_id, topic_id, text)
         else:
-            self.set(greet_key, True)
             text = self.strings["greeting_first"].format(**values)
-            await self._send_with_preview(chat_id, topic_id, text, is_greeting=True)
+            if await self._send_with_preview(chat_id, topic_id, text, is_greeting=True):
+                self.set(greet_key, True)
 
     def _ffmpeg_bin(self):
         if self._ffmpeg and os.path.exists(self._ffmpeg):

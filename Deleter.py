@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 12)
+__version__ = (2, 10, 13)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/MetaBanner.jpeg
 
@@ -552,10 +552,10 @@ class Deleter(loader.Module):
         self._report_task = asyncio.ensure_future(self._report_worker())
         self._purge_log_task = asyncio.ensure_future(self._purge_log_flusher())
 
-        self._asset_channel = db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = db.get("feroku.forums", "channel_id", None) or db.get("heroku.forums", "channel_id", None)
 
         if not self._asset_channel:
-            logger.warning("[Deleter] heroku.forums channel_id not found in DB, attempting create new one...")
+            logger.warning("[Deleter] forum channel_id not found in DB, attempting create new one...")
             return
 
         try:
@@ -584,12 +584,12 @@ class Deleter(loader.Module):
         if already_greeted:
             await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
         else:
-            self.set(greeting_key, True)
-            await self._send_with_preview(
+            if await self._send_with_preview(
                 chat_id,
                 self.strings["greeting"].format(**values),
                 is_greeting=True,
-            )
+            ):
+                self.set(greeting_key, True)
 
     async def _refresh_deleter_topic(self):
         self._deleter_topic = await utils.asset_forum_topic(
@@ -611,6 +611,8 @@ class Deleter(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def _send_log(self, text: str):
         if not self._deleter_topic or not self._asset_channel:

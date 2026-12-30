@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 26)
+__version__ = (4, 2, 27)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -1243,11 +1243,11 @@ class Grabber(loader.Module):
 
     async def _get_grabber_topic_id(self, fresh=False):
         try:
-            forums_cache = self._db.get("heroku.forums", "forums_cache", {})
-            tid = forums_cache.get("heroku-userbot", {}).get("Grabber")
-            if tid and not fresh:
-                return tid
-            asset_channel = self._db.get("heroku.forums", "channel_id", None)
+            if not fresh:
+                tid = await utils.get_topic_id(self._db, "Grabber")
+                if tid:
+                    return tid
+            asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
             if not asset_channel:
                 return None
             topic = await utils.asset_forum_topic(
@@ -1267,7 +1267,7 @@ class Grabber(loader.Module):
     async def _log_to_topic(self, text):
         if not self._grabber_topic_id:
             return
-        asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
         if not asset_channel:
             return
         try:
@@ -1320,7 +1320,7 @@ class Grabber(loader.Module):
         self._grabber_topic_id = await self._get_grabber_topic_id()
 
         if self._grabber_topic_id:
-            asset_channel = self._db.get("heroku.forums", "channel_id", None)
+            asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
             if asset_channel:
                 chat_id = int(f"-100{asset_channel}")
                 if not autostart_ok:
@@ -1345,12 +1345,12 @@ class Grabber(loader.Module):
                 if already_greeted:
                     await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
                 else:
-                    self.set(greeting_key, True)
-                    await self._send_with_preview(
+                    if await self._send_with_preview(
                         chat_id,
                         self.strings["greeting"].format(**values),
                         is_greeting=True,
-                    )
+                    ):
+                        self.set(greeting_key, True)
 
 
     async def _send_with_preview(self, chat_id, text, is_greeting=False):
@@ -1362,6 +1362,8 @@ class Grabber(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def _check_deps(self):
         deps = {"yt-dlp": "yt_dlp",
@@ -1928,7 +1930,7 @@ class Grabber(loader.Module):
         )
         await self._bot.start(bot_token=tkn)
 
-        asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
         if asset_channel:
             try:
                 me = await self._client.get_me()
@@ -3002,7 +3004,7 @@ print(json.dumps(["file", out[0]]), flush=True)
             )
             return None
 
-        asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
         if not asset_channel or not self._grabber_topic_id:
             await self._send_bot_panel(
                 chat_id, self.strings["relay_missing"],

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (5, 0, 14)
+__version__ = (5, 0, 15)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Note/MetaBanner.jpeg
 
@@ -37,6 +37,35 @@ async def _retry_topic_send(send, refresh):
     except Exception:
         await refresh()
         return await send()
+
+
+async def _migrate_topic(client, db, peer):
+    from telethon.tl.functions.messages import GetForumTopicsRequest
+
+    old, title = "Note Storage", "Note"
+    group = await client.get_entity(peer)
+    cache = db.pointer("feroku.forums", "forums_cache", {})
+    if cache.get(group.title, {}).get(title):
+        return
+    result = await client(GetForumTopicsRequest(
+        peer=group, q=title[:4], offset_date=None, offset_id=0, offset_topic=0, limit=100,
+    ))
+    topics = {getattr(item, "title", None): item.id for item in result.topics}
+    if title in topics:
+        topic_id = topics[title]
+    elif old in topics:
+        topic_id = topics[old]
+        await client(EditForumTopicRequest(peer=group, topic_id=topic_id, title=title))
+    else:
+        return
+    for key in {group.title, "feroku-userbot", "heroku-userbot", "ataraxia-userbot"}:
+        entries = dict(cache.get(key, {}))
+        if key not in (group.title, "feroku-userbot") and entries.get(old) != topic_id:
+            continue
+        if entries.get(old) == topic_id:
+            entries.pop(old)
+        entries[title] = topic_id
+        cache[key] = entries
 
 
 async def _apply_topic_icon(client, peer, topic, icon_id):
@@ -298,18 +327,19 @@ class Note(loader.Module):
     async def client_ready(self):
         await self._get_premium_status()
 
-        self._asset_channel = self._db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
 
         if not self._asset_channel:
             logger.warning("[Note] asset channel_id not found in DB.")
             return
 
         try:
+            await _migrate_topic(self._client, self._db, self._asset_channel)
             self._storage_topic = await utils.asset_forum_topic(
                 self._client,
                 self._db,
                 self._asset_channel,
-                "Note Storage",
+                "Note",
                 description="Media storage for Note module.",
                 icon_emoji_id=E_STORAGE,
             )
@@ -338,19 +368,19 @@ class Note(loader.Module):
                 chat_id, self.strings["reloaded"].format(**values)
             )
         else:
-            self.set(greeting_key, True)
-            await self._send_with_preview(
+            if await self._send_with_preview(
                 chat_id,
                 self.strings["greeting"].format(**values),
                 is_greeting=True,
-            )
+            ):
+                self.set(greeting_key, True)
 
     async def _refresh_storage_topic(self):
         self._storage_topic = await utils.asset_forum_topic(
             self._client,
             self._db,
             self._asset_channel,
-            "Note Storage",
+            "Note",
             description="Media storage for Note module.",
             icon_emoji_id=E_STORAGE,
         )
@@ -367,6 +397,8 @@ class Note(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def _send_with_flood_wait(self, coro, *a, **k):
         try:

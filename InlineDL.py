@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 20)
+__version__ = (3, 5, 21)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/InlineDL/MetaBanner.jpeg
 
@@ -912,11 +912,11 @@ class InlineDL(loader.Module):
         )
         is_greeting = not self.get(key, False)
         if is_greeting:
-            self.set(key, True)
             text = self.strings["greeting"].format(**values)
         else:
             text = self.strings["reloaded"].format(**values)
-        await self._send_with_preview(channel, topic_id, text, is_greeting=is_greeting)
+        if await self._send_with_preview(channel, topic_id, text, is_greeting=is_greeting) and is_greeting:
+            self.set(key, True)
 
     async def _send_with_preview(self, channel, topic_id, text, is_greeting=False):
         image_url = GREETING_MEDIA_URL if is_greeting else RELOAD_BANNER
@@ -927,6 +927,8 @@ class InlineDL(loader.Module):
             )
         except Exception as exc:
             logger.warning("Topic notification failed: %s", type(exc).__name__)
+        else:
+            return True
 
     async def on_unload(self):
         try:
@@ -989,7 +991,7 @@ class InlineDL(loader.Module):
         return owners
 
     def _asset_channel(self):
-        cid = self._db.get("heroku.forums", "channel_id", None)
+        cid = self._db.get("feroku.forums", "channel_id", None) or self._db.get("heroku.forums", "channel_id", None)
         if not cid:
             return None
         cid = abs(int(cid))

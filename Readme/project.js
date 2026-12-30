@@ -86,13 +86,13 @@ function sections(cfg, catalog, R) {
       { key: "gallery", title: "Gallery", href: "#gallery" },
       { key: "telegram", title: "Telegram", href: "https://t.me/Execute_forge" }
     ] },
-    { type: "h2", text: "Installation" },
-    { type: "p", text: "Install one module by URL. Review its source first. Modules run with access to your Telegram account." },
+    { type: "raw", text: '<p align="center"><a href="https://github.com/i-execute/Modules/stargazers"><img src="Storage/Cards/stars.svg" alt="GitHub stars" width="145"></a></p>' },
+    { type: "block", key: "install", title: "Install by URL", body: [{ type: "p", text: "Review the source before installing. Modules have access to your Telegram account." }] },
     { type: "code", lang: "text", text: ".dlm https://raw.githubusercontent.com/i-execute/Modules/main/Note.py" },
-    { type: "p", text: "To install by name, register the repository once. If you already have repositories in Installer, append the URL in .cfg to keep them." },
+    { type: "block", key: "repository", title: "Install by name", body: [{ type: "p", text: "Register this repository once. If Installer already lists other repositories, append the URL in .cfg to keep them." }] },
     { type: "code", lang: "text", text: ".cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main\n.dlm Note" },
-    { type: "h2", text: "Gallery" },
-    { type: "p", text: "Open a module name for its Python source or a banner for the full image. **Original** opens the earlier artwork." },
+    { type: "raw", text: '<a name="gallery"></a>' },
+    { type: "block", key: "browse", title: "Gallery", body: [{ type: "p", text: "Tap a banner for the full image. Source opens the Python file. Original shows the earlier artwork." }] },
     { type: "gallery", key: "gallery", items: (catalog || []).filter((m) => m.banner).map((m) => ({
       name: m.name,
       version: m.version,
@@ -101,14 +101,10 @@ function sections(cfg, catalog, R) {
       original: m.original,
       summary: m.summary || ""
     })) },
-    { type: "raw", text: "<details><summary>All modules and versions</summary>" },
-    { type: "catalog", key: "catalog", title: "All modules", items: catalog || [] },
-    { type: "raw", text: "</details>" },
-    { type: "h2", text: "Contributing" },
-    { type: "p", text: "Pull requests are welcome. For larger changes, open an issue first or share your idea in the comments on [Execute Forge](https://t.me/Execute_forge)." },
-    { type: "raw", text: '<p align="center"><a href="#gallery">Back to gallery</a> · <a href="https://github.com/i-execute/Modules/issues">Report an issue</a> · <a href="https://t.me/I_execute">Contact i-execute</a></p>' },
+    { type: "block", key: "contribute", title: "Contributing", body: [{ type: "p", text: "Pull requests are welcome. For larger changes, open an issue or discuss your idea on Execute Forge first." }] },
+    { type: "raw", text: '<p align="center"><a href="#gallery"><img src="Storage/Cards/back.svg" width="30%" alt="Gallery"></a> <a href="https://github.com/i-execute/Modules/issues"><img src="Storage/Cards/issues.svg" width="30%" alt="Report an issue"></a> <a href="https://t.me/I_execute"><img src="Storage/Cards/contact.svg" width="30%" alt="Contact"></a></p>' },
     { type: "image", key: "wave", width: 840, center: true, alt: "" },
-    { type: "raw", text: '<p align="center"><strong>CopyLeft 2026</strong> · <a href="Storage/execute-forge.svg">Execute Forge</a> · <a href="Readme/Lucide-LICENSE.txt">Lucide icons</a></p>' }
+    { type: "raw", text: '<p align="center"><a href="Storage/execute-forge.svg"><img src="Storage/Cards/forge.svg" width="34%" alt="Execute Forge"></a> <a href="Readme/Lucide-LICENSE.txt"><img src="Storage/Cards/license.svg" width="34%" alt="Lucide icons"></a></p>' }
   ];
 }
 

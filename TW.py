@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 11)
+__version__ = (2, 0, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/TW/MetaBanner.jpeg
 
@@ -176,7 +176,7 @@ class TW(loader.Module):
         self._db = db
         owner = await client.get_me()
         self._owner_id = getattr(owner, "id", None)
-        self._asset_channel = db.get("heroku.forums", "channel_id", None)
+        self._asset_channel = db.get("feroku.forums", "channel_id", None) or db.get("heroku.forums", "channel_id", None)
         if not self._asset_channel:
             logger.warning("TW: Feroku content channel is not configured; lifecycle topic is unavailable")
             return
@@ -203,8 +203,8 @@ class TW(loader.Module):
         if self.get(greeted_key, False):
             await self._send_with_preview(chat_id, self.strings["reloaded"].format(**values))
         else:
-            self.set(greeted_key, True)
-            await self._send_with_preview(chat_id, self.strings["greeting"].format(**values), is_greeting=True)
+            if await self._send_with_preview(chat_id, self.strings["greeting"].format(**values), is_greeting=True):
+                self.set(greeted_key, True)
 
     def _asset_entity_id(self):
         value = str(abs(int(self._asset_channel)))
@@ -251,6 +251,8 @@ class TW(loader.Module):
                 await self._send_topic_rich(chat_id, text, image_url=url)
         except Exception:
             logger.exception("TW: failed to send a lifecycle message")
+        else:
+            return True
 
     def _state(self, key):
         return self.strings["on_label"] if self.config[key] else self.strings["off_label"]
