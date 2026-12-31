@@ -14,6 +14,7 @@ const Forge = require("./forge.js");
 globalThis.__TODO_ASSETS__ = JSON.parse(
   fs.readFileSync(path.join(GEN_DIR, "build-assets.json"), "utf8")
 );
+globalThis.__TODO_ASSETS__.font = fs.readFileSync(path.join(GEN_DIR, "fonts", "Readme.woff2")).toString("base64");
 const T = require(path.join(GEN_DIR, "todo-svg.js"));
 const Readme = require(path.join(GEN_DIR, "readme.js"));
 const P = require(path.join(GEN_DIR, "project.js"));
@@ -79,7 +80,7 @@ function button(key, label, width = 196, soft = false) {
 }
 for (const m of catalog) {
   const version = m.version ? "v" + m.version : "";
-  writeSvg("Cards/" + m.file.slice(0,-3) + ".svg", `<svg xmlns="http://www.w3.org/2000/svg" width="216" height="70" viewBox="0 0 216 70"><rect x="2" y="10" width="212" height="52" rx="26" fill="#303963"/><g text-anchor="middle" font-family="Arial,sans-serif" font-size="22"><text x="58" y="44" font-weight="bold" fill="#eef1ff">Source</text><text x="159" y="44" fill="#c9d5f5">${version}</text></g></svg>`);
+  writeSvg("Cards/" + m.file.slice(0,-3) + ".svg", `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="76" viewBox="0 0 840 76"><rect y="4" width="840" height="68" rx="20" fill="#30375e"/><g font-family="Arial,sans-serif" font-size="28"><text x="32" y="48" font-weight="bold" fill="#f3f3ff">Source</text><text x="760" y="48" text-anchor="end" fill="#c9d5f5">${version}</text></g><path d="M786 48l19-20m-19 0h19v19" stroke="#eef1ff" stroke-width="3" stroke-linecap="round" fill="none"/></svg>`);
 }
 
 button("back", "Gallery");
@@ -145,6 +146,7 @@ function buildPages() {
   };
   Object.keys(bannerUris).forEach(function (k) {
     inline["banner-" + k] = bannerUris[k];
+    if (k.endsWith(".py")) inline["source-" + k] = "data:image/svg+xml;base64," + fs.readFileSync(path.join(cards, k.slice(0,-3) + ".svg")).toString("base64");
   });
   secs.forEach(function (s) {
     if (s.type === "block") {
@@ -198,9 +200,6 @@ body{margin:0;background:var(--bg);color:var(--ink);
 .rmd-img svg{width:100%;height:auto;display:block}
 .rmd-logo{margin:8px auto 12px;text-align:center}
 .rmd-logo img{width:96px;border-radius:22px;display:block;margin:0 auto}
-.rmd table.mod-grid{border-collapse:separate;border-spacing:12px 16px;width:100%;max-width:840px;margin:8px auto 20px;border:0}
-.rmd table.mod-grid td{border:0;padding:0;width:50%;vertical-align:top;text-align:center}
-.mod-grid img{width:100%;height:auto;border-radius:14px;display:block}
 .mod-name{font-weight:700;margin:0 0 8px;font-size:14px}
 .mod-name span{font-weight:500;color:var(--muted)}
 .rd-pair .rd-dark{display:none}
@@ -254,9 +253,6 @@ body{background:var(--canvas);color:var(--ink);font-family:-apple-system,BlinkMa
 .gh-md .rmd-center a:hover{text-decoration:underline}
 .gh-md pre.rmd-code{background:var(--code);border:1px solid var(--border);border-radius:6px;padding:16px;overflow:auto;font-size:13.6px;line-height:1.45;margin:8px auto 16px;max-width:840px}
 .gh-md pre.rmd-code code{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;background:none;padding:0;font-size:13.6px;color:var(--ink)}
-.gh-md table.mod-grid{border-collapse:separate;border-spacing:12px 16px;width:100%;max-width:840px;margin:8px auto 20px;border:0}
-.gh-md table.mod-grid td{border:0;padding:0;width:50%;vertical-align:top;text-align:center}
-.gh-md .mod-grid img{width:100%;height:auto;border-radius:14px;display:block}
 .gh-md .mod-name{font-weight:700;margin:0 0 8px;font-size:14px;color:var(--ink)}
 .gh-md .mod-name span{font-weight:500;color:var(--muted)}
 .rd-pair .rd-dark{display:none}

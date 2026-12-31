@@ -15,8 +15,8 @@ npm install --prefix "$tools" playwright-core@1.60.0 lucide-static@0.468.0
 NODE_PATH="$tools/node_modules" node Readme/artwork.js
 ```
 
-Pass module names after `artwork.js` to render only those modules. Pass `logo` for the static PNG. The artwork list uses Python file stems as keys. Each entry in [artwork.json](artwork.json) specifies a Lucide icon, a short English description and a palette name from artwork.js. Add new modules to both that file and [full.txt](../full.txt).
+Pass module names after `artwork.js` to render only those modules. Pass `logo` for the static PNG. The artwork list uses Python file stems as keys. Each entry in [artwork.json](artwork.json) specifies a Lucide icon, a short English description, a palette name and a style number (3, 5, 15, 16, 20, 21 or 22). Add new modules to both that file and [full.txt](../full.txt).
 
-The renderer reads existing `Origin.jpeg` files without color filters and never writes to them. Manager is a legacy banner outside the catalog. It has no status screens. The animated logo, its static pose and the README header share [forge.js](forge.js).
+The renderer reads existing `Origin.jpeg` files without color filters and never writes to them. Manager is a legacy banner outside the catalog. The 16 modules with topic notifications share [ExecuteForge.mp4](../Storage/ExecuteForge.mp4) for first load and reload. The H.264 video is silent, 1920 × 1080 at 60 fps for 3.75 seconds. Keep the video attributes in sync when replacing it. The animated logo, its static pose and the README header share [forge.js](forge.js).
 
 The Render README workflow runs on main pushes, daily and on manual dispatch. It reads module versions from Python files and the star count from GitHub. Run `Readme/thumbs.py` with Pillow 11.3.0 in a temporary virtual environment to refresh the 840 by 420 gallery previews before running the Node generator. Set `REPO_STARS` to refresh the star badge locally. The previews in Storage/Cards leave full banners and original artwork untouched.

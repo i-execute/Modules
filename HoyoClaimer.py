@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 13)
+__version__ = (1, 2, 14)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/MetaBanner.jpeg
 
@@ -41,8 +41,6 @@ async def _retry_topic_send(send, refresh):
 
 
 CN_TZ = timezone(timedelta(hours=8))
-RELOAD_BANNER = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/Reloading.jpeg"
-GREETING_MEDIA_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/Greetings.jpeg"
 TOPIC_TITLE = "HoyoClaimer"
 TOPIC_ICON = 5386654279341747455
 HOYO_DOMAINS = ("hoyolab.com", "hoyoverse.com", "mihoyo.com", "miyoushe.com")
@@ -256,30 +254,77 @@ def _fmt_left(seconds):
     return f"{minutes}m"
 
 
+TOPIC_VIDEO_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ExecuteForge.mp4"
 
-async def _send_rich_topic(client, chat_id, topic_id, text, image_url=None, silent=None):
+
+async def _topic_video(client, peer):
+    import asyncio
+    import time
+    from urllib.request import urlopen
+
+    def download():
+        with urlopen(TOPIC_VIDEO_URL, timeout=12) as response:
+            data = response.read(2_000_001)
+        if len(data) > 2_000_000 or data[4:8] != b"ftyp":
+            raise ValueError("Invalid topic video")
+        return data
+
+    if not hasattr(client, "_ef_video_lock"):
+        client._ef_video_lock = asyncio.Lock()
+    async with client._ef_video_lock:
+        until, video = getattr(client, "_ef_topic_video", (0, None))
+        if time.monotonic() < until:
+            return video
+        data = await asyncio.to_thread(download)
+        media = _topic_types.InputMediaUploadedDocument(
+            file=await client.upload_file(data, file_name="ExecuteForge.mp4"),
+            mime_type="video/mp4",
+            nosound_video=True,
+            attributes=[
+                _topic_types.DocumentAttributeVideo(
+                    duration=3.75, w=1920, h=1080, supports_streaming=True, nosound=True,
+                ),
+                _topic_types.DocumentAttributeFilename("ExecuteForge.mp4"),
+            ],
+        )
+        result = await client(_topic_functions.messages.UploadMediaRequest(peer, media))
+        doc = result.document
+        video = _topic_types.InputDocument(doc.id, doc.access_hash, doc.file_reference)
+        client._ef_topic_video = (time.monotonic() + 900, video)
+        return video
+
+
+async def _send_rich_topic(client, chat_id, topic_id, text, with_video=False, silent=None):
     peer = await client.get_input_entity(chat_id)
     plain, entities = await client._parse_message_text(text, "html")
     markup = _rich_html(text)
     files = None
-    if image_url:
+    if with_video:
         try:
-            media = _topic_types.InputMediaPhotoExternal(image_url)
-            result = await client(_topic_functions.messages.UploadMediaRequest(peer, media))
-            photo = result.photo
-            reference = _topic_types.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
-            files = [_topic_types.InputRichFilePhoto("ptopic", reference)]
-            markup = '<figure><img src="tg://photo?id=ptopic"></figure>' + markup
+            video = await _topic_video(client, peer)
+            files = [_topic_types.InputRichFileDocument("dintro", video)]
+            markup = '<video src="tg://video?id=dintro"></video>' + markup
         except Exception as exc:
             if getattr(exc, "seconds", None):
                 raise
-            logger.warning("Topic image unavailable: %s", type(exc).__name__)
+            logger.warning("Topic video unavailable: %s", type(exc).__name__)
     request = _topic_functions.messages.SendMessageRequest(
         peer=peer, message=plain, entities=entities, no_webpage=True, silent=silent,
         reply_to=_topic_types.InputReplyToMessage(topic_id),
         rich_message=_topic_types.InputRichMessageHTML(markup, files=files, noautolink=True),
     )
-    return await client(request)
+    try:
+        return await client(request)
+    except Exception as exc:
+        if not files or type(exc).__name__ not in {
+            "FileReferenceExpiredError", "FileReferenceInvalidError",
+            "MediaInvalidError", "VideoContentTypeInvalidError", "DocumentInvalidError",
+        }:
+            raise
+        client._ef_topic_video = (0, None)
+        logger.warning("Topic video rejected: %s", type(exc).__name__)
+        request.rich_message = _topic_types.InputRichMessageHTML(_rich_html(text), noautolink=True)
+        return await client(request)
 
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
@@ -727,14 +772,13 @@ class HoyoClaimer(loader.Module):
                 tz=self._tz_name(),
                 next=self._next_text(),
             )
-        if await self._send_with_preview(channel, topic_id, text, is_greeting=is_greeting) and is_greeting:
+        if await self._send_lifecycle(channel, topic_id, text) and is_greeting:
             self.set(key, True)
 
-    async def _send_with_preview(self, channel, topic_id, text, is_greeting=False):
-        image_url = GREETING_MEDIA_URL if is_greeting else RELOAD_BANNER
+    async def _send_lifecycle(self, channel, topic_id, text):
         try:
             await _retry_topic_send(
-                lambda: _send_rich_topic(self._bot(), channel, self._topic_id, text, image_url),
+                lambda: _send_rich_topic(self._bot(), channel, self._topic_id, text, with_video=True),
                 lambda: self._ensure_topic(fresh=True),
             )
         except Exception as exc:

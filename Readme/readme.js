@@ -75,24 +75,18 @@
     return { svg: s, w: w };
   }
 
-  function styleBlock(extra) {
+  function styleBlock(extra, skipFont = false) {
     var A = assets();
-    return (A.font
+    return (!skipFont && A.font
       ? "@font-face{font-family:G;src:url(data:font/woff2;base64," + A.font +
         ") format('woff2');font-weight:400 800}"
       : "") +
       "text{font-family:G,'Google Sans','Segoe UI',Roboto,sans-serif;font-variation-settings:'ROND' 100}" +
       ".mono,text.mono{font-family:ui-monospace,'SF Mono','Cascadia Mono',Menlo,Consolas,monospace!important}" +
-      ".up{animation:up .8s cubic-bezier(.05,.7,.1,1) both}" +
-      ".fade{animation:fade .9s ease both}" +
-      ".pop{transform-box:fill-box;transform-origin:center;animation:pop .6s cubic-bezier(.34,1.56,.64,1) both}" +
-      ".spin{transform-box:fill-box;transform-origin:center;animation:spin 40s linear infinite}" +
-      ".spin-r{transform-box:fill-box;transform-origin:center;animation:spin 28s linear infinite reverse}" +
+      ".spin{transform-box:fill-box;transform-origin:center;animation:spin 16s linear infinite}" +
+      ".spin-r{transform-box:fill-box;transform-origin:center;animation:spin 8s linear infinite reverse}" +
       ".bob{transform-box:fill-box;transform-origin:center;animation:bob 7s ease-in-out infinite}" +
       ".wave{animation:wave 2.4s linear infinite}" +
-      "@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}" +
-      "@keyframes fade{from{opacity:0}to{opacity:1}}" +
-      "@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}" +
       "@keyframes spin{to{transform:rotate(360deg)}}" +
       "@keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-10px) rotate(12deg)}}" +
       "@keyframes wave{from{transform:translateX(0)}to{transform:translateX(-48px)}}" +
@@ -100,10 +94,10 @@
       (extra || "");
   }
 
-  function svgOpen(uid, h, title) {
+  function svgOpen(uid, h, title, useFont = false) {
     return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + h +
       '" viewBox="0 0 ' + W + " " + h + '" role="img" aria-label="' + esc(title) +
-      '"><title>' + esc(title) + "</title><style>" + styleBlock() + "</style>";
+      '"><title>' + esc(title) + "</title><style>" + styleBlock("", !useFont) + "</style>";
   }
 
   function parseRuns(s) {
@@ -340,9 +334,83 @@
     return s;
   }
 
+  function sparkle(x, y, size, color) {
+    return `<g transform="translate(${x} ${y}) scale(${size / 10})">
+      <path class="spin" fill="${color}" d="M0-10Q1-1 10 0Q1 1 0 10Q-1 1-10 0Q-1-1 0-10"/>
+    </g>`;
+  }
+
+  function wheel(teeth, color, detailed) {
+    const pitch = 2 * Math.PI / teeth;
+    const point = (angle, radius) => n(radius * Math.cos(angle)) + " " + n(radius * Math.sin(angle));
+    const rim = Array.from({ length: teeth }, (_, i) => {
+      const at = (phase, height) => point((i + phase) * pitch, 100 + height * 200 / teeth);
+      return `${at(-0.39, -1.14)}Q${at(-0.29, -1.14)} ${at(-0.26, -0.75)}` +
+        `L${at(-0.17, 0.53)}Q${at(-0.15, 0.82)} ${at(-0.07, 0.82)}` +
+        `L${at(0.07, 0.82)}Q${at(0.15, 0.82)} ${at(0.17, 0.53)}` +
+        `L${at(0.26, -0.75)}Q${at(0.29, -1.14)} ${at(0.39, -1.14)}`;
+    }).join("L");
+    const large = teeth === 20;
+    const bore = detailed && large ? 28 : 39;
+    const cutouts = detailed && large ? Array.from({ length: 6 }, (_, i) => {
+      const a = i * Math.PI / 3;
+      return `M${point(a, 57)}m-17 0a17 17 0 1 0 34 0a17 17 0 1 0-34 0Z`;
+    }).join("") : "";
+    return `<g class="${large ? "spin" : "spin-r"}">
+      <path fill="${color}" fill-rule="evenodd" d="M${rim}Z M-${bore} 0a${bore} ${bore} 0 1 0 ${2*bore} 0a${bore} ${bore} 0 1 0 -${2*bore} 0Z${cutouts}"/>
+    </g>`;
+  }
+
+  function mechanism(x, y, radius, angles, palette, detailed = false) {
+    const scale = radius / 100;
+    let s = `<g transform="translate(${x} ${y}) scale(${scale})">${wheel(20, palette.primary, detailed)}`;
+    for (const [index, angle] of angles.entries()) {
+      const rotation = (3 * angle + 18) % 36;
+      s += `<g transform="rotate(${angle}) translate(151.5 0) rotate(${rotation - angle}) scale(.5)">${wheel(10, index ? palette.secondary : palette.tertiary, detailed)}</g>`;
+    }
+    return s + "</g>";
+  }
+
   function heroSvg(theme, opts) {
-    const { project = {}, uid = "forge" } = opts || {};
-    return Forge.header(theme, project.version, uid, styleBlock());
+    opts = opts || {};
+    theme = theme === "dark" ? "dark" : "light";
+    var t = T.PALETTES[theme];
+    var uid = opts.uid || "h" + Math.random().toString(36).slice(2, 8);
+    var H = 216;
+    var s = svgOpen(uid, H, "Execute Forge · Modules", true);
+    s += '<clipPath id="' + uid + '-c"><rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32"/></clipPath>';
+    s += '<g clip-path="url(#' + uid + '-c)">';
+    var heroStroke = theme === "light" ? ' stroke="' + t.outlineVariant + '" stroke-width="1.5"' : "";
+    s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32" fill="' + t.surfaceContainer + '"' + heroStroke + '/>';
+    if (theme === "dark") t = {...t, tertiary:"#e7b9d5", secondary:"#c5c4dd"};
+    const tint = t.secondary;
+    const accent = t.primary;
+    s += mechanism(711, 107, 56, [216, 36], t, true);
+    s += sparkle(711, 107, 12, accent);
+    s += sparkle(780, 49, 18, tint);
+    s += sparkle(801, 68, 8, accent);
+    s += sparkle(637, 157, 14, accent);
+    s += sparkle(622, 178, 6, tint);
+    s += "</g>";
+    s += Forge.logo(16).replace('width="512" height="512"', 'x="30" y="28" width="114" height="114"');
+    s += text(170, 82, "Modules", { size: 56, weight: 700, fill: theme === "dark" ? "#c4b8ff" : "#655b9b", cls: "up", delay: 0.05 });
+    s += text(172, 121, "Telegram modules by Execute Forge", {
+      size: 23, weight: 500, fill: t.onSurfaceVariant, cls: "up", delay: 0.15
+    });
+    var chips = ["Python 3.10+", "Telethon", "Rich messages", "Inline UI", "Linux"];
+    var x = 28;
+    chips.forEach(function (c, i) {
+      var r = chip(x, 156, c, {
+        fill: i === 0 ? t.primaryContainer : t.secondaryContainer,
+        textFill: i === 0 ? t.onPrimaryContainer : t.onSecondaryContainer,
+        delay: 0.35 + i * 0.08
+      });
+      s += r.svg;
+      x += r.w + 8;
+    });
+    s += text(426, 79, (opts.project?.version || "") + " modules", { size: 16, weight: 600, fill: t.primary });
+    s += "</svg>";
+    return s;
   }
 
   function waveSvg(theme, opts) {
@@ -354,7 +422,7 @@
     for (var i = 0; i <= W + 96; i += 4)
       pts.push(i + " " + (14 + 5 * Math.sin((2 * Math.PI * i) / 48)).toFixed(1));
     return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="28" viewBox="0 0 ' +
-      W + ' 28" role="img" aria-label="wave"><style>' + styleBlock() + "</style>" +
+      W + ' 28" role="img" aria-label="wave"><style>' + styleBlock("", true) + "</style>" +
       '<clipPath id="' + uid + '-w"><rect x="0" y="0" width="' + W + '" height="28"/></clipPath>' +
       '<g clip-path="url(#' + uid + '-w)"><path class="wave" d="M' + pts.join(" L") +
       '" fill="none" stroke="' + t.primary + '" stroke-width="5" stroke-linecap="round"/></g></svg>';
@@ -406,6 +474,15 @@
     }).join(" ") + "</p>";
   }
 
+  function galleryCard(item, inline) {
+    const stem = item.file.replace(/\.py$/, "");
+    const base = "Storage/Cards/" + stem;
+    const href = inline ? "https://github.com/i-execute/Modules/blob/main/" : "";
+    const src = inline?.["banner-" + item.file] || base + ".jpg";
+    const button = inline?.["source-" + item.file] || base + ".svg";
+    return `<p align="center"><a href="${href + esc(item.src)}"><img src="${src}" width="840" alt="${esc(item.name)}"></a><br><a href="${href + esc(item.file)}"><img src="${button}" width="840" alt="Source · ${esc(item.name)} v${esc(item.version)}"></a></p>`;
+  }
+
   function toMd(sec, imgs) {
     imgs = imgs || {};
     var out = [];
@@ -432,22 +509,7 @@
         case "ul": out.push(s.items.map(function (i) { return "- " + i; }).join("\n")); break;
         case "ol": out.push(s.items.map(function (i, k) { return (k + 1) + ". " + i; }).join("\n")); break;
         case "gallery": {
-          var gItems = s.items || [];
-          var rows = [];
-          function gCell(it) {
-            if (!it) return '<td width="50%"></td>';
-            var href = it.file || (it.name + ".py");
-            const stem = esc(href.replace(/\.py$/, ""));
-            const base = "Storage/Cards/" + stem;
-            const source = '<a href="' + esc(href) + '"><img src="' + base + '.svg" width="53%" alt="Source v' + esc(it.version) + '"></a>';
-            return '<td width="50%" valign="top" align="center">' +
-              '<a href="' + esc(it.src) + '"><img src="' + base + '.jpg" alt="' + esc(it.name) + '" width="100%"></a><br>' +
-              source + "</td>";
-          }
-          for (var gi = 0; gi < gItems.length; gi += 2) {
-            rows.push("  <tr>\n    " + gCell(gItems[gi]) + "\n    " + gCell(gItems[gi + 1]) + "\n  </tr>");
-          }
-          if (rows.length) out.push('<table width="100%">\n' + rows.join("\n") + "\n</table>");
+          for (const item of s.items) out.push(galleryCard(item), "");
           break;
         }
         case "code": out.push("```" + (s.lang || "") + "\n" + s.text + "\n```"); break;
@@ -523,20 +585,7 @@
         case "ul": out.push("<ul>" + s.items.map(function (i) { return "<li>" + inlineHtml(i) + "</li>"; }).join("") + "</ul>"); break;
         case "ol": out.push("<ol>" + s.items.map(function (i) { return "<li>" + inlineHtml(i) + "</li>"; }).join("") + "</ol>"); break;
         case "gallery": {
-          var hItems = s.items || [];
-          var hRows = [];
-          function hCell(it) {
-            if (!it) return "<td></td>";
-            var src = (inline && (inline["banner-" + it.name] || inline["banner-" + it.file])) || it.src;
-            const link = file => "https://github.com/i-execute/Modules/blob/main/" + esc(file);
-            let cap = '<a href="' + link(it.file) + '">Source' + '</a>';
-            if (it.version) cap += ' <span>v' + esc(it.version) + '</span>';
-            return '<td><a href="' + link(it.src) + '"><img src="' + src + '" alt="' + esc(it.name) + '"></a><div class="mod-name">' + cap + '</div></td>';
-          }
-          for (var hi = 0; hi < hItems.length; hi += 2) {
-            hRows.push("<tr>" + hCell(hItems[hi]) + hCell(hItems[hi + 1]) + "</tr>");
-          }
-          if (hRows.length) out.push('<table class="mod-grid">' + hRows.join("") + "</table>");
+          for (const item of s.items) out.push(galleryCard(item, inline));
           break;
         }
         case "code": out.push('<pre class="rmd-code"><code>' + esc(s.text) + "</code></pre>"); break;
