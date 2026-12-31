@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 30)
+__version__ = (4, 2, 31)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -365,11 +365,8 @@ async def _embed_cover_ffmpeg(audio_path, cover_path, output_path):
 DEPS = ["yt-dlp", "Pillow", "aiohttp", "mutagen"]
 
 
-def _install_deps():
+def _install_deps(upgrade=False):
     import importlib, subprocess
-    pip = __import__('os').path.join(__import__('os').path.dirname(sys.executable), "pip")
-    if not __import__('os').path.exists(pip):
-        pip = "pip"
     in_venv = sys.prefix != sys.base_prefix
     imp_map = {
         "yt-dlp": "yt_dlp", "Pillow": "PIL",
@@ -382,25 +379,32 @@ def _install_deps():
     lines = [f"venv: {'yes' if in_venv else 'no'} ({sys.prefix})"]
     for pkg in DEPS:
         try:
-            subprocess.run([pip, "install", "-U", pkg, "--break-system-packages", "-q"],
-                capture_output=True, text=True, timeout=120)
-            try:
-                imp_name = imp_map.get(pkg, pkg)
+            imp_name = imp_map.get(pkg, pkg)
+            if upgrade:
+                mod = None
+            else:
+                try:
+                    mod = importlib.import_module(imp_name)
+                except ImportError:
+                    mod = None
+            if mod is None:
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "-U", pkg, "--break-system-packages", "-q"],
+                    capture_output=True, timeout=120, check=True,
+                )
                 importlib.invalidate_caches()
                 mod = importlib.import_module(imp_name)
-                if imp_name in ver_attr:
-                    parts = ver_attr[imp_name].split(".")
-                    obj = mod
-                    for part in parts:
-                        obj = getattr(obj, part, None)
-                        if obj is None:
-                            break
-                    ver = str(obj) if obj else getattr(mod, "__version__", "?")
-                else:
-                    ver = getattr(mod, "__version__", "?")
-                lines.append(f"{pkg}: OK ({ver})")
-            except ImportError:
-                lines.append(f"{pkg}: FAIL (import error)")
+            if imp_name in ver_attr:
+                parts = ver_attr[imp_name].split(".")
+                obj = mod
+                for part in parts:
+                    obj = getattr(obj, part, None)
+                    if obj is None:
+                        break
+                ver = str(obj) if obj else getattr(mod, "__version__", "?")
+            else:
+                ver = getattr(mod, "__version__", "?")
+            lines.append(f"{pkg}: OK ({ver})")
         except Exception as e:
             lines.append(f"{pkg}: FAIL ({e})")
     return lines
@@ -1442,7 +1446,7 @@ class Grabber(loader.Module):
 
     async def _install_and_check(self):
         loop = asyncio.get_event_loop()
-        dep_lines = await loop.run_in_executor(self._executor, _install_deps)
+        dep_lines = await loop.run_in_executor(self._executor, _install_deps, True)
         for name in ["ffmpeg", "ffprobe"]:
             try:
                 proc = await asyncio.create_subprocess_shell(

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 12)
+__version__ = (2, 2, 13)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
@@ -36,10 +36,6 @@ def _install_deps():
     import importlib
     import subprocess
 
-    pip = os.path.join(os.path.dirname(sys.executable), "pip")
-    if not os.path.exists(pip):
-        pip = "pip"
-
     imp_map = {
         "curl_cffi": "curl_cffi",
         "Pillow": "PIL",
@@ -49,19 +45,18 @@ def _install_deps():
     lines = []
     for pkg in DEPS:
         try:
-            subprocess.run(
-                [pip, "install", "-U", pkg, "--break-system-packages", "-q"],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
+            imp_name = imp_map.get(pkg, pkg)
             try:
-                imp_name = imp_map.get(pkg, pkg)
                 mod = importlib.import_module(imp_name)
-                ver = getattr(mod, "__version__", "?")
-                lines.append(f"{pkg}: OK ({ver})")
             except ImportError:
-                lines.append(f"{pkg}: FAIL (import error)")
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "-U", pkg, "--break-system-packages", "-q"],
+                    capture_output=True, timeout=120, check=True,
+                )
+                importlib.invalidate_caches()
+                mod = importlib.import_module(imp_name)
+            ver = getattr(mod, "__version__", "?")
+            lines.append(f"{pkg}: OK ({ver})")
         except Exception as e:
             lines.append(f"{pkg}: FAIL ({e})")
 

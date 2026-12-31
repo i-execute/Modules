@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 6)
+__version__ = (3, 0, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/QRAuthDumper/MetaBanner.jpeg
 
@@ -35,20 +35,22 @@ DEPS = ["qrcode[pil]", "Pillow"]
 
 
 def _install_deps():
+    import importlib
     import subprocess
 
-    pip = __import__('os').path.join(__import__('os').path.dirname(sys.executable), "pip")
-    if not __import__('os').path.exists(pip):
-        pip = "pip"
-
+    imp_map = {"Pillow": "PIL", "qrcode[pil]": "qrcode"}
     for pkg in DEPS:
         try:
-            subprocess.run(
-                [pip, "install", "-U", pkg, "--break-system-packages", "-q"],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
+            imp_name = imp_map.get(pkg, pkg)
+            try:
+                importlib.import_module(imp_name)
+            except ImportError:
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "-U", pkg, "--break-system-packages", "-q"],
+                    capture_output=True, timeout=120, check=True,
+                )
+                importlib.invalidate_caches()
+                importlib.import_module(imp_name)
         except Exception:
             pass
 
@@ -305,7 +307,7 @@ class QRAuthDumper(loader.Module):
         self._db = db
         me = await client.get_me()
         self._owner_id = me.id
-        _install_deps()
+        await asyncio.to_thread(_install_deps)
         logger.info("[QRAuth] ready, owner=%d", self._owner_id)
 
     def _fmt_status(self, uid):

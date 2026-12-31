@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 10)
+__version__ = (1, 2, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/StickerClone/MetaBanner.jpeg
 
@@ -35,29 +35,24 @@ def _install_deps():
     import importlib
     import subprocess
 
-    pip = os.path.join(os.path.dirname(sys.executable), "pip")
-    if not os.path.exists(pip):
-        pip = "pip"
-
     in_venv = sys.prefix != sys.base_prefix
     imp_map = {"Pillow": "PIL"}
     lines = [f"venv: {'yes' if in_venv else 'no'} ({sys.prefix})"]
 
     for pkg in DEPS:
         try:
-            subprocess.run(
-                [pip, "install", "-U", pkg, "--break-system-packages", "-q"],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
+            imp_name = imp_map.get(pkg, pkg)
             try:
-                imp_name = imp_map.get(pkg, pkg)
                 mod = importlib.import_module(imp_name)
-                ver = getattr(mod, "__version__", "?")
-                lines.append(f"{pkg}: OK ({ver})")
             except ImportError:
-                lines.append(f"{pkg}: FAIL (import error)")
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "-U", pkg, "--break-system-packages", "-q"],
+                    capture_output=True, timeout=120, check=True,
+                )
+                importlib.invalidate_caches()
+                mod = importlib.import_module(imp_name)
+            ver = getattr(mod, "__version__", "?")
+            lines.append(f"{pkg}: OK ({ver})")
         except Exception as e:
             lines.append(f"{pkg}: FAIL ({e})")
     return lines
@@ -496,7 +491,7 @@ class StickerClone(loader.Module):
         self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
         self._client = client
         try:
-            lines = _install_deps()
+            lines = await asyncio.to_thread(_install_deps)
             logger.info("[Stickerclone] Deps:\n" + "\n".join(lines))
         except Exception as e:
             logger.error(f"[Stickerclone] Deps error: {e}")

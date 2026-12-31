@@ -2,14 +2,13 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 7)
+__version__ = (1, 2, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/EmojiClone/MetaBanner.jpeg
 
 import asyncio
 import io
 import logging
-import os
 import random
 import re
 import sys
@@ -30,20 +29,22 @@ PACKS_PER_PAGE = 5
 
 
 def _install_deps():
+    import importlib
     import subprocess
 
-    pip = os.path.join(os.path.dirname(sys.executable), "pip")
-    if not os.path.exists(pip):
-        pip = "pip"
-
+    imp_map = {"Pillow": "PIL"}
     for pkg in DEPS:
         try:
-            subprocess.run(
-                [pip, "install", "-U", pkg, "--break-system-packages", "-q"],
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
+            imp_name = imp_map.get(pkg, pkg)
+            try:
+                importlib.import_module(imp_name)
+            except ImportError:
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "-U", pkg, "--break-system-packages", "-q"],
+                    capture_output=True, timeout=120, check=True,
+                )
+                importlib.invalidate_caches()
+                importlib.import_module(imp_name)
         except Exception as e:
             logger.error(f"[EmojiClone] dep install {pkg}: {e}")
 
@@ -409,7 +410,7 @@ class EmojiClone(loader.Module):
 
     async def client_ready(self, client, db):
         self._client = client
-        _install_deps()
+        await asyncio.to_thread(_install_deps)
 
     def _get_emoji_alt(self, doc) -> str:
         try:

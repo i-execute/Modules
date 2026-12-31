@@ -2,13 +2,12 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 8)
+__version__ = (1, 0, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SwiftQR/MetaBanner.jpeg
 
 import logging
 import io
-import os
 import sys
 import subprocess
 
@@ -18,15 +17,20 @@ DEPS = ["qrcode", "Pillow", "pyzbar"]
 
 
 def _install_deps():
-    pip = os.path.join(os.path.dirname(sys.executable), "pip")
-    if not os.path.exists(pip):
-        pip = "pip"
+    import importlib
+    imp_map = {"Pillow": "PIL"}
     for pkg in DEPS:
         try:
-            subprocess.run(
-                [pip, "install", "-U", pkg, "--break-system-packages", "-q"],
-                capture_output=True, text=True, timeout=120,
-            )
+            imp_name = imp_map.get(pkg, pkg)
+            try:
+                importlib.import_module(imp_name)
+            except ImportError:
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "-U", pkg, "--break-system-packages", "-q"],
+                    capture_output=True, timeout=120, check=True,
+                )
+                importlib.invalidate_caches()
+                importlib.import_module(imp_name)
         except Exception:
             pass
 

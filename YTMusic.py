@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 14)
+__version__ = (2, 2, 15)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -36,18 +36,20 @@ DEPS = ["yt-dlp", "Pillow", "mutagen"]
 def _install_deps():
     import importlib
     import subprocess
-    pip = os.path.join(os.path.dirname(sys.executable), "pip")
-    if not os.path.exists(pip):
-        pip = "pip"
     imp_map = {"yt-dlp": "yt_dlp", "Pillow": "PIL", "mutagen": "mutagen"}
     lines = []
     for pkg in DEPS:
         try:
-            subprocess.run(
-                [pip, "install", "-U", pkg, "--break-system-packages", "-q"],
-                capture_output=True, text=True, timeout=120,
-            )
-            mod = importlib.import_module(imp_map.get(pkg, pkg))
+            imp_name = imp_map.get(pkg, pkg)
+            try:
+                mod = importlib.import_module(imp_name)
+            except ImportError:
+                subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "-U", pkg, "--break-system-packages", "-q"],
+                    capture_output=True, timeout=120, check=True,
+                )
+                importlib.invalidate_caches()
+                mod = importlib.import_module(imp_name)
             ver = getattr(mod, "__version__", "?")
             lines.append(f"{pkg}: OK ({ver})")
         except Exception as e:
