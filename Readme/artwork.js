@@ -21,9 +21,9 @@ print(json.dumps(docs))
 `], { cwd: root, encoding: "utf8" }));
 
 const tones = {
-  midnight:"#364783", frost:"#50639b", violet:"#554e90", cobalt:"#31598f",
-  smoke:"#484e79", lilac:"#60558d", ocean:"#365987", iris:"#505998",
-  ink:"#394578", cloud:"#4a6093"
+  midnight:"#32427a", frost:"#4a5c90", violet:"#4f4986", cobalt:"#2e5385",
+  smoke:"#434971", lilac:"#594f83", ocean:"#32537e", iris:"#4a538d",
+  ink:"#354070", cloud:"#455989"
 };
 
 const faces = {H:"BigShoulders-Bold", I:"InstrumentSans-Bold", O:"Outfit-Bold", D:"DMMono-Regular"};
@@ -35,12 +35,12 @@ const css = Object.entries(faces).map(([key,file])=>{
 function artwork(name,index,original,ratio) {
   const [icon, fallback, tone, style] = modules[name];
   const seed = Array.from(name).reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,0);
-  const W="#f4f4ff", L="#c4b8ff", B="#91b6ff", P="#e8b6d2", N="#101635";
+  const W="#f4f4ff", L="#b6abed", B="#87a9ed", P="#d8a9c3", N="#101635";
   const description=descriptions[name] || fallback;
   const long=description.length>68;
-  const bg=style===20?["#8b9ed4","#9b9ed3","#9193c9"][seed%3]:tones[tone];
+  const bg=style===20?["#8193c5","#9093c4","#8789bb"][seed%3]:tones[tone];
   const ink=style===20?N:W, sub=style===20?N:"#eef0ff";
-  const accents=[B,L,"#aed1ff",W];
+  const accents=[B,L,"#a2c2ed",W];
   const group=(x,y,s,body,r=0)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})">${body}</g>`;
   const box=(x,y,w,h,fill,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
   const text=(v,x,y,z,f,face,max,space=0)=>`<text x="${x}" y="${y}" font-weight="${face==="G"&&z>48?750:450}" data-max="${max}" font-family="${face}" font-size="${z}" letter-spacing="${space}" fill="${f}">${v}</text>`;
@@ -58,7 +58,7 @@ function artwork(name,index,original,ratio) {
     const accent=[B,L,P][seed%3];
     const tilt=seed%2?4:-4;
     const mount=group(x+w/2,y+h/2,1,box(-width/2-3,-height/2-3,width+6,height+6,accent,r+4),tilt);
-    const mat=box(left-5,top-5,width+10,height+10,style===20?"#363765":"#d6dcff",r+5);
+    const mat=box(left-5,top-5,width+10,height+10,style===20?"#32335e":"#c7cded",r+5);
     return mount+mat+`<clipPath id="frame">${box(left,top,width,height,W,r)}</clipPath><image href="${original}" x="${left}" y="${top}" width="${width}" height="${height}" clip-path="url(#frame)"/>`;
   };
   const caption=(x,y,max,lines)=>text(description.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;"),x,y,32,sub,"G",max).replace("<text ",`<text data-lines="${lines}" `);
@@ -68,21 +68,21 @@ function artwork(name,index,original,ratio) {
   if(long){
     body+=brand+text(style===15?name.toUpperCase():name,46,246,style===15?158:105,ink,style===15?"H":"O",original?480:548,-3);
     body+=caption(51,343,858,3);
-    body+=original?image(550,28,360,262):group(751,156,1,box(-125,-125,250,250,style===20?"#b6c6fb":"#333968",80)+glyph(0,0,8.5,style===20?N:accents[seed%3]),seed%2?9:-9);
+    body+=original?image(550,28,360,262):group(751,156,1,box(-125,-125,250,250,style===20?"#a9b8e9":"#2f3561",80)+glyph(0,0,8.5,style===20?N:accents[seed%3]),seed%2?9:-9);
   } else if(style===15){
     body+=brand+text(name.toUpperCase(),42,278,191,"#d7dcff","H",520,-3)+caption(50,329,520,3);
     if(original){
       body+=image(590,75,336,330);
     } else {
       const tilt=seed%2?10:-10;
-      body+=group(761,240,1,box(-157,-157,314,314,"#303660",92),tilt);
+      body+=group(761,240,1,box(-157,-157,314,314,"#2d3259",92),tilt);
       body+=group(746,222,1,box(-157,-157,314,314,accents[seed%3],92),tilt);
-      body+=glyph(746,222,10.4,"#161a3d",tilt);
+      body+=glyph(746,222,10.4,"#141839",tilt);
     }
   } else if(style===16){
-    body+=box(30,30,900,420,"#303962",60)+logo(127,121,99)+text("EXECUTE FORGE",532,102,22,sub,"D",343,2);
+    body+=box(30,30,900,420,"#2d355b",60)+logo(127,121,99)+text("EXECUTE FORGE",532,102,22,sub,"D",343,2);
     body+=title(74,271,original?430:500,108);
-    body+=original?image(533,130,353,270):glyph(750,281,11,"#1d274e")+glyph(744,274,11,accents[seed%3]);
+    body+=original?image(533,130,353,270):glyph(750,281,11,"#1b2449")+glyph(744,274,11,accents[seed%3]);
   } else if(style===21){
     body+=brand+title(49,176,original?445:640,104)+seq(40,i=>{
       const h=12+Math.abs(Math.round(15*Math.cos(i*.8)+i*2.7+Math.sin(i*.47+seed%9)*26));
@@ -90,7 +90,7 @@ function artwork(name,index,original,ratio) {
     })+(original?image(532,32,378,237):glyph(821,142,7,L));
   } else if(style===22){
     body+=brand+title(47,222,original?436:492,92,"G")+serial;
-    const grid=seq(49,i=>box(i%7*48,Math.floor(i/7)*48,40,40,["#383951","#555b90","#bdc2ff",L,P][(i*i+Math.floor(i/3)*7+seed)%5],10));
+    const grid=seq(49,i=>box(i%7*48,Math.floor(i/7)*48,40,40,["#34354b","#4f5586","#b0b4ed",L,P][(i*i+Math.floor(i/3)*7+seed)%5],10));
     body+=original?image(511,77,400,280)+group(517,386,.27,seq(30,i=>box(i*48,0,40,40,accents[(i*3+seed)%4],10))):
       group(573,75,1,grid)+box(644,146,187,187,bg,28)+glyph(738,239,5.7,L);
   } else {
@@ -99,12 +99,12 @@ function artwork(name,index,original,ratio) {
       body+=image(515,55,398,370);
       body+=glyph(433,406,2.4,style===20?N:accents[seed%3]);
     } else if(style===3){
-      body+=name==="Statistics"?group(594,345,.98,iso(97,-52,232,W,"#6674cc","#354284")+iso(0,0,124,"#cee5ff","#77a3ec","#455fab")+iso(194,0,168,"#e1ccff","#9681de","#5546a5")+iso(97,52,80,"#fcedff","#dda4cb","#966a9f")):
-        seq(22,i=>group(723-i,254-i,1,glyph(0,0,13,i===21?W:i<11?"#5266bc":"#9788df"),-12));
+      body+=name==="Statistics"?group(594,345,.98,iso(97,-52,232,W,"#5f6cbe","#313d7b")+iso(0,0,124,"#c0d5ed","#6f98db","#40589f")+iso(194,0,168,"#d1beed","#8c78ce","#4f4199")+iso(97,52,80,"#eadced","#ce99bd","#8c6394")):
+        seq(22,i=>group(723-i,254-i,1,glyph(0,0,13,i===21?W:i<11?"#4c5faf":"#8c7ecf"),-12));
     } else if(style===5){
-      body+=glyph(743,254,13.8,"#474a88",-10)+glyph(729,241,13.8,accents[seed%3],-10);
+      body+=glyph(743,254,13.8,"#42457e",-10)+glyph(729,241,13.8,accents[seed%3],-10);
     } else {
-      body+=group(738,239,1,box(-168,-165,336,330,["#b9c9f8","#c2baf4","#b5c3f6"][seed%3],110),-9);
+      body+=group(738,239,1,box(-168,-165,336,330,["#acbbe7","#b4ade3","#a8b5e5"][seed%3],110),-9);
       body+=glyph(738,238,11,N);
     }
   }
