@@ -59,7 +59,7 @@
       telegram: "M1 11 23 3l-5 18-8-6 7-7-10 6zM10 15v5l3-3",
     };
     const arrow = key === "gallery" ? "M231 20v16m-7-7 7 7 7-7" : "M225 34l12-12m-12 0h12v12";
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="${title}"><title>${title}</title><rect width="264" height="56" rx="20" fill="${bg}"/><circle cx="31" cy="28" r="20" fill="${fg}" opacity=".085"/><g stroke="${fg}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(19 16)" d="${icons[key]}"/><path opacity=".8" d="${arrow}"/></g><text x="64" y="35" font-family="Arial,sans-serif" font-size="20" font-weight="600" fill="${fg}">${title}</text></svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="${title}"><title>${title}</title><rect width="264" height="56" rx="20" fill="${bg}"/><circle cx="31" cy="28" r="20" fill="${fg}" opacity=".085"/><g stroke="${fg}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(19 16)" d="${icons[key]}"/>${key === "stars" ? "" : `<path opacity=".8" d="${arrow}"/>`}</g><text x="64" y="35" font-family="Arial,sans-serif" font-size="20" font-weight="600" fill="${fg}">${title}</text></svg>`;
   }
 
   return { logo, link, mark };

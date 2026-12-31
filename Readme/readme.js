@@ -470,7 +470,9 @@
       const src = theme => embed
         ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(Forge.link(theme, key, title))
         : `Storage/link-${key}-${theme}.svg`;
-      return `${index && index % 2 === 0 ? "<br>" : ""}<a href="${esc(href)}"><picture><source media="(prefers-color-scheme: dark)" srcset="${src("dark")}"><img src="${src("light")}" width="48%" alt="${esc(title)}"></picture></a>`;
+      const picture = `<picture><source media="(prefers-color-scheme: dark)" srcset="${src("dark")}"><img src="${src("light")}" width="48%" alt="${esc(title)}"></picture>`;
+      const item = href ? `<a href="${esc(href)}">${picture}</a>` : picture;
+      return (index && index % 2 === 0 ? "<br>" : "") + item;
     }).join(" ") + "</p>";
   }
 

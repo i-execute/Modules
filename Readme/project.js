@@ -93,7 +93,7 @@ function sections(cfg, catalog, R) {
       { key: "feroku", title: "Feroku", href: "https://github.com/i-execute/Feroku/tree/develop" },
       { key: "gallery", title: "Gallery", href: "#gallery" },
       { key: "telegram", title: "Telegram", href: "https://t.me/Execute_forge" },
-      { key: "stars", title: count ? "Stars · " + count : "Stars", href: "https://github.com/i-execute/Modules/stargazers" }
+      { key: "stars", title: count ? "Stars · " + count : "Stars" }
     ] },
     { type: "block", key: "install", title: "Install by URL", body: [{ type: "p", text: "Review the source before installing. Modules have access to your Telegram account." }] },
     { type: "code", lang: "text", text: ".dlm https://raw.githubusercontent.com/i-execute/Modules/main/Note.py" },
