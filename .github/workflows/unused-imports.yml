@@ -1,0 +1,21 @@
+name: Unused imports
+on:
+  push:
+    paths: ['*.py', '.github/workflows/unused-imports.yml']
+  pull_request:
+    paths: ['*.py', '.github/workflows/unused-imports.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unused-imports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check module imports
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ruff"
+          "$RUNNER_TEMP/ruff/bin/python" -m pip install ruff==0.17.8
+          "$RUNNER_TEMP/ruff/bin/ruff" check --isolated --preview --select F401 --ignore-noqa --output-format github *.py
