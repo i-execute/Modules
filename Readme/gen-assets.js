@@ -74,13 +74,13 @@ writeSvg("execute-forge.svg", Forge.logo());
 const cards = path.join(out, "Cards");
 fs.mkdirSync(cards, {recursive: true});
 function button(key, label, width = 196, soft = false) {
-  const bg = soft ? "#d6dcfa" : "#474d91";
+  const bg = soft ? "#d6dcfa" : "#373467";
   const fg = soft ? "#192044" : "#f1f3ff";
   writeSvg("Cards/" + key + ".svg", `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="54" viewBox="0 0 ${width} 54"><rect x="1" y="1" width="${width-2}" height="52" rx="16" fill="${bg}" stroke="#858fc7"/><text x="50%" y="34" text-anchor="middle" fill="${fg}" font-family="Arial,sans-serif" font-size="20" font-weight="bold">${label}</text></svg>`);
 }
 for (const m of catalog) {
   const version = m.version ? "v" + m.version : "";
-  writeSvg("Cards/" + m.file.slice(0,-3) + ".svg", `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="76" viewBox="0 0 840 76"><rect y="4" width="840" height="68" rx="20" fill="#424e91"/><g font-family="Arial,sans-serif" font-size="28"><text x="32" y="48" font-weight="bold" fill="#f3f3ff">Source</text><text x="760" y="48" text-anchor="end" fill="#edf0ff">${version}</text></g><path d="M786 48l19-20m-19 0h19v19" stroke="#eef1ff" stroke-width="3" stroke-linecap="round" fill="none"/></svg>`);
+  writeSvg("Cards/" + m.file.slice(0,-3) + ".svg", `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="76" viewBox="0 0 840 76"><rect y="4" width="840" height="68" rx="20" fill="#373971"/><g font-family="Arial,sans-serif" font-size="28"><text x="32" y="48" font-weight="bold" fill="#f3f3ff">Source</text><text x="760" y="48" text-anchor="end" fill="#edf0ff">${version}</text></g><path d="M786 48l19-20m-19 0h19v19" stroke="#eef1ff" stroke-width="3" stroke-linecap="round" fill="none"/></svg>`);
 }
 
 button("back", "Gallery");

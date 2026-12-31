@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="Telegram" font-family="Arial,sans-serif" font-size="19" font-weight="600"><title>Telegram</title>
-      <rect x=".5" y=".5" width="263" height="55" rx="18" fill="#c5d6ff" stroke="#a6b0ec"/>
+      <rect x=".5" y=".5" width="263" height="55" rx="18" fill="#9fc7e8" stroke="#909cd5"/>
       <circle cx="30" cy="28" r="18" fill="#493e9c" opacity=".10"/>
       <path transform="translate(18 16)" d="M1 11 23 3l-5 18-8-6 7-7-10 6zM10 15v5l3-3" fill="none" stroke="#24295b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="59" y="34" fill="#24295b">Telegram</text>

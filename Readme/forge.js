@@ -51,11 +51,16 @@
 
   function link(theme, key, title) {
     const dark = theme === "dark";
-    const violet = ["gallery","stars","mail","modules"].includes(key);
-    const bg = dark ? (violet?"#51478e":"#384f94") : (violet?"#d9ceff":"#c5d6ff");
+    const colors = {
+      feroku: ["#363377", "#adaaf1"],
+      gallery: ["#583b76", "#d0afe3"],
+      telegram: ["#27486d", "#9fc7e8"],
+      stars: ["#443168", "#bfa9e4"]
+    };
+    const bg = colors[key][dark ? 0 : 1];
     const fg = dark ? "#faf9ff" : "#24295b";
     const accent = dark ? "#e6e2ff" : "#493e9c";
-    const border = dark ? "#7379b9" : "#a6b0ec";
+    const border = dark ? "#585f99" : "#909cd5";
     const icons = {
       feroku: "M8 5 1 12l7 7M16 5l7 7-7 7M14 2l-4 20",
       gallery: "M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z",

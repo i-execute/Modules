@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="Gallery" font-family="Arial,sans-serif" font-size="19" font-weight="600"><title>Gallery</title>
-      <rect x=".5" y=".5" width="263" height="55" rx="18" fill="#51478e" stroke="#7379b9"/>
+      <rect x=".5" y=".5" width="263" height="55" rx="18" fill="#583b76" stroke="#585f99"/>
       <circle cx="30" cy="28" r="18" fill="#e6e2ff" opacity=".10"/>
       <path transform="translate(18 16)" d="M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z" fill="none" stroke="#faf9ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="59" y="34" fill="#faf9ff">Gallery</text>

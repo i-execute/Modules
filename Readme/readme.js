@@ -207,8 +207,8 @@
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
     const pal = {...T.PALETTES[theme], ...(theme === "dark"
-      ? {surfaceContainer:"#242b53",outlineVariant:"#46508a",onSurface:"#f0efff",onSurfaceVariant:"#d9defd"}
-      : {surfaceContainer:"#e6e9ff",outlineVariant:"#bac4f1",onSurface:"#20254b",onSurfaceVariant:"#363e69"})};
+      ? {surfaceContainer:"#221e41",outlineVariant:"#46508a",onSurface:"#f0efff",onSurfaceVariant:"#d9defd"}
+      : {surfaceContainer:"#ded7f7",outlineVariant:"#bac4f1",onSurface:"#20254b",onSurfaceVariant:"#363e69"})};
     var uid = opts.uid || "b" + Math.random().toString(36).slice(2, 8);
     var PAD = 44;
     var INNER = W - PAD * 2;
@@ -377,8 +377,8 @@
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
     const t = {...T.PALETTES[theme], ...(theme === "dark"
-      ? {surfaceContainer:"#423775",primary:"#f5bdda",secondary:"#a7e4f6",tertiary:"#b6baff",primaryContainer:"#5862ac",secondaryContainer:"#202c5c",onPrimaryContainer:"#ffffff",onSecondaryContainer:"#e3e7ff",onSurfaceVariant:"#eef0ff"}
-      : {surfaceContainer:"#dad0ff",primary:"#a84478",secondary:"#26768b",tertiary:"#594bc4",primaryContainer:"#b3befb",secondaryContainer:"#eef0ff",onPrimaryContainer:"#212758",onSecondaryContainer:"#30366b",onSurfaceVariant:"#30345c",outlineVariant:"#aeb9ee"})};
+      ? {surfaceContainer:"#302656",primary:"#f5bdda",secondary:"#a7e4f6",tertiary:"#b6baff",primaryContainer:"#5862ac",secondaryContainer:"#202c5c",onPrimaryContainer:"#ffffff",onSecondaryContainer:"#e3e7ff",onSurfaceVariant:"#eef0ff"}
+      : {surfaceContainer:"#c5b7f0",primary:"#a84478",secondary:"#26768b",tertiary:"#594bc4",primaryContainer:"#b3befb",secondaryContainer:"#eef0ff",onPrimaryContainer:"#212758",onSecondaryContainer:"#30366b",onSurfaceVariant:"#30345c",outlineVariant:"#aeb9ee"})};
     var uid = opts.uid || "h" + Math.random().toString(36).slice(2, 8);
     var H = 216;
     var s = svgOpen(uid, H, "Execute Forge · Modules", true).replace("@font-face{", "@font-face{font-display:swap;");

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="Stars · 18" font-family="Arial,sans-serif" font-size="19" font-weight="600"><title>Stars · 18</title>
-      <rect x=".5" y=".5" width="263" height="55" rx="18" fill="#51478e" stroke="#7379b9"/>
+      <rect x=".5" y=".5" width="263" height="55" rx="18" fill="#443168" stroke="#585f99"/>
       <circle cx="30" cy="28" r="18" fill="#e6e2ff" opacity=".10"/>
       <path transform="translate(18 16)" d="M12 1.5l3.3 6.8 7.5 1-5.4 5.3 1.3 7.5-6.7-3.6-6.7 3.6 1.3-7.5-5.4-5.3 7.5-1z" fill="none" stroke="#faf9ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="59" y="34" fill="#faf9ff">GitHub stars</text>
