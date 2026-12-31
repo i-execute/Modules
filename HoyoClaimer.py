@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 15)
+__version__ = (1, 2, 16)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/MetaBanner.jpeg
 
@@ -254,7 +254,7 @@ def _fmt_left(seconds):
     return f"{minutes}m"
 
 
-TOPIC_VIDEO_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ExecuteForge.mp4"
+TOPIC_VIDEO_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Assets/ExecuteForge.mp4"
 
 
 async def _topic_video(client, peer):

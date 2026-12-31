@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 10)
+__version__ = (2, 0, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
 
@@ -53,7 +53,7 @@ async def _apply_topic_icon(client, peer, topic, icon_id):
 STARS_PATTERN = re.compile(r'^\s*(\d+)\s*$')
 
 
-TOPIC_VIDEO_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ExecuteForge.mp4"
+TOPIC_VIDEO_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Assets/ExecuteForge.mp4"
 
 
 async def _topic_video(client, peer):

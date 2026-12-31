@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 7, 11)
+__version__ = (2, 7, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/MetaBanner.jpeg
 
@@ -98,7 +98,7 @@ LOG_BATCH = 50
 RAID_MSG_INTERVAL = 1.0
 
 
-TOPIC_VIDEO_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ExecuteForge.mp4"
+TOPIC_VIDEO_URL = "https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Assets/ExecuteForge.mp4"
 
 
 async def _topic_video(client, peer):
