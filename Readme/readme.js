@@ -206,7 +206,9 @@
   function blockSvg(node, theme, opts) {
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
-    var pal = T.PALETTES[theme];
+    const pal = {...T.PALETTES[theme], ...(theme === "dark"
+      ? {surfaceContainer:"#242b53",outlineVariant:"#46508a",onSurface:"#f0efff",onSurfaceVariant:"#d9defd"}
+      : {surfaceContainer:"#e6e9ff",outlineVariant:"#bac4f1",onSurface:"#20254b",onSurfaceVariant:"#363e69"})};
     var uid = opts.uid || "b" + Math.random().toString(36).slice(2, 8);
     var PAD = 44;
     var INNER = W - PAD * 2;
@@ -374,7 +376,9 @@
   function heroSvg(theme, opts) {
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
-    var t = T.PALETTES[theme];
+    const t = {...T.PALETTES[theme], ...(theme === "dark"
+      ? {surfaceContainer:"#423775",primary:"#f5bdda",secondary:"#a7e4f6",tertiary:"#b6baff",primaryContainer:"#5862ac",secondaryContainer:"#202c5c",onPrimaryContainer:"#ffffff",onSecondaryContainer:"#e3e7ff",onSurfaceVariant:"#eef0ff"}
+      : {surfaceContainer:"#dad0ff",primary:"#a84478",secondary:"#26768b",tertiary:"#594bc4",primaryContainer:"#b3befb",secondaryContainer:"#eef0ff",onPrimaryContainer:"#212758",onSecondaryContainer:"#30366b",onSurfaceVariant:"#30345c",outlineVariant:"#aeb9ee"})};
     var uid = opts.uid || "h" + Math.random().toString(36).slice(2, 8);
     var H = 216;
     var s = svgOpen(uid, H, "Execute Forge · Modules", true).replace("@font-face{", "@font-face{font-display:swap;");
@@ -382,7 +386,6 @@
     s += '<g clip-path="url(#' + uid + '-c)">';
     var heroStroke = theme === "light" ? ' stroke="' + t.outlineVariant + '" stroke-width="1.5"' : "";
     s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32" fill="' + t.surfaceContainer + '"' + heroStroke + '/>';
-    if (theme === "dark") t = {...t, tertiary:"#e7b9d5", secondary:"#c5c4dd"};
     const tint = t.secondary;
     const accent = t.primary;
     s += mechanism(711, 107, 56, [216, 36], t, true);
@@ -393,7 +396,7 @@
     s += sparkle(622, 178, 6, tint);
     s += "</g>";
     s += Forge.logo(16).replace('width="512" height="512"', 'x="30" y="28" width="114" height="114"');
-    s += text(170, 82, "Modules", { size: 56, weight: 700, fill: theme === "dark" ? "#c4b8ff" : "#655b9b" });
+    s += text(170, 82, "Modules", { size: 56, weight: 700, fill: theme === "dark" ? "#f0eaff" : "#3e3887" });
     s += text(172, 121, "Telegram modules by Execute Forge", {
       size: 23, weight: 500, fill: t.onSurfaceVariant
     });
