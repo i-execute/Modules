@@ -70,7 +70,7 @@
     var s = '<rect x="' + n(x) + '" y="' + n(y) + '" width="' + w + '" height="' + h +
       '" rx="12" fill="' + (o.fill || "none") + '"/>';
     s += text(x + w / 2, y + h / 2 + size * 0.36, label, {
-      size: size, weight: weight, fill: o.textFill, anchor: "middle", cls: "fade", delay: o.delay
+      size: size, weight: weight, fill: o.textFill, anchor: "middle"
     });
     return { svg: s, w: w };
   }
@@ -377,7 +377,7 @@
     var t = T.PALETTES[theme];
     var uid = opts.uid || "h" + Math.random().toString(36).slice(2, 8);
     var H = 216;
-    var s = svgOpen(uid, H, "Execute Forge · Modules", true);
+    var s = svgOpen(uid, H, "Execute Forge · Modules", true).replace("@font-face{", "@font-face{font-display:swap;");
     s += '<clipPath id="' + uid + '-c"><rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32"/></clipPath>';
     s += '<g clip-path="url(#' + uid + '-c)">';
     var heroStroke = theme === "light" ? ' stroke="' + t.outlineVariant + '" stroke-width="1.5"' : "";
@@ -393,9 +393,9 @@
     s += sparkle(622, 178, 6, tint);
     s += "</g>";
     s += Forge.logo(16).replace('width="512" height="512"', 'x="30" y="28" width="114" height="114"');
-    s += text(170, 82, "Modules", { size: 56, weight: 700, fill: theme === "dark" ? "#c4b8ff" : "#655b9b", cls: "up", delay: 0.05 });
+    s += text(170, 82, "Modules", { size: 56, weight: 700, fill: theme === "dark" ? "#c4b8ff" : "#655b9b" });
     s += text(172, 121, "Telegram modules by Execute Forge", {
-      size: 23, weight: 500, fill: t.onSurfaceVariant, cls: "up", delay: 0.15
+      size: 23, weight: 500, fill: t.onSurfaceVariant
     });
     var chips = ["Python 3.10+", "Telethon", "Rich messages", "Inline UI", "Linux"];
     var x = 28;
@@ -403,7 +403,6 @@
       var r = chip(x, 156, c, {
         fill: i === 0 ? t.primaryContainer : t.secondaryContainer,
         textFill: i === 0 ? t.onPrimaryContainer : t.onSecondaryContainer,
-        delay: 0.35 + i * 0.08
       });
       s += r.svg;
       x += r.w + 8;

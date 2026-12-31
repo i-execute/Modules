@@ -50,8 +50,11 @@
   }
 
   function link(theme, key, title) {
-    const bg = theme === "dark" ? "#242759" : "#dadffc";
-    const fg = theme === "dark" ? "#ecedff" : "#242759";
+    const dark = theme === "dark";
+    const bg = dark ? "#1f1f25" : "#efedf4";
+    const fg = dark ? "#c7c5d0" : "#46464f";
+    const accent = dark ? "#bdc2ff" : "#545a92";
+    const border = dark ? "#46464f" : "#c7c5d0";
     const icons = {
       feroku: "M8 5 1 12l7 7M16 5l7 7-7 7M14 2l-4 20",
       gallery: "M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z",
@@ -59,7 +62,16 @@
       telegram: "M1 11 23 3l-5 18-8-6 7-7-10 6zM10 15v5l3-3",
     };
     const arrow = key === "gallery" ? "M231 20v16m-7-7 7 7 7-7" : "M225 34l12-12m-12 0h12v12";
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="${title}"><title>${title}</title><rect width="264" height="56" rx="20" fill="${bg}"/><circle cx="31" cy="28" r="20" fill="${fg}" opacity=".085"/><g stroke="${fg}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(19 16)" d="${icons[key]}"/>${key === "stars" ? "" : `<path opacity=".8" d="${arrow}"/>`}</g><text x="64" y="35" font-family="Arial,sans-serif" font-size="20" font-weight="600" fill="${fg}">${title}</text></svg>`;
+    const label = key==="stars" ? "GitHub stars" : title;
+    const count = key==="stars" ? title.split(" · ")[1] : null;
+    const end = key==="stars" ? (count ? `<text x="238" y="35" text-anchor="end" fill="${accent}" font-weight="700">${count}</text>` : "") : `<path d="${arrow}" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="${title}" font-family="Arial,sans-serif" font-size="19" font-weight="600"><title>${title}</title>
+      <rect x=".5" y=".5" width="263" height="55" rx="18" fill="${bg}" stroke="${border}"/>
+      <circle cx="30" cy="28" r="18" fill="${accent}" opacity=".10"/>
+      <path transform="translate(18 16)" d="${icons[key]}" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="59" y="34" fill="${fg}">${label}</text>
+      ${end}
+    </svg>`;
   }
 
   return { logo, link, mark };

@@ -88,7 +88,10 @@ button("issues", "Report an issue");
 button("contact", "Contact");
 button("forge", "CopyLeft 2026 · EF", 230, true);
 
-const md = R.toMd(secs, imgs);
+const md = R.toMd(secs, imgs).replace(/Storage\/(?:link|hero)-[\w-]+\.svg/g, file => {
+  const data = fs.readFileSync(path.join(OUT_DIR, file));
+  return file + "?v=" + require("node:crypto").createHash("sha256").update(data).digest("hex").slice(0, 12);
+});
 fs.writeFileSync(path.join(OUT_DIR, "README.md"), md);
 
 function loadBannerUris() {

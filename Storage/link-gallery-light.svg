@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="Gallery"><title>Gallery</title><rect width="264" height="56" rx="20" fill="#dadffc"/><circle cx="31" cy="28" r="20" fill="#242759" opacity=".085"/><g stroke="#242759" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path transform="translate(19 16)" d="M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z"/><path opacity=".8" d="M231 20v16m-7-7 7 7 7-7"/></g><text x="64" y="35" font-family="Arial,sans-serif" font-size="20" font-weight="600" fill="#242759">Gallery</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="Gallery" font-family="Arial,sans-serif" font-size="19" font-weight="600"><title>Gallery</title>
+      <rect x=".5" y=".5" width="263" height="55" rx="18" fill="#efedf4" stroke="#c7c5d0"/>
+      <circle cx="30" cy="28" r="18" fill="#545a92" opacity=".10"/>
+      <path transform="translate(18 16)" d="M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z" fill="none" stroke="#46464f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="59" y="34" fill="#46464f">Gallery</text>
+      <path d="M231 20v16m-7-7 7 7 7-7" fill="none" stroke="#46464f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>
+    </svg>
