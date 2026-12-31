@@ -65,7 +65,10 @@ function artwork(name,index,original,ratio) {
   const title=(x,y,max,z=98,face="O")=>text(name,x,y,z,ink,face,max,-3)+caption(x+3,y+50,max,3);
   const iso=(x,y,h,c,d,e)=>group(x,y,1,`<path d="M0 0l44 23v-${h}l-44 -23Z" fill="${d}"/><path d="M44 23l44 -23v-${h}l-44 23Z" fill="${e}"/><path d="M0 -${h}l44 23 44 -23 -44 -23Z" fill="${c}"/>`);
   let body=box(0,0,960,480,bg);
-  if(long){
+  if(name==="Stories" && original){
+    body+=brand+text(name,46,203,104,ink,"O",432,-3)+caption(50,263,438,5);
+    body+=image(518,42,397,396);
+  } else if(long){
     body+=brand+text(style===15?name.toUpperCase():name,46,246,style===15?158:105,ink,style===15?"H":"O",original?480:548,-3);
     body+=caption(51,343,858,3);
     body+=original?image(550,28,360,262):group(751,156,1,box(-125,-125,250,250,style===20?"#a9b8e9":"#2f3561",80)+glyph(0,0,8.5,style===20?N:accents[seed%3]),seed%2?9:-9);

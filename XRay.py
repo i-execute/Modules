@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 3, 16)
+__version__ = (7, 4, 0)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/XRay/MetaBanner.jpeg
 
@@ -20,11 +20,13 @@ import shutil
 import string
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
@@ -120,7 +122,6 @@ asyncio.run(main())
 """
 GUARD_ROOT = "root"
 GUARD_DOCKER = "docker"
-XRAY_CORE_VERSION = "v26.10.31"
 XRAY_CORE_SHA256 = {
     "64": "e4bd9119f50ae7c41658b1abd0679ae06f98bd864a2907ff33f2f2cf7081b214",
     "arm64-v8a": "1811c8f1da0c3b6dc707ebaf1c8390e987ba39859a8f0a7aadd8526157f2ec8d",
@@ -128,7 +129,6 @@ XRAY_CORE_SHA256 = {
 XRAY_MIN_VERSION = (26, 10, 31)
 XRAY_MIN_TAG = "v26.10.31"
 XRAY_MIN_ADVISORY = "CVE-2026-98432"
-RELEASE_HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "api.github.com")
 
 PERF_DEFAULTS = {
     "handshake": 4,
@@ -154,12 +154,12 @@ PERF_INT_LIMITS = {
     "downlink_only": (0, 600),
     "buffer_size": (0, 8192),
     "tcp_keepalive_interval": (0, 7200),
-    "threads": (0, 512),
+    "threads": (0, 64),
     "sc_max_buffered_posts": (1, 512),
 }
 
 PERF_RANGE_KEYS = ("sc_stream_up_server_secs", "sc_max_each_post_bytes")
-PERF_THREADS_PRESETS = (0, 1, 2, 4, 8, 12, 16, 32, 64, 128, 256, 512)
+PERF_THREADS_PRESETS = (0, 2, 4, 8, 16, 32, 64)
 
 PERF_BOOL_KEYS = ("tcp_fastopen",)
 PERF_CONGESTION_CHOICES = ("", "bbr")
@@ -220,15 +220,6 @@ def _core_too_old(tag) -> bool:
     if not version:
         return False
     return version < XRAY_MIN_VERSION
-
-def _release_allowed(url: str) -> bool:
-    try:
-        parts = urllib.parse.urlsplit(str(url or ""))
-    except ValueError:
-        return False
-    if parts.scheme != "https":
-        return False
-    return (parts.hostname or "").lower() in RELEASE_HOSTS
 
 def _sha256_file(path: str) -> str:
     digest = hashlib.sha256()
@@ -711,7 +702,7 @@ class XRay(loader.Module):
         "core_old_warn": (
             "<blockquote><b>Vulnerable core</b> | <code>{version}</code>\n"
             "Anything below <b>{min}</b> keeps MPTCP listeners open and gives a remote root "
-            "through {advisory}, press install to move to the pinned release</blockquote>"
+            "through {advisory}, choose {min} or a newer release</blockquote>"
         ),
         "core_old_hidden": "<blockquote>{count} releases below <b>{min}</b> are hidden, they are vulnerable to {advisory}</blockquote>",
         "btn_autostart_on": "Autostart: On",
@@ -721,7 +712,7 @@ class XRay(loader.Module):
         "btn_safari": "Safari",
         "btn_install_xray": "Install XRay Core",
         "btn_reinstall_xray": "Reinstall XRay Core",
-        "cf_no_releases": "<blockquote>The release list is unreachable, only the pinned {version} is offered</blockquote>",
+        "cf_no_releases": "<blockquote>The release list is unreachable, only the minimum {version} is offered</blockquote>",
         "cf_installed_mark": " (installed)",
         "not_installed": "Not installed",
 
@@ -770,7 +761,7 @@ class XRay(loader.Module):
 
         "setup_done": (
             "<b>Installation Complete</b>\n"
-            "<blockquote>XRay {version} installed successfully</blockquote>"
+            "<blockquote>XRay {version} installed successfully. Restart active configurations to use the new core.</blockquote>"
         ),
 
         "setup_fail": (
@@ -1124,7 +1115,7 @@ class XRay(loader.Module):
         "btn_safari": "Safari",
         "btn_install_xray": "Установить XRay Core",
         "btn_reinstall_xray": "Переустановить XRay Core",
-        "cf_no_releases": "<blockquote>Список релизов недоступен, предлагается только запиненный {version}</blockquote>",
+        "cf_no_releases": "<blockquote>Список релизов недоступен, предлагается только минимальный {version}</blockquote>",
         "cf_installed_mark": " (установлена)",
         "not_installed": "Не установлен",
 
@@ -1173,7 +1164,7 @@ class XRay(loader.Module):
 
         "setup_done": (
             "<b>Установка завершена</b>\n"
-            "<blockquote>XRay {version} успешно установлен</blockquote>"
+            "<blockquote>XRay {version} успешно установлен. Перезапустите активные конфигурации для применения нового ядра.</blockquote>"
         ),
 
         "setup_fail": (
@@ -1262,7 +1253,7 @@ class XRay(loader.Module):
         "core_old_warn": (
             "<blockquote><b>Ядро уязвимо</b> | <code>{version}</code>\n"
             "Всё ниже <b>{min}</b> держит MPTCP-слушатели открытыми и даёт удалённый root "
-            "через {advisory}, нажмите установку, чтобы перейти на пинованную версию</blockquote>"
+            "через {advisory}, выберите {min} или более новую версию</blockquote>"
         ),
         "core_old_hidden": "<blockquote>Релизы ниже <b>{min}</b> скрыты ({count}), они уязвимы к {advisory}</blockquote>",
         "btn_autostart_on": "Автозапуск: Вкл",
@@ -1325,6 +1316,7 @@ class XRay(loader.Module):
         self._global_env = None
         self._applied_log_limit = None
         self._global_lock = asyncio.Lock()
+        self._install_lock = asyncio.Lock()
         self._logger_topic = None
         self._asset_channel = None
         self._event_offsets: Dict[str, int] = {}
@@ -2071,17 +2063,17 @@ class XRay(loader.Module):
         reason = _guard_reason()
         if reason:
             return False, reason
+        if not re.fullmatch(r"v[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,3}", tag):
+            return False, "Invalid release tag"
         if _core_too_old(tag):
             return False, (
                 f"Refused: {tag} is below {XRAY_MIN_TAG}, it opens MPTCP listeners "
-                f"and allows a remote root through {XRAY_MIN_ADVISORY}, install {XRAY_CORE_VERSION}"
+                f"and allows a remote root through {XRAY_MIN_ADVISORY}, install {XRAY_MIN_TAG}"
             )
-        if tag != XRAY_CORE_VERSION:
-            return False, f"Refused: only {XRAY_CORE_VERSION} is allowed, {tag} is not pinned"
+        async with self._install_lock:
+            return await self._install_release(tag)
 
-        for name in list(self._processes.keys()):
-            await self._stop_user(name)
-
+    async def _install_release(self, tag: str) -> Tuple[bool, str]:
         arch = platform.machine().lower()
         arch_map = {
             "x86_64": "64",
@@ -2122,66 +2114,52 @@ class XRay(loader.Module):
             if "message" in data:
                 return False, f"GitHub API: {data['message']}"
 
-            assets = data.get("assets", [])
-            download_url = None
-
-            for asset in assets:
-                name = asset.get("name", "").lower()
-                if "linux" in name and go_arch.lower() in name and name.endswith(".zip"):
-                    download_url = asset["browser_download_url"]
-                    break
-
-            if not download_url:
-                available = [a.get("name", "") for a in assets]
-                return False, f"No download URL for arch={go_arch} in {available}"
-            if not _release_allowed(download_url):
-                return False, "Refused: the asset URL is outside the GitHub release hosts"
-            expected = XRAY_CORE_SHA256.get(go_arch, "")
+            if data.get("tag_name") != tag or data.get("draft"):
+                return False, "Unexpected release metadata"
+            filename = f"Xray-linux-{go_arch}.zip"
+            asset = next((item for item in data.get("assets", []) if item.get("name") == filename), None)
+            if not asset:
+                return False, f"Missing {filename}"
+            download_url = asset.get("browser_download_url")
+            if download_url != f"https://github.com/XTLS/Xray-core/releases/download/{tag}/{filename}":
+                return False, "Unexpected release URL"
+            expected = XRAY_CORE_SHA256.get(go_arch) if tag == XRAY_MIN_TAG else None
             if not expected:
-                return False, f"No pinned digest for arch={go_arch}"
+                digest = asset.get("digest") or ""
+                if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                    return False, "Missing release SHA-256"
+                expected = digest[7:]
 
-            tmp = os.path.join(self._root, "tmp_install")
-            os.makedirs(tmp, exist_ok=True)
-
+            tmp = tempfile.mkdtemp(prefix="install-", dir=self._root)
             dl = os.path.join(tmp, "xray.zip")
             p = await asyncio.create_subprocess_exec(
-                "curl", "-sL", "--max-time", "120", "-o", dl, download_url,
+                "curl", "-fsSL", "--proto", "=https", "--max-time", "120", "-o", dl, download_url,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
             await p.communicate()
 
-            if not os.path.exists(dl):
+            if p.returncode or not os.path.exists(dl):
                 return False, "Download failed"
 
-            got = _sha256_file(dl)
+            got = await asyncio.to_thread(_sha256_file, dl)
             if got != expected:
                 return False, f"Digest mismatch for arch={go_arch}: {got}"
 
-            p = await asyncio.create_subprocess_exec(
-                "python3", "-m", "zipfile", "-e", dl, tmp,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+            def unpack():
+                with zipfile.ZipFile(dl) as archive:
+                    return archive.extract("xray", tmp)
+
+            binary = await asyncio.to_thread(unpack)
+            os.chmod(binary, 0o755)
+            proc = await asyncio.create_subprocess_exec(
+                binary, "version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
-            await p.communicate()
-
-            binary = None
-            for root_dir, _, files in os.walk(tmp):
-                if "xray" in files:
-                    binary = os.path.join(root_dir, "xray")
-                    break
-
-            if not binary:
-                return False, "Binary not found in archive"
-
-            try:
-                os.remove(self._xray_path)
-            except OSError:
-                pass
-            shutil.copy2(binary, self._xray_path)
-            os.chmod(self._xray_path, 0o755)
-
-            version = await self._get_version("xray")
+            version_out, _ = await proc.communicate()
+            version = version_out.decode(errors="replace").partition("\n")[0][:80]
+            if proc.returncode or _version_tuple(version) != _version_tuple(tag):
+                return False, "Unexpected Xray binary version"
+            os.replace(binary, self._xray_path)
             return True, version
 
         except Exception as e:
@@ -2354,7 +2332,7 @@ class XRay(loader.Module):
         ds = perf["domain_strategy"]
         if user.get("proxy") is not None:
             server = self._proxy_server(user["proxy"])
-            config["outbounds"][0] = {"protocol": "socks", "tag": "proxy", "settings": {"servers": [server]}}
+            config["outbounds"][0] = {"protocol": "socks", "tag": "proxy", "settings": server}
         elif ds and ds != PERF_DEFAULTS["domain_strategy"]:
             config["outbounds"][0]["settings"] = {"domainStrategy": ds}
         if user["transport"] == "xhttp":
@@ -2416,14 +2394,15 @@ class XRay(loader.Module):
     def _proxy_server(self, proxy):
         server = {"address": self._proxy_host(proxy["address"]), "port": self._proxy_port(proxy["port"])}
         if "user" in proxy or "pass" in proxy:
-            server["users"] = [{"user": self._credential(proxy["user"]), "pass": self._credential(proxy["pass"])}]
+            server["user"] = self._credential(proxy["user"])
+            server["pass"] = self._credential(proxy["pass"])
         return server
 
     async def _probe_proxy(self, proxy):
         server = self._proxy_server(proxy)
         reader, writer = await asyncio.open_connection(server["address"], server["port"])
         try:
-            method = 2 if "users" in server else 0
+            method = 2 if "user" in server else 0
             writer.write(bytes([5, 1, method]))
             await writer.drain()
             if await reader.readexactly(2) != bytes([5, method]):
@@ -3030,7 +3009,7 @@ class XRay(loader.Module):
         hidden = 0
         for release in releases:
             tag = release.get("tag_name", "")
-            if not tag:
+            if release.get("draft") or not re.fullmatch(r"v[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,3}", tag):
                 continue
             if _core_too_old(tag):
                 hidden += 1
@@ -3044,10 +3023,12 @@ class XRay(loader.Module):
             }])
 
         if not markup:
+            if not releases:
+                text += "\n" + self.strings["cf_no_releases"].format(version=XRAY_MIN_TAG)
             markup.append([{
-                "text": XRAY_CORE_VERSION,
+                "text": XRAY_MIN_TAG,
                 "callback": self._cb_install_xray_version,
-                "args": (XRAY_CORE_VERSION,),
+                "args": (XRAY_MIN_TAG,),
                 "style": "primary",
             }])
 
@@ -3074,7 +3055,7 @@ class XRay(loader.Module):
         ok, result = await self._install_xray(tag)
 
         if ok:
-            text = self.strings["setup_done"].format(version=result)
+            text = self.strings["setup_done"].format(version=_escape(result))
         else:
             text = self.strings["setup_fail"].format(error=_escape(result[:200]))
 

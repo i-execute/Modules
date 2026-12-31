@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Storage/hero-dark.svg?v=86e9be258a26">
-    <img src="Storage/hero-light.svg?v=2e71378e7922" alt="Execute Forge · 66 Telegram modules for Feroku" width="840">
+    <source media="(prefers-color-scheme: dark)" srcset="Storage/hero-dark.svg?v=3ae7cc7c6d53">
+    <img src="Storage/hero-light.svg?v=21b472e47fe1" alt="Execute Forge · 66 Telegram modules for Feroku" width="840">
   </picture>
 </p>
 
-<p align="center"><a href="https://github.com/i-execute/Feroku/tree/develop"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-feroku-dark.svg?v=117b3e008806"><img src="Storage/link-feroku-light.svg?v=2136e46f1baa" width="48%" alt="Feroku"></picture></a> <a href="#gallery"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-gallery-dark.svg?v=496b40e3942c"><img src="Storage/link-gallery-light.svg?v=96081b11928d" width="48%" alt="Gallery"></picture></a> <br><a href="https://t.me/Execute_forge"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-telegram-dark.svg?v=77d2a68d4729"><img src="Storage/link-telegram-light.svg?v=c1e73dd13eea" width="48%" alt="Telegram"></picture></a> <picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-stars-dark.svg?v=7bca55c4b4b5"><img src="Storage/link-stars-light.svg?v=fe0bfa930e79" width="48%" alt="Stars · 18"></picture></p>
+<p align="center"><a href="https://github.com/i-execute/Feroku/tree/develop"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-feroku-dark.svg?v=5b9ccdde5f54"><img src="Storage/link-feroku-light.svg?v=791a04d62462" width="48%" alt="Feroku"></picture></a> <a href="#gallery"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-gallery-dark.svg?v=7a8c155cf325"><img src="Storage/link-gallery-light.svg?v=71b37c314244" width="48%" alt="Gallery"></picture></a> <br><a href="https://t.me/Execute_forge"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-telegram-dark.svg?v=99a11e256fd5"><img src="Storage/link-telegram-light.svg?v=b1aa174f28ca" width="48%" alt="Telegram"></picture></a> <picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-stars-dark.svg?v=f6875af8aa11"><img src="Storage/link-stars-light.svg?v=be7efc45ab83" width="48%" alt="Stars · 18"></picture></p>
 
 <p align="center">
   <picture>
@@ -82,7 +82,7 @@
 <a href="Storage/SCMusic/MetaBanner.jpeg"><img src="Storage/Cards/SCMusic.webp" width="840" alt="SCMusic"></a><br><a href="SCMusic.py"><img src="Storage/Cards/SCMusic.svg" width="840" alt="Source · SCMusic v2.2.12"></a><br>
 <a href="Storage/ServerBox/MetaBanner.jpeg"><img src="Storage/Cards/ServerBox.webp" width="840" alt="ServerBox"></a><br><a href="ServerBox.py"><img src="Storage/Cards/ServerBox.svg" width="840" alt="Source · ServerBox v3.0.7"></a><br>
 <a href="Storage/ServerlessChecker/MetaBanner.jpeg"><img src="Storage/Cards/ServerlessChecker.webp" width="840" alt="ServerlessChecker"></a><br><a href="ServerlessChecker.py"><img src="Storage/Cards/ServerlessChecker.svg" width="840" alt="Source · ServerlessChecker v1.1.6"></a><br>
-<a href="Storage/Session/MetaBanner.jpeg"><img src="Storage/Cards/Session.webp" width="840" alt="Session"></a><br><a href="Session.py"><img src="Storage/Cards/Session.svg" width="840" alt="Source · Session v2.3.11"></a><br>
+<a href="Storage/Session/MetaBanner.jpeg"><img src="Storage/Cards/Session.webp" width="840" alt="Session"></a><br><a href="Session.py"><img src="Storage/Cards/Session.svg" width="840" alt="Source · Session v2.3.4"></a><br>
 <a href="Storage/SessionKiller/MetaBanner.jpeg"><img src="Storage/Cards/SessionKiller.webp" width="840" alt="SessionKiller"></a><br><a href="SessionKiller.py"><img src="Storage/Cards/SessionKiller.svg" width="840" alt="Source · SessionKiller v1.0.9"></a><br>
 <a href="Storage/ShorBot/MetaBanner.jpeg"><img src="Storage/Cards/ShorBot.webp" width="840" alt="ShorBot"></a><br><a href="ShorBot.py"><img src="Storage/Cards/ShorBot.svg" width="840" alt="Source · ShorBot v1.0.11"></a><br>
 <a href="Storage/SQLDumper/MetaBanner.jpeg"><img src="Storage/Cards/SQLDumper.webp" width="840" alt="SQLDumper"></a><br><a href="SQLDumper.py"><img src="Storage/Cards/SQLDumper.svg" width="840" alt="Source · SQLDumper v1.1.9"></a><br>
@@ -102,7 +102,7 @@
 <a href="Storage/Voice2Text/MetaBanner.jpeg"><img src="Storage/Cards/Voice2Text.webp" width="840" alt="Voice2Text"></a><br><a href="Voice2Text.py"><img src="Storage/Cards/Voice2Text.svg" width="840" alt="Source · Voice2Text v1.0.6"></a><br>
 <a href="Storage/Voices/MetaBanner.jpeg"><img src="Storage/Cards/Voices.webp" width="840" alt="Voices"></a><br><a href="Voices.py"><img src="Storage/Cards/Voices.svg" width="840" alt="Source · Voices v1.0.11"></a><br>
 <a href="Storage/WebDeployer/MetaBanner.jpeg"><img src="Storage/Cards/WebDeployer.webp" width="840" alt="WebDeployer"></a><br><a href="WebDeployer.py"><img src="Storage/Cards/WebDeployer.svg" width="840" alt="Source · WebDeployer v1.2.16"></a><br>
-<a href="Storage/XRay/MetaBanner.jpeg"><img src="Storage/Cards/XRay.webp" width="840" alt="XRay"></a><br><a href="XRay.py"><img src="Storage/Cards/XRay.svg" width="840" alt="Source · XRay v7.3.16"></a><br>
+<a href="Storage/XRay/MetaBanner.jpeg"><img src="Storage/Cards/XRay.webp" width="840" alt="XRay"></a><br><a href="XRay.py"><img src="Storage/Cards/XRay.svg" width="840" alt="Source · XRay v7.4.0"></a><br>
 <a href="Storage/YNDXMusic/MetaBanner.jpeg"><img src="Storage/Cards/YNDXMusic.webp" width="840" alt="YNDXMusic"></a><br><a href="YNDXMusic.py"><img src="Storage/Cards/YNDXMusic.svg" width="840" alt="Source · YNDXMusic v3.2.12"></a><br>
 <a href="Storage/YTMusic/MetaBanner.jpeg"><img src="Storage/Cards/YTMusic.webp" width="840" alt="YTMusic"></a><br><a href="YTMusic.py"><img src="Storage/Cards/YTMusic.svg" width="840" alt="Source · YTMusic v2.2.14"></a></p>
 

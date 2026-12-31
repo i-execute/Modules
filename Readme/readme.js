@@ -377,8 +377,8 @@
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
     const t = {...T.PALETTES[theme], ...(theme === "dark"
-      ? {surfaceContainer:"#302656",primary:"#f5bdda",secondary:"#a7e4f6",tertiary:"#b6baff",primaryContainer:"#5862ac",secondaryContainer:"#202c5c",onPrimaryContainer:"#ffffff",onSecondaryContainer:"#e3e7ff",onSurfaceVariant:"#eef0ff"}
-      : {surfaceContainer:"#c5b7f0",primary:"#a84478",secondary:"#26768b",tertiary:"#594bc4",primaryContainer:"#b3befb",secondaryContainer:"#eef0ff",onPrimaryContainer:"#212758",onSecondaryContainer:"#30366b",onSurfaceVariant:"#30345c",outlineVariant:"#aeb9ee"})};
+      ? {surfaceContainer:"#302656",primary:"#c99bb3",secondary:"#89bbca",tertiary:"#9599d1",primaryContainer:"#5862ac",secondaryContainer:"#202c5c",onPrimaryContainer:"#ffffff",onSecondaryContainer:"#e3e7ff",onSurfaceVariant:"#eef0ff"}
+      : {surfaceContainer:"#c5b7f0",primary:"#8a3862",secondary:"#1f6172",tertiary:"#493da1",primaryContainer:"#b3befb",secondaryContainer:"#eef0ff",onPrimaryContainer:"#212758",onSecondaryContainer:"#30366b",onSurfaceVariant:"#30345c",outlineVariant:"#aeb9ee"})};
     var uid = opts.uid || "h" + Math.random().toString(36).slice(2, 8);
     var H = 216;
     var s = svgOpen(uid, H, "Execute Forge · Modules", true).replace("@font-face{", "@font-face{font-display:swap;");

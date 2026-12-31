@@ -62,10 +62,10 @@
     const accent = dark ? "#e6e2ff" : "#493e9c";
     const border = dark ? "#585f99" : "#909cd5";
     const icons = {
-      feroku: "M8 5 1 12l7 7M16 5l7 7-7 7M14 2l-4 20",
-      gallery: "M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z",
-      stars: "M12 1.5l3.3 6.8 7.5 1-5.4 5.3 1.3 7.5-6.7-3.6-6.7 3.6 1.3-7.5-5.4-5.3 7.5-1z",
-      telegram: "M1 11 23 3l-5 18-8-6 7-7-10 6zM10 15v5l3-3",
+      feroku: "M7.5 6.5 2 12l5.5 5.5M16.5 6.5 22 12l-5.5 5.5M14.4 3l-4.8 18",
+      gallery: "M4 3h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1V4q0-1 1-1Z m10 0h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1V4q0-1 1-1Z M4 14h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1v-5q0-1 1-1Z m10 0h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1v-5q0-1 1-1Z",
+      stars: "M12 2.5 15 9l7 1-5 4.8 1.2 6.7L12 18l-6.2 3.5L7 14.8 2 10l7-1Z",
+      telegram: "M21.7 3.2 2.8 10.6q-1.6.7.1 1.3l4.7 1.5 10.1-6.2-7.5 7.3 7.3 5.3q1.2.9 1.6-.7L22.5 4q.2-1.2-.8-.8Z",
     };
     const arrow = key === "gallery" ? "M231 20v16m-7-7 7 7 7-7" : "M225 34l12-12m-12 0h12v12";
     const label = key==="stars" ? "GitHub stars" : title;
@@ -73,8 +73,8 @@
     const end = key==="stars" ? (count ? `<text x="238" y="35" text-anchor="end" fill="${accent}" font-weight="700">${count}</text>` : "") : `<path d="${arrow}" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="${title}" font-family="Arial,sans-serif" font-size="19" font-weight="600"><title>${title}</title>
       <rect x=".5" y=".5" width="263" height="55" rx="18" fill="${bg}" stroke="${border}"/>
-      <circle cx="30" cy="28" r="18" fill="${accent}" opacity=".10"/>
-      <path transform="translate(18 16)" d="${icons[key]}" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="30" cy="28" r="20" fill="${accent}" opacity=".14"/>
+      <path transform="translate(16.8 14.8) scale(1.1)" d="${icons[key]}" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="59" y="34" fill="${fg}">${label}</text>
       ${end}
     </svg>`;
