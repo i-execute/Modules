@@ -480,7 +480,11 @@
     const href = inline ? "https://github.com/i-execute/Modules/blob/main/" : "";
     const src = inline?.["banner-" + item.file] || base + ".jpg";
     const button = inline?.["source-" + item.file] || base + ".svg";
-    return `<p align="center"><a href="${href + esc(item.src)}"><img src="${src}" width="840" alt="${esc(item.name)}"></a><br><a href="${href + esc(item.file)}"><img src="${button}" width="840" alt="Source · ${esc(item.name)} v${esc(item.version)}"></a></p>`;
+    return `<a href="${href + esc(item.src)}"><img src="${src}" width="840" alt="${esc(item.name)}"></a><br><a href="${href + esc(item.file)}"><img src="${button}" width="840" alt="Source · ${esc(item.name)} v${esc(item.version)}"></a>`;
+  }
+
+  function gallery(items, inline) {
+    return '<p align="center">' + items.map(item => galleryCard(item, inline)).join("<br>\n") + "</p>";
   }
 
   function toMd(sec, imgs) {
@@ -509,7 +513,7 @@
         case "ul": out.push(s.items.map(function (i) { return "- " + i; }).join("\n")); break;
         case "ol": out.push(s.items.map(function (i, k) { return (k + 1) + ". " + i; }).join("\n")); break;
         case "gallery": {
-          for (const item of s.items) out.push(galleryCard(item), "");
+          out.push(gallery(s.items));
           break;
         }
         case "code": out.push("```" + (s.lang || "") + "\n" + s.text + "\n```"); break;
@@ -585,7 +589,7 @@
         case "ul": out.push("<ul>" + s.items.map(function (i) { return "<li>" + inlineHtml(i) + "</li>"; }).join("") + "</ul>"); break;
         case "ol": out.push("<ol>" + s.items.map(function (i) { return "<li>" + inlineHtml(i) + "</li>"; }).join("") + "</ol>"); break;
         case "gallery": {
-          for (const item of s.items) out.push(galleryCard(item, inline));
+          out.push(gallery(s.items, inline));
           break;
         }
         case "code": out.push('<pre class="rmd-code"><code>' + esc(s.text) + "</code></pre>"); break;

@@ -52,7 +52,15 @@ function artwork(name,index,original) {
   const iso=(x,y,h,c,d,e)=>group(x,y,1,`<path d="M0 0l44 23v-${h}l-44 -23Z" fill="${d}"/><path d="M44 23l44 -23v-${h}l-44 23Z" fill="${e}"/><path d="M0 -${h}l44 23 44 -23 -44 -23Z" fill="${c}"/>`);
   let body=box(0,0,960,480,bg);
   if(style===15){
-    body+=brand+glyph(873,69,2.7,L)+text(name.toUpperCase(),42,348,224,"#d7dcff","H",872,-3)+text(description,50,424,32,sub,"G",850);
+    body+=brand+text(name.toUpperCase(),42,336,224,"#d7dcff","H",520,-3)+text(description,50,415,32,sub,"G",520);
+    if(original){
+      body+=image(590,75,336,330);
+    } else {
+      const tilt=seed%2?10:-10;
+      body+=group(761,240,1,box(-157,-157,314,314,"#303660",92),tilt);
+      body+=group(746,222,1,box(-157,-157,314,314,accents[seed%3],92),tilt);
+      body+=glyph(746,222,10.4,"#161a3d",tilt);
+    }
   } else if(style===16){
     body+=box(30,30,900,420,"#141634",60)+logo(127,121,99)+text("EXECUTE FORGE",532,102,22,L,"D",343,2);
     body+=title(74,316,original?430:500,108);
