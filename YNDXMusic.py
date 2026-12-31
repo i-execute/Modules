@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 11)
+__version__ = (3, 2, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 
@@ -745,6 +745,15 @@ def _tmp_job(folder, name="work"):
             continue
 
 
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
+
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
         heading, _, body = text.partition("\n")
@@ -1020,6 +1029,14 @@ class YNDXMusic(loader.Module):
             return None
         os.makedirs(self._tmp, exist_ok=True)
         return self._tmp
+
+    async def _send_ui(self, chat_id, text, reply_to=None):
+        markup = _rich_html(text)
+        if getattr(getattr(self._client, "feroku_me", None), "premium", False):
+            return await self._client.send_rich_message(chat_id, html=markup, reply_to=reply_to)
+        if chat_id == "me":
+            chat_id = self._client.tg_id
+        return await self.inline.form(message=chat_id, text=text, rich_message=markup, reply_to=reply_to, silent=True)
 
     async def client_ready(self, client, db):
         self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
@@ -1445,7 +1462,7 @@ class YNDXMusic(loader.Module):
                 if not args.startswith("http") and len(args) > 10:
                     token = args
                 else:
-                    await utils.answer(message, self.strings["token_bad_format"])
+                    await _answer_ui(message, self.strings["token_bad_format"])
                     return
             try:
                 await message.delete()
@@ -1454,21 +1471,13 @@ class YNDXMusic(loader.Module):
             ok = await self._ym.auth(token)
             if ok:
                 self.config["YM_TOKEN"] = token
-                await self._client.send_message(
-                    message.chat_id,
-                    self.strings["token_ok"].format(
+                await self._send_ui(message.chat_id, self.strings["token_ok"].format(
                         uid=self._ym._uid or "?",
                         login=self._ym._login or "?",
                         plus="OK" if self._ym.has_plus else "ERR",
-                    ),
-                    parse_mode="html",
-                )
+                    ))
             else:
-                await self._client.send_message(
-                    message.chat_id,
-                    self.strings["token_fail"],
-                    parse_mode="html",
-                )
+                await self._send_ui(message.chat_id, self.strings["token_fail"])
             return
         session_id = str(id(message))
         self._ymauth_sessions[session_id] = {"chat_id": message.chat_id}
@@ -1531,17 +1540,17 @@ class YNDXMusic(loader.Module):
         args = utils.get_args_raw(message).strip()
         send_file_only = "f" in args.split()
         if not await self._ensure_ym():
-            await utils.answer(message, self.strings["no_token"].format(prefix=prefix))
+            await _answer_ui(message, self.strings["no_token"].format(prefix=prefix))
             return
-        msg = await utils.answer(message, self.strings["fetching"])
+        msg = await _answer_ui(message, self.strings["fetching"])
         now = await self._get_now_playing_track()
         if not now:
-            await utils.answer(msg, self.strings["no_playing"])
+            await _answer_ui(msg, self.strings["no_playing"])
             return
         track = now["track"]
         artist = YMApiClient.track_artist(track)
         title = YMApiClient.track_title(track)
-        await utils.answer(msg, self.strings["downloading"])
+        await _answer_ui(msg, self.strings["downloading"])
         if self._now_track_id != now["playable_id"]:
             self._now_track_id = now["playable_id"]
             self._now_mp3_url = None
@@ -1550,9 +1559,9 @@ class YNDXMusic(loader.Module):
             try:
                 info, err = await self._prepare_track_file(track, ddir, with_cover=True)
                 if err:
-                    await utils.answer(msg, self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err))
+                    await _answer_ui(msg, self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err))
                     return
-                await utils.answer(msg, self.strings["uploading"])
+                await _answer_ui(msg, self.strings["uploading"])
                 is_forum = await self._is_forum_chat(message)
                 topic_id = self._get_topic_id(message) if is_forum else None
                 sent_ok = await self._send_audio(message.chat_id, info, reply_to=topic_id if is_forum and topic_id else None)
@@ -1562,28 +1571,28 @@ class YNDXMusic(loader.Module):
                     except Exception:
                         pass
                 else:
-                    await utils.answer(msg, self.strings["download_fail"])
+                    await _answer_ui(msg, self.strings["download_fail"])
             finally:
                 if os.path.exists(ddir):
                     shutil.rmtree(ddir, ignore_errors=True)
             return
         if self._now_mp3_url:
             mp3_url = self._now_mp3_url
-            await utils.answer(msg, self.strings["uploading"])
+            await _answer_ui(msg, self.strings["uploading"])
         else:
             ddir = _tmp_job(self._mk_tmp_dir())
             try:
                 info, err = await self._prepare_track_file(track, ddir, with_cover=False)
                 if err:
-                    await utils.answer(msg, self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err))
+                    await _answer_ui(msg, self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err))
                     return
-                await utils.answer(msg, self.strings["uploading"])
+                await _answer_ui(msg, self.strings["uploading"])
                 with open(info["path"], "rb") as f:
                     mp3_bytes = f.read()
                 filename = sanitize_fn(f"{artist} - {title}") + ".mp3"
                 mp3_url = await _upload_audio(self.config["UPLOAD_PROVIDER"], mp3_bytes, filename)
                 if not mp3_url:
-                    await utils.answer(msg, self.strings["error"].format(msg="Upload failed"))
+                    await _answer_ui(msg, self.strings["error"].format(msg="Upload failed"))
                     return
                 self._now_mp3_url = mp3_url
             finally:
@@ -1623,6 +1632,8 @@ class YNDXMusic(loader.Module):
             link=f'<a href="{link}">{self.strings["link_text"]}</a>',
         )
         try:
+            if getattr(msg, "inline_manager", None) is not None:
+                return await _answer_ui(msg, text + f'\n<a href="{escape_attribute(mp3_url)}">MP3</a>')
             await msg.edit(
                 text,
                 file=InputMediaWebPage(mp3_url, optional=True),
@@ -1631,7 +1642,7 @@ class YNDXMusic(loader.Module):
                 invert_media=True,
             )
         except Exception:
-            await utils.answer(msg, text)
+            await _answer_ui(msg, text + f'\n<a href="{escape_attribute(mp3_url)}">MP3</a>')
 
     @loader.command(
         ru_doc="Поиск трека. Без аргументов открывает форму выбора. Ссылка в аргументах сразу скачивает трек",
@@ -1641,7 +1652,7 @@ class YNDXMusic(loader.Module):
         """Search track. Without args opens selection form. A link in args downloads the track immediately"""
         prefix = self.get_prefix()
         if not await self._ensure_ym():
-            await utils.answer(message, self.strings["no_token"].format(prefix=prefix))
+            await _answer_ui(message, self.strings["no_token"].format(prefix=prefix))
             return
         query = utils.get_args_raw(message).strip()
         is_forum = await self._is_forum_chat(message)
@@ -1753,23 +1764,23 @@ class YNDXMusic(loader.Module):
         asyncio.ensure_future(self._yms_prefetch_covers(new_sid))
 
     async def _yms_download_by_link(self, message, url, is_forum, topic_id):
-        msg = await utils.answer(message, self.strings["fetching_link"])
+        msg = await _answer_ui(message, self.strings["fetching_link"])
         track_id = parse_ym_track_id(url)
         if not track_id:
-            await utils.answer(msg, self.strings["invalid_link"])
+            await _answer_ui(msg, self.strings["invalid_link"])
             return
-        await utils.answer(msg, self.strings["downloading"])
+        await _answer_ui(msg, self.strings["downloading"])
         track = await self._ym.fetch_track(track_id)
         if not track:
-            await utils.answer(msg, self.strings["yms_no_results"])
+            await _answer_ui(msg, self.strings["yms_no_results"])
             return
         ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track_file(track, ddir, with_cover=True)
             if err:
-                await utils.answer(msg, self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err))
+                await _answer_ui(msg, self.strings["download_fail"] if err == "download_fail" else self.strings["error"].format(msg=err))
                 return
-            await utils.answer(msg, self.strings["uploading"])
+            await _answer_ui(msg, self.strings["uploading"])
             sent_ok = await self._send_audio(message.chat_id, info, reply_to=topic_id if is_forum and topic_id else None)
             if sent_ok:
                 try:
@@ -1777,20 +1788,20 @@ class YNDXMusic(loader.Module):
                 except Exception:
                     pass
             else:
-                await utils.answer(msg, self.strings["download_fail"])
+                await _answer_ui(msg, self.strings["download_fail"])
         finally:
             if os.path.exists(ddir):
                 shutil.rmtree(ddir, ignore_errors=True)
 
     async def _yms_run_search(self, message, query, is_forum, topic_id):
-        msg = await utils.answer(
+        msg = await _answer_ui(
             message,
             self.strings["yms_searching"].format(query=escape_html(query)),
         )
         limit = self._get_limit()
         tracks = await self._ym.search_track(query, count=limit)
         if not tracks:
-            await utils.answer(msg, self.strings["yms_no_results"])
+            await _answer_ui(msg, self.strings["yms_no_results"])
             return
         session_id = str(id(message))
         self._yms_sessions[session_id] = {
@@ -2029,7 +2040,7 @@ class YNDXMusic(loader.Module):
         """Download playlist. Can pass link as argument. A link in args downloads the playlist immediately"""
         prefix = self.get_prefix()
         if not await self._ensure_ym():
-            await utils.answer(message, self.strings["no_token"].format(prefix=prefix))
+            await _answer_ui(message, self.strings["no_token"].format(prefix=prefix))
             return
         args = utils.get_args_raw(message).strip()
         is_forum = await self._is_forum_chat(message)
@@ -2042,13 +2053,13 @@ class YNDXMusic(loader.Module):
             "kill": False,
         }
         if args:
-            msg = await utils.answer(message, self.strings["fetching_link"])
-            await utils.answer(msg, self.strings["ymp_fetching_pl"])
+            msg = await _answer_ui(message, self.strings["fetching_link"])
+            await _answer_ui(msg, self.strings["ymp_fetching_pl"])
             playlist, is_liked = await self._resolve_playlist_url(args)
             if is_liked:
                 tracks = await self._ym.fetch_liked_tracks()
                 if not tracks:
-                    await utils.answer(msg, self.strings["ymp_not_found"])
+                    await _answer_ui(msg, self.strings["ymp_not_found"])
                     return
                 pl_title = self.strings["ymp_favorites"]
                 self._ymp_sessions[session_id].update({
@@ -2065,11 +2076,11 @@ class YNDXMusic(loader.Module):
                 await self._ymp_show_confirm_form(message, session_id, pl_title, len(tracks), cover_url, is_forum, topic_id)
                 return
             if not playlist:
-                await utils.answer(msg, self.strings["ymp_not_found"])
+                await _answer_ui(msg, self.strings["ymp_not_found"])
                 return
             tracks_short = getattr(playlist, "tracks", None) or []
             if not tracks_short:
-                await utils.answer(msg, self.strings["ymp_not_found"])
+                await _answer_ui(msg, self.strings["ymp_not_found"])
                 return
             pl_title = getattr(playlist, "title", None) or "Playlist"
             self._ymp_sessions[session_id].update({
@@ -2456,7 +2467,7 @@ class YNDXMusic(loader.Module):
         """Download audiobook. Without args opens selection form. A link in args downloads the audiobook immediately"""
         prefix = self.get_prefix()
         if not await self._ensure_ym():
-            await utils.answer(message, self.strings["no_token"].format(prefix=prefix))
+            await _answer_ui(message, self.strings["no_token"].format(prefix=prefix))
             return
         args = utils.get_args_raw(message).strip()
         is_forum = await self._is_forum_chat(message)
@@ -2469,19 +2480,19 @@ class YNDXMusic(loader.Module):
             "kill": False,
         }
         if args:
-            msg = await utils.answer(message, self.strings["fetching_link"])
+            msg = await _answer_ui(message, self.strings["fetching_link"])
             if not _is_ym_album_link(args):
-                await utils.answer(msg, self.strings["ymb_not_book"])
+                await _answer_ui(msg, self.strings["ymb_not_book"])
                 return
             m = YM_ALBUM_RE.search(args)
             if not m:
-                await utils.answer(msg, self.strings["ymb_not_found"])
+                await _answer_ui(msg, self.strings["ymb_not_found"])
                 return
             album_id = int(m.group(1))
-            await utils.answer(msg, self.strings["ymb_fetching"])
+            await _answer_ui(msg, self.strings["ymb_fetching"])
             al = await self._ym.fetch_album_with_tracks(album_id)
             if not al or getattr(al, "type", None) != "audiobook":
-                await utils.answer(msg, self.strings["ymb_not_book"])
+                await _answer_ui(msg, self.strings["ymb_not_book"])
                 return
             try:
                 await msg.delete()
@@ -2734,14 +2745,9 @@ class YNDXMusic(loader.Module):
         if stopped_at:
             idx, part_title, err = stopped_at
             try:
-                await self._client.send_message(
-                    chat_id,
-                    self.strings["ymb_stopped"].format(
+                await self._send_ui(chat_id, self.strings["ymb_stopped"].format(
                         done=done, total=count, idx=idx, name=escape_html(part_title), error=escape_html(str(err))
-                    ),
-                    parse_mode="html",
-                    reply_to=reply_to,
-                )
+                    ), reply_to=reply_to)
             except Exception:
                 pass
 
@@ -2764,7 +2770,7 @@ class YNDXMusic(loader.Module):
         """Download album. Can pass link as argument. A link in args downloads the album immediately"""
         prefix = self.get_prefix()
         if not await self._ensure_ym():
-            await utils.answer(message, self.strings["no_token"].format(prefix=prefix))
+            await _answer_ui(message, self.strings["no_token"].format(prefix=prefix))
             return
         args = utils.get_args_raw(message).strip()
         is_forum = await self._is_forum_chat(message)
@@ -2777,22 +2783,22 @@ class YNDXMusic(loader.Module):
             "kill": False,
         }
         if args:
-            msg = await utils.answer(message, self.strings["fetching_link"])
+            msg = await _answer_ui(message, self.strings["fetching_link"])
             if not _is_ym_album_link(args):
-                await utils.answer(msg, self.strings["yma_not_album"])
+                await _answer_ui(msg, self.strings["yma_not_album"])
                 return
             m = YM_ALBUM_RE.search(args)
             if not m:
-                await utils.answer(msg, self.strings["yma_not_found"])
+                await _answer_ui(msg, self.strings["yma_not_found"])
                 return
             album_id = int(m.group(1))
-            await utils.answer(msg, self.strings["yma_fetching"])
+            await _answer_ui(msg, self.strings["yma_fetching"])
             al = await self._ym.fetch_album_with_tracks(album_id)
             if not al:
-                await utils.answer(msg, self.strings["yma_not_found"])
+                await _answer_ui(msg, self.strings["yma_not_found"])
                 return
             if getattr(al, "type", None) == "audiobook":
-                await utils.answer(msg, self.strings["yma_is_book"].format(prefix=prefix))
+                await _answer_ui(msg, self.strings["yma_is_book"].format(prefix=prefix))
                 return
             try:
                 await msg.delete()
@@ -3042,14 +3048,9 @@ class YNDXMusic(loader.Module):
         if stopped_at:
             idx, part_title, err = stopped_at
             try:
-                await self._client.send_message(
-                    chat_id,
-                    self.strings["yma_stopped"].format(
+                await self._send_ui(chat_id, self.strings["yma_stopped"].format(
                         done=done, total=count, idx=idx, name=escape_html(part_title), error=escape_html(str(err))
-                    ),
-                    parse_mode="html",
-                    reply_to=reply_to,
-                )
+                    ), reply_to=reply_to)
             except Exception:
                 pass
 

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 0, 5)
+__version__ = (3, 0, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ChatRecovery/MetaBanner.jpeg
 
@@ -138,6 +138,15 @@ def _tmp_file(folder, name):
         path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
         if not os.path.lexists(path):
             return path
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -689,7 +698,7 @@ class ChatRecovery(loader.Module):
         self._last_status_update = now
         try:
             content = text if text else self._build_debug()
-            self._status_msg = await utils.answer(self._status_msg, content)
+            self._status_msg = await _answer_ui(self._status_msg, content)
         except Exception:
             pass
 
@@ -918,7 +927,7 @@ class ChatRecovery(loader.Module):
         self._active = True
         self._chat_id = message.chat_id
         self._load_work_hours()
-        self._status_msg = await utils.answer(message, self._build_status())
+        self._status_msg = await _answer_ui(message, self._build_status())
 
     async def _cmd_from(self, message, args):
         prefix = self.get_prefix()
@@ -1013,7 +1022,7 @@ class ChatRecovery(loader.Module):
         if len(args) < 2:
             return await utils.answer(message, rich_message=_rich_html(self.strings["parsing_no_user"]))
         username = args[1].lstrip('@')
-        status = await utils.answer(
+        status = await _answer_ui(
             message, self.strings["parsing_start"].format(username=username),
         )
         donor_count = 0
@@ -1148,7 +1157,7 @@ class ChatRecovery(loader.Module):
         self._clear_progress()
         self._recovering = True
         self._start_time = time.time()
-        self._status_msg = await utils.answer(message, self._build_debug())
+        self._status_msg = await _answer_ui(message, self._build_debug())
         self._recovery_task = asyncio.create_task(self._recovery_loop())
 
     async def _cmd_resume(self, message):
@@ -1172,7 +1181,7 @@ class ChatRecovery(loader.Module):
             )
         self._recovering = True
         self._start_time = time.time()
-        self._status_msg = await utils.answer(
+        self._status_msg = await _answer_ui(
             message,
             self.strings["resumed"].format(idx=self._processed, total=self._total),
         )

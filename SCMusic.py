@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 11)
+__version__ = (2, 2, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 
@@ -256,6 +256,15 @@ def _tmp_job(folder, name="work"):
             return path
         except FileExistsError:
             continue
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -638,7 +647,7 @@ class SCMusic(loader.Module):
     async def scs(self, message: Message):
         """Search track. Without args opens selection form"""
         if not CFFI_OK:
-            await utils.answer(message, self.strings["no_cffi"])
+            await _answer_ui(message, self.strings["no_cffi"])
             return
 
         query = utils.get_args_raw(message).strip()
@@ -754,17 +763,17 @@ class SCMusic(loader.Module):
         asyncio.ensure_future(self._scs_prefetch_covers(new_sid))
 
     async def _scs_download_by_link(self, message, url: str, is_forum: bool, topic_id):
-        msg = await utils.answer(message, self.strings["uploading"])
+        msg = await _answer_ui(message, self.strings["uploading"])
         track = await self._resolve_url(url)
         if not track:
-            await utils.answer(msg, self.strings["scs_not_found"])
+            await _answer_ui(msg, self.strings["scs_not_found"])
             return
 
         ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(track["track_data"], ddir)
             if err:
-                await utils.answer(msg, self.strings["download_fail"])
+                await _answer_ui(msg, self.strings["download_fail"])
                 return
             try:
                 await msg.delete()
@@ -775,11 +784,11 @@ class SCMusic(loader.Module):
             shutil.rmtree(ddir, ignore_errors=True)
 
     async def _scs_run_search(self, message, query: str, is_forum: bool, topic_id):
-        msg = await utils.answer(message, self.strings["scs_searching"].format(query=escape_html(query)))
+        msg = await _answer_ui(message, self.strings["scs_searching"].format(query=escape_html(query)))
         limit = self._get_limit()
         tracks = await self._search_sc(query, limit=limit)
         if not tracks:
-            await utils.answer(msg, self.strings["scs_no_results"])
+            await _answer_ui(msg, self.strings["scs_no_results"])
             return
 
         session_id = str(id(message))

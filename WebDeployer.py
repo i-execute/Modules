@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 15)
+__version__ = (1, 2, 16)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/WebDeployer/MetaBanner.jpeg
 
@@ -546,6 +546,15 @@ async def _send_rich_topic(client, chat_id, topic_id, text, with_video=False, si
         request.rich_message = _topic_types.InputRichMessageHTML(_rich_html(text), noautolink=True)
         return await client(request)
 
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
+
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
         heading, _, body = text.partition("\n")
@@ -963,7 +972,7 @@ class WebDeployer(loader.Module):
         text = self._guard_message()
         if not text:
             return False
-        await utils.answer(message, text)
+        await _answer_ui(message, text)
         return True
 
     async def on_unload(self):
@@ -1709,10 +1718,7 @@ if (typeof App !== 'undefined') {{
             )
 
         if backend_dir and frontend_dir and has_node:
-            await m.edit(
-                self.strings["building"].format(name=_escape(filename), step="npm install (backend & frontend)..."),
-                parse_mode="html",
-            )
+            await _answer_ui(m, self.strings["building"].format(name=_escape(filename), step="npm install (backend & frontend)..."))
             env_example = os.path.join(backend_dir, ".env.example")
             env_file = os.path.join(backend_dir, ".env")
             if os.path.exists(env_example) and not os.path.exists(env_file):
@@ -1736,10 +1742,7 @@ if (typeof App !== 'undefined') {{
                 fe_pkg = json.load(f)
             static_dir = frontend_dir
             if "scripts" in fe_pkg and "build" in fe_pkg["scripts"]:
-                await m.edit(
-                    self.strings["building"].format(name=_escape(filename), step="npm run build (frontend)..."),
-                    parse_mode="html",
-                )
+                await _answer_ui(m, self.strings["building"].format(name=_escape(filename), step="npm run build (frontend)..."))
                 rc, out = await self._run_command(["npm", "run", "build"], frontend_dir)
                 if rc != 0:
                     raise RuntimeError(f"npm run build (frontend) failed:\n{out[-400:]}")
@@ -1770,18 +1773,12 @@ if (typeof App !== 'undefined') {{
             with open(os.path.join(p_dir, "package.json"), "r", encoding="utf-8", errors="replace") as f:
                 pkg_data = json.load(f)
 
-            await m.edit(
-                self.strings["building"].format(name=_escape(filename), step="npm install..."),
-                parse_mode="html",
-            )
+            await _answer_ui(m, self.strings["building"].format(name=_escape(filename), step="npm install..."))
             await self._npm_install(p_dir, "project")
 
             scripts = pkg_data.get("scripts", {})
             if "build" in scripts:
-                await m.edit(
-                    self.strings["building"].format(name=_escape(filename), step="npm run build..."),
-                    parse_mode="html",
-                )
+                await _answer_ui(m, self.strings["building"].format(name=_escape(filename), step="npm run build..."))
                 rc, out = await self._run_command(["npm", "run", "build"], p_dir)
                 if rc != 0:
                     raise RuntimeError(f"npm run build failed:\n{out[-400:]}")
@@ -1827,10 +1824,7 @@ if (typeof App !== 'undefined') {{
         )
         shutil.rmtree(site_dir, ignore_errors=True)
         try:
-            await m.edit(
-                self.strings["deploy_fail"].format(error=_escape(error[-400:])),
-                parse_mode="html",
-            )
+            await _answer_ui(m, self.strings["deploy_fail"].format(error=_escape(error[-400:])))
         except Exception:
             pass
 
@@ -2105,12 +2099,12 @@ if (typeof App !== 'undefined') {{
             return
 
         if not self._cf_installed():
-            await utils.answer(message, self.strings["no_cf"])
+            await _answer_ui(message, self.strings["no_cf"])
             return
 
         doc = getattr(reply.media, "document", None)
         if not doc:
-            await utils.answer(message, self.strings["wrong_type"])
+            await _answer_ui(message, self.strings["wrong_type"])
             return
 
         filename = ""
@@ -2121,7 +2115,7 @@ if (typeof App !== 'undefined') {{
                 break
 
         if not filename:
-            await utils.answer(message, self.strings["wrong_type"])
+            await _answer_ui(message, self.strings["wrong_type"])
             return
 
         filename = os.path.basename(filename.replace("\\", "/"))
@@ -2132,10 +2126,10 @@ if (typeof App !== 'undefined') {{
         else:
             ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
             if ext not in ("js", "jsx", "ts", "tsx", "html"):
-                await utils.answer(message, self.strings["wrong_type"])
+                await _answer_ui(message, self.strings["wrong_type"])
                 return
 
-        m = await utils.answer(message, self.strings["downloading"].format(name=_escape(filename)))
+        m = await _answer_ui(message, self.strings["downloading"].format(name=_escape(filename)))
         if isinstance(m, list):
             m = m[0]
 
@@ -2176,10 +2170,7 @@ if (typeof App !== 'undefined') {{
 
         try:
             if archive_kind:
-                await m.edit(
-                    self.strings["extracting"].format(name=_escape(filename)),
-                    parse_mode="html",
-                )
+                await _answer_ui(m, self.strings["extracting"].format(name=_escape(filename)))
                 extract_dir = os.path.join(site_dir, "extracted")
                 _safe_extract(file_path, extract_dir, archive_kind)
                 try:
@@ -2190,7 +2181,7 @@ if (typeof App !== 'undefined') {{
                 cmd, work_dir, env_vars = await self._setup_project(site_dir, extract_dir, port, m, filename)
                 if not cmd:
                     shutil.rmtree(site_dir, ignore_errors=True)
-                    await m.edit(self.strings["no_index"], parse_mode="html")
+                    await _answer_ui(m, self.strings["no_index"])
                     return
             elif ext in ("js", "jsx", "ts", "tsx"):
                 if not await self._bundle_js(file_path, site_dir, filename, ext):
@@ -2208,10 +2199,7 @@ if (typeof App !== 'undefined') {{
                 work_dir = site_dir
                 cmd = [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", site_dir]
 
-            await m.edit(
-                self.strings["deploying"].format(name=_escape(filename)),
-                parse_mode="html",
-            )
+            await _answer_ui(m, self.strings["deploying"].format(name=_escape(filename)))
         except Exception as e:
             logger.exception("[WD] deploy failed")
             await self._fail_deploy(m, filename, str(e)[:400], site_dir)
@@ -2273,7 +2261,7 @@ if (typeof App !== 'undefined') {{
                 f"<b>Tunnel failed</b>\n<blockquote>{_escape(display_name)}\n<code>{_escape(tail[-500:])}</code></blockquote>"
             )
             shutil.rmtree(site_dir, ignore_errors=True)
-            await m.edit(self.strings["cf_fail"], parse_mode="html")
+            await _answer_ui(m, self.strings["cf_fail"])
             return
 
         self._add_site(site_id, {
@@ -2309,7 +2297,7 @@ if (typeof App !== 'undefined') {{
             logger.warning("[WD] Deployment panel failed: %s", type(exc).__name__)
             form = None
         if not form:
-            await m.edit(self.strings["deployed"].format(name=_escape(display_name), url=url), parse_mode="html")
+            await _answer_ui(m, self.strings["deployed"].format(name=_escape(display_name), url=url))
 
     @staticmethod
     def _rich_message(text):

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 7)
+__version__ = (1, 5, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/FA/MetaBanner.jpeg
 
@@ -95,6 +95,15 @@ PROMOTE_RIGHTS = ("delete_messages", "ban_users", "pin_messages", "invite_users"
                   "manage_topics", "change_info", "add_admins", "manage_ranks",
                   "post_stories", "edit_stories", "delete_stories", "manage_welcome_messages",
                   "manage_linked_peers")
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -604,27 +613,27 @@ class FA(loader.Module):
             except Exception:
                 ent = None
             if (isinstance(ent, Channel) and getattr(ent, "broadcast", False)) or isinstance(ent, Chat):
-                await utils.answer(message, self.strings["mute_only_groups"])
+                await _answer_ui(message, self.strings["mute_only_groups"])
                 return
         try:
             await self._apply_local(message, op, user, period)
         except ChatAdminRequiredError:
-            await utils.answer(message, self.strings["no_rights"])
+            await _answer_ui(message, self.strings["no_rights"])
             return
         except UserAdminInvalidError:
-            await utils.answer(message, self.strings["admin_target"])
+            await _answer_ui(message, self.strings["admin_target"])
             return
         except FloodWaitError as e:
             await asyncio.sleep(min(int(e.seconds), 60) + 1)
             try:
                 await self._apply_local(message, op, user, period)
             except Exception as e2:
-                await utils.answer(message, self.strings["fail"].format(error=_escape(str(e2)[:200])))
+                await _answer_ui(message, self.strings["fail"].format(error=_escape(str(e2)[:200])))
                 return
         except Exception as e:
-            await utils.answer(message, self.strings["fail"].format(error=_escape(str(e)[:200])))
+            await _answer_ui(message, self.strings["fail"].format(error=_escape(str(e)[:200])))
             return
-        await utils.answer(
+        await _answer_ui(
             message,
             self.strings[ok_key].format(
                 user=self._ulink(user),
@@ -690,17 +699,18 @@ class FA(loader.Module):
         if err:
             key, arg = err
             text = self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg))
-            await utils.answer(message, text)
+            await _answer_ui(message, text)
             return
         action = self.strings[f"act_g{op}"]
-        message = await utils.answer(
+        original = message
+        force = "-f" in utils.get_args_raw(message)
+        message = await _answer_ui(
             message,
             self.strings["g_scan"].format(action=action, user=self._ulink(user), uid=user.id),
         )
-        force = "-f" in utils.get_args_raw(message)
         chats = await self._get_admin_chats(force=force)
         if not chats:
-            await utils.answer(message, self.strings["g_no_chats"])
+            await _answer_ui(message, self.strings["g_no_chats"])
             return
         ok, failed = [], []
         total = len(chats)
@@ -713,7 +723,7 @@ class FA(loader.Module):
                     wait_secs = e.seconds
                     rand_secs = random.randint(1, 10)
                     try:
-                        await utils.answer(
+                        await _answer_ui(
                             message,
                             self.strings["g_flood"].format(
                                 action=action, wait=wait_secs, rand=rand_secs, done=i - 1, total=total
@@ -735,7 +745,7 @@ class FA(loader.Module):
             await asyncio.sleep(0.2)
             if i % 10 == 0 and i < total:
                 try:
-                    await utils.answer(
+                    await _answer_ui(
                         message,
                         self.strings["g_progress"].format(
                             action=action, user=self._ulink(user), uid=user.id, done=i, total=total
@@ -759,14 +769,17 @@ class FA(loader.Module):
             failed=len(failed),
         )
         if silent or not (ok or failed):
-            await utils.answer(message, summary)
+            await _answer_ui(message, summary)
             return
         entries = failed + ok
         self._g_pager = {"summary": summary, "entries": entries}
         pages = max(1, (len(entries) + G_PAGE_SIZE - 1) // G_PAGE_SIZE)
+        if getattr(message, "inline_manager", None) is not None:
+            await self._edit_rich(message, self._g_page_text(0), reply_markup=self._g_page_markup(0, pages))
+            return
         await self._form_rich(
             text=self._g_page_text(0),
-            message=message,
+            message=original,
             reply_markup=self._g_page_markup(0, pages),
             silent=True,
         )
@@ -830,7 +843,7 @@ class FA(loader.Module):
     async def _sw_list_show(self, message, scope):
         active = self._sw_active(scope)
         if not active:
-            await utils.answer(message, self.strings["sw_empty"])
+            await _answer_ui(message, self.strings["sw_empty"])
             return
         lines = []
         now = time.time()
@@ -846,7 +859,7 @@ class FA(loader.Module):
                 left = self.strings["sw_forever"]
             lines.append(f"{link} <code>{uid}</code> ({left})")
         scope_name = self.strings["sw_scope_global"] if scope == "global" else self.strings["sw_scope_chat"]
-        await utils.answer(
+        await _answer_ui(
             message,
             self.strings["sw_list"].format(scope=scope_name, list="\n".join(lines)),
         )
@@ -856,12 +869,12 @@ class FA(loader.Module):
         if err:
             key, arg = err
             text = self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg))
-            await utils.answer(message, text)
+            await _answer_ui(message, text)
             return
         if add:
             until = int(time.time() + period) if period else 0
             self._sw_add(scope, user.id, until)
-            await utils.answer(
+            await _answer_ui(
                 message,
                 self.strings["swmuted"].format(
                     user=self._ulink(user), uid=user.id, time=self._time_str(period)
@@ -869,12 +882,12 @@ class FA(loader.Module):
             )
         else:
             if self._sw_remove(scope, user.id):
-                await utils.answer(
+                await _answer_ui(
                     message,
                     self.strings["swunmuted"].format(user=self._ulink(user), uid=user.id),
                 )
             else:
-                await utils.answer(message, self.strings["sw_not_muted"])
+                await _answer_ui(message, self.strings["sw_not_muted"])
 
 
     async def _grantable(self, chat_id, uid):
@@ -983,7 +996,7 @@ class FA(loader.Module):
     async def promote(self, message: Message):
         """[a] [@user|ID|reply] - promote by rank or choose permissions manually (a)."""
         if not self._group_check(message):
-            return await utils.answer(message, self.strings["not_group"])
+            return await _answer_ui(message, self.strings["not_group"])
         args = utils.get_args_raw(message).split()
         custom = "a" in args
         if custom:
@@ -991,11 +1004,11 @@ class FA(loader.Module):
         reply = await message.get_reply_message() if not args else None
         target = args[0] if len(args) == 1 else getattr(reply, "sender_id", None)
         if not target:
-            return await utils.answer(message, self.strings["no_target"])
+            return await _answer_ui(message, self.strings["no_target"])
         form = await self._form_rich(message=message, text=f"<b>{self.strings['rights_loading']}</b>",
                                       force_me=True, reply_markup=[])
         if not form:
-            return await utils.answer(message, f"<b>{self.strings['rights_failed']}</b>")
+            return await _answer_ui(message, f"<b>{self.strings['rights_failed']}</b>")
         try:
             user = await self._client.get_entity(int(target) if str(target).isdigit() else target)
             if not isinstance(user, User) or user.deleted:
@@ -1016,12 +1029,12 @@ class FA(loader.Module):
     async def ban(self, message: Message):
         """<reply|user> [time] [reason] - ban in this chat"""
         if not self._group_check(message):
-            await utils.answer(message, self.strings["not_group"])
+            await _answer_ui(message, self.strings["not_group"])
             return
         user, period, reason, silent, err = await self._parse(message)
         if err:
             key, arg = err
-            await utils.answer(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
+            await _answer_ui(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
             return
         await self._guard_local(message, "ban", user, period, reason, "banned")
 
@@ -1029,12 +1042,12 @@ class FA(loader.Module):
     async def unban(self, message: Message):
         """<reply|user> - unban in this chat"""
         if not self._group_check(message):
-            await utils.answer(message, self.strings["not_group"])
+            await _answer_ui(message, self.strings["not_group"])
             return
         user, period, reason, silent, err = await self._parse(message, allow_time=False)
         if err:
             key, arg = err
-            await utils.answer(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
+            await _answer_ui(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
             return
         await self._guard_local(message, "unban", user, 0, reason, "unbanned")
 
@@ -1042,12 +1055,12 @@ class FA(loader.Module):
     async def mute(self, message: Message):
         """<reply|user> [time] [reason] - mute in this chat"""
         if not self._group_check(message):
-            await utils.answer(message, self.strings["not_group"])
+            await _answer_ui(message, self.strings["not_group"])
             return
         user, period, reason, silent, err = await self._parse(message)
         if err:
             key, arg = err
-            await utils.answer(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
+            await _answer_ui(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
             return
         await self._guard_local(message, "mute", user, period, reason, "muted")
 
@@ -1055,12 +1068,12 @@ class FA(loader.Module):
     async def unmute(self, message: Message):
         """<reply|user> - unmute in this chat"""
         if not self._group_check(message):
-            await utils.answer(message, self.strings["not_group"])
+            await _answer_ui(message, self.strings["not_group"])
             return
         user, period, reason, silent, err = await self._parse(message, allow_time=False)
         if err:
             key, arg = err
-            await utils.answer(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
+            await _answer_ui(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
             return
         await self._guard_local(message, "unmute", user, 0, reason, "unmuted")
 
@@ -1068,12 +1081,12 @@ class FA(loader.Module):
     async def kick(self, message: Message):
         """<reply|user> [reason] - kick from this chat"""
         if not self._group_check(message):
-            await utils.answer(message, self.strings["not_group"])
+            await _answer_ui(message, self.strings["not_group"])
             return
         user, period, reason, silent, err = await self._parse(message, allow_time=False)
         if err:
             key, arg = err
-            await utils.answer(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
+            await _answer_ui(message, self.strings[key] if arg is None else self.strings[key].format(arg=_escape(arg)))
             return
         await self._guard_local(message, "kick", user, 0, reason, "kicked")
 
@@ -1081,7 +1094,7 @@ class FA(loader.Module):
     async def swmute(self, message: Message):
         """<reply|user> [time] - swmute in this chat (delete messages)"""
         if not self._group_check(message):
-            await utils.answer(message, self.strings["not_group"])
+            await _answer_ui(message, self.strings["not_group"])
             return
         await self._sw_do(message, str(message.chat_id), True)
 
@@ -1089,7 +1102,7 @@ class FA(loader.Module):
     async def swunmute(self, message: Message):
         """<reply|user> - remove swmute in this chat"""
         if not self._group_check(message):
-            await utils.answer(message, self.strings["not_group"])
+            await _answer_ui(message, self.strings["not_group"])
             return
         await self._sw_do(message, str(message.chat_id), False)
 
@@ -1097,7 +1110,7 @@ class FA(loader.Module):
     async def swlist(self, message: Message):
         """Swmute list of this chat"""
         if not self._group_check(message):
-            await utils.answer(message, self.strings["not_group"])
+            await _answer_ui(message, self.strings["not_group"])
             return
         await self._sw_list_show(message, str(message.chat_id))
 
@@ -1314,7 +1327,7 @@ class FA(loader.Module):
     async def _open_rights_menu(self, message, force=False):
         chats = await self._get_rights_chats(force=force)
         if not chats:
-            await utils.answer(message, self.strings["no_admin_chats"])
+            await _answer_ui(message, self.strings["no_admin_chats"])
             return
         await self._form_rich(
             text=self.strings["rights_menu"],

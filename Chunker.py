@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 7)
+__version__ = (1, 2, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Chunker/MetaBanner.jpeg
 
@@ -104,6 +104,15 @@ def _tmp_job(folder, name="work"):
             return path
         except FileExistsError:
             continue
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -502,9 +511,9 @@ class Chunker(loader.Module):
             txt = self.strings[key].format(time=_format_time(elapsed), **kw)
             try:
                 if is_call:
-                    await editable.edit(txt)
+                    await self._edit_rich(editable, txt)
                 else:
-                    await editable.edit(txt, parse_mode="html")
+                    await _answer_ui(editable, txt)
             except Exception:
                 pass
             try:
@@ -641,17 +650,17 @@ class Chunker(loader.Module):
             return
 
         if not self._chunker_installed():
-            await utils.answer(message, self.strings["no_chunker"])
+            await _answer_ui(message, self.strings["no_chunker"])
             return
 
         chat_id = utils.get_chat_id(message)
         if chat_id in self._sessions:
-            await utils.answer(message, self.strings["busy"])
+            await _answer_ui(message, self.strings["busy"])
             return
 
         doc = getattr(reply.media, "document", None)
         if not doc:
-            await utils.answer(message, self.strings["wrong_type"])
+            await _answer_ui(message, self.strings["wrong_type"])
             return
 
         filename = "world"
@@ -663,15 +672,15 @@ class Chunker(loader.Module):
 
         ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
         if ext not in ("zip", "mcworld"):
-            await utils.answer(message, self.strings["wrong_type"])
+            await _answer_ui(message, self.strings["wrong_type"])
             return
 
         file_size = getattr(doc, "size", 0) or 0
         if file_size > 2 * 1024 * 1024 * 1024:
-            await utils.answer(message, self.strings["too_large"].format(size=_format_bytes(file_size)))
+            await _answer_ui(message, self.strings["too_large"].format(size=_format_bytes(file_size)))
             return
 
-        m = await utils.answer(message, self.strings["downloading"].format(time="0.00s"))
+        m = await _answer_ui(message, self.strings["downloading"].format(time="0.00s"))
         if isinstance(m, list):
             m = m[0]
 
@@ -725,10 +734,7 @@ class Chunker(loader.Module):
             self._sessions.pop(chat_id, None)
             shutil.rmtree(tmp_dir, ignore_errors=True)
             try:
-                await m.edit(
-                    self.strings["convert_fail"].format(error=_escape(str(e)[:300])),
-                    parse_mode="html",
-                )
+                await _answer_ui(m, self.strings["convert_fail"].format(error=_escape(str(e)[:300])))
             except Exception:
                 pass
 

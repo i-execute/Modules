@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 6, 7)
+__version__ = (3, 6, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Statistics/MetaBanner.jpeg
 
@@ -697,28 +697,18 @@ class Statistics(loader.Module):
                     (self.strings["guide"], SETUP_GUIDE),
                 ]
                 bot = self.inline.bot
-                send_rich = getattr(bot, "send_rich_message", None)
-                card = None
-                if callable(send_rich) and all(callable(getattr(tl, name, None)) for name in
-                                               ("PageBlockButtonRow", "PageButton", "InlineButtonTypeUrl", "InputRichMessage")):
-                    card = tl.InputRichMessage([
-                        tl.PageBlockParagraph(tl.TextPlain("Execute Forge  /  Userbot")),
-                        tl.PageBlockHeading3(tl.TextPlain(self.strings["setup_heading"])),
-                        tl.PageBlockParagraph(tl.TextPlain(self.strings["onboarding"])),
-                        tl.PageBlockParagraph(tl.TextPlain(details)),
-                        tl.PageBlockButtonRow([
-                            tl.PageButton(tl.TextPlain(label), tl.InlineButtonTypeUrl(url))
-                            for label, url in links
-                        ], align_center=True),
-                    ], noautolink=True)
-                if self.set("setup_notice_v1", True) is False:
-                    return
-                if card is not None:
-                    await send_rich(owner, rich_message=card)
-                else:
-                    lines = [self.strings["onboarding"], "", details]
-                    lines.extend(f"{label}: {url}" for label, url in links if url != root)
-                    await bot.send_message(owner, "\n".join(lines), disable_web_page_preview=True)
+                card = tl.InputRichMessage([
+                    tl.PageBlockParagraph(tl.TextPlain("Execute Forge  /  Userbot")),
+                    tl.PageBlockHeading3(tl.TextPlain(self.strings["setup_heading"])),
+                    tl.PageBlockParagraph(tl.TextPlain(self.strings["onboarding"])),
+                    tl.PageBlockParagraph(tl.TextPlain(details)),
+                    tl.PageBlockButtonRow([
+                        tl.PageButton(tl.TextPlain(label), tl.InlineButtonTypeUrl(url))
+                        for label, url in links
+                    ], align_center=True),
+                ], noautolink=True)
+                await bot.send_rich_message(owner, rich_message=card)
+                self.set("setup_notice_v1", True)
         except Exception as exc:
             logger.warning("Statistics setup notice: %s", type(exc).__name__)
 
@@ -1710,7 +1700,7 @@ class Statistics(loader.Module):
             panel = await self._rich_form(message, report)
         except Exception as exc:
             logger.warning("Statistics rich form: %s", type(exc).__name__)
-            await utils.answer(message, self.strings["failure"])
+            await utils.answer(message, self.strings["failure"], rich=True)
             return
         try:
             async with panel.lock:

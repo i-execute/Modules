@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 5)
+__version__ = (1, 1, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MiniAppDumper/MetaBanner.jpeg
 
@@ -23,6 +23,15 @@ logger = logging.getLogger(__name__)
 
 MAX_BUTTONS = 15
 DEFAULT_SCAN_LIMIT = 30
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -168,7 +177,7 @@ class MiniAppDumper(loader.Module):
     )
     async def mad(self, message: Message):
         """Direct Mini App URLs and bot ID (in a bot PM or as a reply to a button message)"""
-        message = await utils.answer(message, self.strings["loading"])
+        status = await _answer_ui(message, self.strings["loading"])
         reply = await message.get_reply_message()
 
         buttons = []
@@ -189,7 +198,7 @@ class MiniAppDumper(loader.Module):
                 ent = chat_ent
 
         if not (isinstance(ent, User) and getattr(ent, "bot", False)):
-            await utils.answer(message, self.strings["not_bot"])
+            await _answer_ui(status, self.strings["not_bot"])
             return
 
         bot_link = self._bot_link(ent)
@@ -199,8 +208,8 @@ class MiniAppDumper(loader.Module):
             buttons = await self._scan_buttons(ent, scan_limit)
 
         if not menu and not buttons:
-            await utils.answer(
-                message,
+            await _answer_ui(
+                status,
                 self.strings["no_apps"].format(bot=bot_link, uid=ent.id, scan=scan_limit),
             )
             return
@@ -218,8 +227,11 @@ class MiniAppDumper(loader.Module):
             )
             sections += self.strings["sec_buttons"].format(count=len(buttons), items=items)
 
+        result = self.strings["result"].format(bot=bot_link, uid=ent.id, sections=sections.strip())
+        if getattr(status, "inline_manager", None) is not None:
+            return await self._edit_rich(status, result, reply_markup=self._close_rows())
         await self._form_rich(
-            text=self.strings["result"].format(bot=bot_link, uid=ent.id, sections=sections.strip()),
+            text=result,
             message=message,
             reply_markup=self._close_rows(),
             silent=True,

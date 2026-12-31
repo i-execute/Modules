@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 14)
+__version__ = (2, 10, 15)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/MetaBanner.jpeg
 
@@ -230,6 +230,15 @@ async def _send_rich_topic(client, chat_id, topic_id, text, with_video=False, si
         logger.warning("Topic video rejected: %s", type(exc).__name__)
         request.rich_message = _topic_types.InputRichMessageHTML(_rich_html(text), noautolink=True)
         return await client(request)
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
 
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
@@ -579,6 +588,14 @@ class Deleter(loader.Module):
         self._purge_forms = {}
         self._purge_last_text = {}
 
+    async def _send_ui(self, chat_id, text, reply_to=None):
+        markup = _rich_html(text)
+        if getattr(getattr(self._client, "feroku_me", None), "premium", False):
+            return await self._client.send_rich_message(chat_id, html=markup, reply_to=reply_to)
+        if chat_id == "me":
+            chat_id = self._client.tg_id
+        return await self.inline.form(message=chat_id, text=text, rich_message=markup, reply_to=reply_to, silent=True)
+
     async def client_ready(self, client, db):
         self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
         self._tmp = await asyncio.to_thread(_reset_tmp, self._tmp_uid)
@@ -661,7 +678,7 @@ class Deleter(loader.Module):
         if not self._deleter_topic or not self._asset_channel:
             try:
                 me = await self._client.get_me()
-                await self._client.send_message(me.id, text, parse_mode="html")
+                await self._send_ui(me.id, text)
             except Exception as e:
                 logger.error("[Deleter] Failed to send fallback log to Saved Messages: %s", e)
             return
@@ -675,7 +692,7 @@ class Deleter(loader.Module):
             logger.error("[Deleter] Failed to send log to topic: %s", e)
             try:
                 me = await self._client.get_me()
-                await self._client.send_message(me.id, text, parse_mode="html")
+                await self._send_ui(me.id, text)
             except Exception as e2:
                 logger.error("[Deleter] Failed to send fallback log: %s", e2)
 
@@ -1643,7 +1660,7 @@ class Deleter(loader.Module):
 
     async def _delete_own_n(self, message: Message, count: int):
         if count <= 0:
-            return await utils.answer(message, self.strings["no_count"])
+            return await _answer_ui(message, self.strings["no_count"])
 
         chat_id = message.chat_id
         cmd_msg_id = message.id
@@ -1667,16 +1684,14 @@ class Deleter(loader.Module):
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
 
             if failed:
-                await message.client.send_message(chat_id, self.strings["no_perms"])
+                await self._send_ui(chat_id, self.strings["no_perms"])
         except Exception as e:
             logger.error("[Deleter] del n error: %s", e)
-            await message.client.send_message(
-                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
-            )
+            await self._send_ui(chat_id, self.strings["error"].format(error=escape_attribute(str(e))))
 
     async def _delete_before(self, message: Message):
         if not message.is_reply:
-            return await utils.answer(message, self.strings["no_reply"])
+            return await _answer_ui(message, self.strings["no_reply"])
 
         reply_id = message.reply_to_msg_id
         chat_id = message.chat_id
@@ -1695,16 +1710,14 @@ class Deleter(loader.Module):
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
 
             if failed:
-                await message.client.send_message(chat_id, self.strings["no_perms"])
+                await self._send_ui(chat_id, self.strings["no_perms"])
         except Exception as e:
             logger.error("[Deleter] del before error: %s", e)
-            await message.client.send_message(
-                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
-            )
+            await self._send_ui(chat_id, self.strings["error"].format(error=escape_attribute(str(e))))
 
     async def _delete_after(self, message: Message):
         if not message.is_reply:
-            return await utils.answer(message, self.strings["no_reply"])
+            return await _answer_ui(message, self.strings["no_reply"])
 
         reply_id = message.reply_to_msg_id
         chat_id = message.chat_id
@@ -1723,12 +1736,10 @@ class Deleter(loader.Module):
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
 
             if failed:
-                await message.client.send_message(chat_id, self.strings["no_perms"])
+                await self._send_ui(chat_id, self.strings["no_perms"])
         except Exception as e:
             logger.error("[Deleter] del after error: %s", e)
-            await message.client.send_message(
-                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
-            )
+            await self._send_ui(chat_id, self.strings["error"].format(error=escape_attribute(str(e))))
 
     async def _delete_now(self, message: Message):
         chat_id = message.chat_id
@@ -1752,12 +1763,10 @@ class Deleter(loader.Module):
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
 
             if failed:
-                await message.client.send_message(chat_id, self.strings["no_perms"])
+                await self._send_ui(chat_id, self.strings["no_perms"])
         except Exception as e:
             logger.error("[Deleter] del now error: %s", e)
-            await message.client.send_message(
-                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
-            )
+            await self._send_ui(chat_id, self.strings["error"].format(error=escape_attribute(str(e))))
 
     async def _delete_today(self, message: Message):
         chat_id = message.chat_id
@@ -1785,20 +1794,18 @@ class Deleter(loader.Module):
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
 
             if failed:
-                await message.client.send_message(chat_id, self.strings["no_perms"])
+                await self._send_ui(chat_id, self.strings["no_perms"])
         except Exception as e:
             logger.error("[Deleter] del today error: %s", e)
-            await message.client.send_message(
-                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
-            )
+            await self._send_ui(chat_id, self.strings["error"].format(error=escape_attribute(str(e))))
 
     async def _delete_user(self, message: Message, username: str):
         try:
             entity = await message.client.get_entity(username)
             if not isinstance(entity, User):
-                return await utils.answer(message, self.strings["no_user"])
+                return await _answer_ui(message, self.strings["no_user"])
         except Exception:
-            return await utils.answer(message, self.strings["no_user"])
+            return await _answer_ui(message, self.strings["no_user"])
 
         await self._delete_user_by_entity(message, entity)
 
@@ -1819,12 +1826,10 @@ class Deleter(loader.Module):
             deleted, failed = await self._bulk_delete(message.client, chat_id, ids)
 
             if failed:
-                await message.client.send_message(chat_id, self.strings["no_perms"])
+                await self._send_ui(chat_id, self.strings["no_perms"])
         except Exception as e:
             logger.error("[Deleter] del user error: %s", e)
-            await message.client.send_message(
-                chat_id, self.strings["error"].format(error=escape_attribute(str(e)))
-            )
+            await self._send_ui(chat_id, self.strings["error"].format(error=escape_attribute(str(e))))
 
     @staticmethod
     def _rich_message(text):

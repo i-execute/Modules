@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 4, 10)
+__version__ = (1, 4, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/CoverEditor/MetaBanner.jpeg
 
@@ -330,6 +330,15 @@ def _tmp_job(folder, name="work"):
             return path
         except FileExistsError:
             continue
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -1063,7 +1072,7 @@ class CoverEditor(loader.Module):
     async def _start(self, message, reply):
         info = self._track_info(reply)
         if not info:
-            await utils.answer(message, self._s("no_track"))
+            await _answer_ui(message, self._s("no_track"))
             return
         sid = uuid.uuid4().hex[:10]
         sess = {
@@ -1108,22 +1117,22 @@ class CoverEditor(loader.Module):
     async def _add(self, message, reply):
         sess = self._target_session(message.chat_id)
         if not sess:
-            await utils.answer(message, self._s("no_session"))
+            await _answer_ui(message, self._s("no_session"))
             return
         if not reply or not self._is_image(reply):
-            await utils.answer(message, self._s("need_image"))
+            await _answer_ui(message, self._s("need_image"))
             return
         raw = await reply.download_media(file=bytes)
         norm = await asyncio.to_thread(_normalize_cover, raw, int(self.config["COVER_MAX_SIZE"]))
         if not norm:
-            await utils.answer(message, self._s("bad_image"))
+            await _answer_ui(message, self._s("bad_image"))
             return
         item = await asyncio.to_thread(self._cache_put, norm[0], norm[1])
         sess["cover"] = f"cache:{item['key']}"
         self._sessions.move_to_end(sess["sid"])
         await self._show(sess)
         track = f"{sess['artist']} - {sess['title']}".strip(" -") or sess["filename"]
-        await utils.answer(
+        await _answer_ui(
             message,
             self._s("cover_added", w=item["w"], h=item["h"], size=_fmt_size(item["size"]), track=_esc(track)),
         )
@@ -1154,7 +1163,7 @@ class CoverEditor(loader.Module):
                 reply = None
         if self._is_image(reply):
             if args not in ("", "add"):
-                await utils.answer(message, self._s("need_image"))
+                await _answer_ui(message, self._s("need_image"))
                 return
             await self._add(message, reply)
             return
@@ -1163,7 +1172,7 @@ class CoverEditor(loader.Module):
             return
         if not reply:
             if getattr(message, "media", None) is None:
-                await utils.answer(message, self._s("no_track"))
+                await _answer_ui(message, self._s("no_track"))
                 return
             reply = message
         await self._start(message, reply)

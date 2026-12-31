@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 3, 15)
+__version__ = (7, 3, 16)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/XRay/MetaBanner.jpeg
 
@@ -399,6 +399,15 @@ async def _send_rich_topic(client, chat_id, topic_id, text, with_video=False, si
         logger.warning("Topic video rejected: %s", type(exc).__name__)
         request.rich_message = _topic_types.InputRichMessageHTML(_rich_html(text), noautolink=True)
         return await client(request)
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
 
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
@@ -1516,7 +1525,7 @@ class XRay(loader.Module):
         text = self._guard_message()
         if not text:
             return False
-        await utils.answer(message, text)
+        await _answer_ui(message, text)
         return True
 
     def _transport_label(self, transport: str) -> str:

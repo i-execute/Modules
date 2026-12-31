@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 9)
+__version__ = (1, 2, 10)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/PackDumper/MetaBanner.jpeg
 
@@ -82,6 +82,15 @@ def _tmp_file(folder, name):
         path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
         if not os.path.lexists(path):
             return path
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -567,14 +576,14 @@ class PackDumper(loader.Module):
         """reply dump - message to inline form"""
         reply = await message.get_reply_message()
         if not reply:
-            await utils.answer(message, self.strings["no_reply"])
+            await _answer_ui(message, self.strings["no_reply"])
             return
 
         try:
             text = self._build_rd_text(reply)
         except Exception as e:
             logger.exception("[PackDumper] rd build error")
-            await utils.answer(message, self.strings["error"].format(error=escape_attribute(str(e))))
+            await _answer_ui(message, self.strings["error"].format(error=escape_attribute(str(e))))
             return
 
         await self._form_rich(

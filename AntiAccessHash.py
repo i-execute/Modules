@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 11)
+__version__ = (1, 1, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
 
@@ -138,6 +138,15 @@ async def _send_rich_topic(client, chat_id, topic_id, text, with_video=False, si
         logger.warning("Topic video rejected: %s", type(exc).__name__)
         request.rich_message = _topic_types.InputRichMessageHTML(_rich_html(text), noautolink=True)
         return await client(request)
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
 
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
@@ -291,6 +300,14 @@ class AntiAccessHash(loader.Module):
         self._asset_channel = None
         self._access_target = None
 
+    async def _send_ui(self, chat_id, text, reply_to=None):
+        markup = _rich_html(text)
+        if getattr(getattr(self._client, "feroku_me", None), "premium", False):
+            return await self._client.send_rich_message(chat_id, html=markup, reply_to=reply_to)
+        if chat_id == "me":
+            chat_id = self._client.tg_id
+        return await self.inline.form(message=chat_id, text=text, rich_message=markup, reply_to=reply_to, silent=True)
+
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
@@ -398,14 +415,14 @@ class AntiAccessHash(loader.Module):
         """Reply to a user: expose their profile via the supergroup ban trick"""
         reply = await message.get_reply_message()
         if not reply or not getattr(reply, "sender_id", None):
-            await utils.answer(message, self.strings["no_reply"])
+            await _answer_ui(message, self.strings["no_reply"])
             return
         try:
             target = await reply.get_sender() or await self._client.get_entity(reply.sender_id)
         except Exception:
             target = None
         if not target or not getattr(target, "id", None):
-            await utils.answer(message, self.strings["no_target"])
+            await _answer_ui(message, self.strings["no_target"])
             return
         self._access_target = target.id
         await self._form_rich(
@@ -475,7 +492,7 @@ class AntiAccessHash(loader.Module):
             invite = await self._client(ExportChatInviteRequest(peer=chat))
             link = invite.link
             await self._edit_rich(call, text=self.strings["st_pm"])
-            await self._client.send_message(uid, self.strings["pm_invite"].format(link=link))
+            await self._send_ui(uid, self.strings["pm_invite"].format(link=link))
             pending = dict(self.get("pending", {}) or {})
             pending[str(chat.id)] = {"guest": uid}
             self.set("pending", pending)
@@ -534,7 +551,7 @@ class AntiAccessHash(loader.Module):
                 return
             self._bump_stat("granted")
             try:
-                await self._client.send_message(int(joined), self.strings["pm_granted"])
+                await self._send_ui(int(joined), self.strings["pm_granted"])
             except Exception:
                 pass
             try:

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 11)
+__version__ = (1, 3, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MetaDataDumper/MetaBanner.jpeg
 
@@ -1900,6 +1900,15 @@ def _tmp_job(folder, name="work"):
             continue
 
 
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
+
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
         heading, _, body = text.partition("\n")
@@ -3110,7 +3119,7 @@ class MetaDataDumper(loader.Module):
         return fixed.get(mime) or mimetypes.guess_extension(mime or "") or ".bin"
 
     async def _deny(self, message, key):
-        await utils.answer(message, self._s(key))
+        await _answer_ui(message, self._s(key))
 
     async def _dump(self, message):
         reply = await message.get_reply_message()

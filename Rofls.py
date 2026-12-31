@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 9)
+__version__ = (1, 1, 10)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Rofls/MetaBanner.jpeg
 
@@ -318,6 +318,15 @@ def _tmp_job(folder, name="work"):
             continue
 
 
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
+
 def _rich_html(text):
     import re
 
@@ -483,7 +492,7 @@ class Rofls(loader.Module):
         sender = await reply.get_sender()
         uid = getattr(sender, "id", None)
         if not uid:
-            await utils.answer(message, self.strings["no_uid"])
+            await _answer_ui(message, self.strings["no_uid"])
             return
 
         try:
@@ -492,22 +501,14 @@ class Rofls(loader.Module):
             a = io.BytesIO()
             r = await message.client.download_profile_photo(uid, file=a)
             if not r:
-                await message.client.send_message(
-                    message.chat_id,
-                    self.strings["no_avatar"],
-                    parse_mode="html",
-                )
+                await self._send_ui(message.chat_id, self.strings["no_avatar"])
                 return
 
             a.seek(0)
             data = a.read()
             src = _resolve_avatar(data, self._tmp)
             if not src:
-                await message.client.send_message(
-                    message.chat_id,
-                    self.strings["avatar_err"],
-                    parse_mode="html",
-                )
+                await self._send_ui(message.chat_id, self.strings["avatar_err"])
                 return
 
             circle = self.config["MAKE_CIRCLE_IN_PETPET"]
@@ -517,11 +518,7 @@ class Rofls(loader.Module):
             loop = asyncio.get_event_loop()
             w = await loop.run_in_executor(None, _make_petpet_webm, src, self._tmp, circle)
             if not w:
-                await message.client.send_message(
-                    message.chat_id,
-                    self.strings["ffmpeg_err"],
-                    parse_mode="html",
-                )
+                await self._send_ui(message.chat_id, self.strings["ffmpeg_err"])
                 return
 
             me = await message.client.get_me()
@@ -563,18 +560,10 @@ class Rofls(loader.Module):
                     reply_to=reply.id,
                 )
             else:
-                await message.client.send_message(
-                    message.chat_id,
-                    f"Done: https://t.me/addstickers/{sn}",
-                    reply_to=reply.id,
-                )
+                await self._send_ui(message.chat_id, f"Done: https://t.me/addstickers/{sn}", reply_to=reply.id)
 
         except Exception as e:
-            await message.client.send_message(
-                message.chat_id,
-                self.strings["error"].format(e),
-                parse_mode="html",
-            )
+            await self._send_ui(message.chat_id, self.strings["error"].format(escape_attribute(str(e))))
 
     @loader.command(
         ru_doc="Ответьте на пользователя для down мема",
@@ -584,7 +573,7 @@ class Rofls(loader.Module):
         """Reply to user for down meme"""
         reply = await message.get_reply_message()
         if not reply:
-            await utils.answer(message, self.strings["no_reply"])
+            await _answer_ui(message, self.strings["no_reply"])
             return
 
         sender = await reply.get_sender()
@@ -620,11 +609,7 @@ class Rofls(loader.Module):
             )
 
         except Exception as e:
-            await message.client.send_message(
-                message.chat_id,
-                self.strings["error"].format(e),
-                parse_mode="html",
-            )
+            await self._send_ui(message.chat_id, self.strings["error"].format(escape_attribute(str(e))))
 
     async def _cb_delete_pack(self, call):
         await self._edit_rich(call, self.strings["clearing_pack"], reply_markup=[])
@@ -725,6 +710,14 @@ class Rofls(loader.Module):
             return data if data else None
         except Exception:
             return None
+
+    async def _send_ui(self, chat_id, text, reply_to=None):
+        markup = _rich_html(text)
+        if getattr(getattr(self._client, "feroku_me", None), "premium", False):
+            return await self._client.send_rich_message(chat_id, html=markup, reply_to=reply_to)
+        if chat_id == "me":
+            chat_id = self._client.tg_id
+        return await self.inline.form(message=chat_id, text=text, rich_message=markup, reply_to=reply_to, silent=True)
 
     async def client_ready(self, client, db):
         self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id

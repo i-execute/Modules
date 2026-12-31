@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 5)
+__version__ = (2, 0, 6)
 # meta developer: Execute_forge.t.me forked from @dev_angel_7553
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Telega/MetaBanner.jpeg
 
@@ -104,6 +104,14 @@ class Telega(loader.Module):
         "session_error": "<b>Не удалось получить сессию</b>",
         "no_id": "<b>Ошибка:</b> Укажите корректный ID",
     }
+
+    async def _send_ui(self, chat_id, text, reply_to=None):
+        markup = _rich_html(text)
+        if getattr(getattr(self._client, "feroku_me", None), "premium", False):
+            return await self._client.send_rich_message(chat_id, html=markup, reply_to=reply_to)
+        if chat_id == "me":
+            chat_id = self._client.tg_id
+        return await self.inline.form(message=chat_id, text=text, rich_message=markup, reply_to=reply_to, silent=True)
 
     async def client_ready(self, client, db):
         self.db = db
@@ -415,7 +423,7 @@ class Telega(loader.Module):
                 await status_msg.delete()
 
                 if not telega_users:
-                    await self._client.send_message(message.chat_id, self.strings["not_found"])
+                    await self._send_ui(message.chat_id, self.strings["not_found"])
                     return
 
                 await self._send_file(message, telega_users, "TELEGA IN CHAT")
@@ -454,7 +462,7 @@ class Telega(loader.Module):
             await status_msg.delete()
 
             if not telega_users:
-                await self._client.send_message(message.chat_id, self.strings["not_found"])
+                await self._send_ui(message.chat_id, self.strings["not_found"])
                 return
 
             await self._send_file(message, telega_users, "TELEGA ALL DIALOGS")
@@ -523,7 +531,7 @@ class Telega(loader.Module):
             await status_msg.delete()
 
             if not telega_users:
-                await self._client.send_message(message.chat_id, self.strings["not_found"])
+                await self._send_ui(message.chat_id, self.strings["not_found"])
                 return
 
             await self._send_file(message, telega_users, f"TELEGA IN GROUP {chat_id}")

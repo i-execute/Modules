@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 14)
+__version__ = (1, 2, 15)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/MetaBanner.jpeg
 
@@ -325,6 +325,15 @@ async def _send_rich_topic(client, chat_id, topic_id, text, with_video=False, si
         logger.warning("Topic video rejected: %s", type(exc).__name__)
         request.rich_message = _topic_types.InputRichMessageHTML(_rich_html(text), noautolink=True)
         return await client(request)
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
 
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
@@ -682,6 +691,14 @@ class HoyoClaimer(loader.Module):
         self._me = None
         self._expiry_checked = 0
 
+    async def _send_ui(self, chat_id, text, reply_to=None):
+        markup = _rich_html(text)
+        if getattr(getattr(self._client, "feroku_me", None), "premium", False):
+            return await self._client.send_rich_message(chat_id, html=markup, reply_to=reply_to)
+        if chat_id == "me":
+            chat_id = self._client.tg_id
+        return await self.inline.form(message=chat_id, text=text, rich_message=markup, reply_to=reply_to, silent=True)
+
     async def client_ready(self, client, db):
         self._client = client
         self._db = db
@@ -831,7 +848,7 @@ class HoyoClaimer(loader.Module):
         if await self._log(text, force=True):
             return
         try:
-            await self._client.send_message("me", text, parse_mode="html", link_preview=False)
+            await self._send_ui("me", text)
         except Exception as e:
             logger.warning(f"[HoyoClaimer] alert failed: {e}")
 
@@ -931,7 +948,7 @@ class HoyoClaimer(loader.Module):
                 pass
             if status is not None:
                 try:
-                    await utils.answer(status, self.strings["installing"])
+                    await _answer_ui(status, self.strings["installing"])
                 except Exception:
                     pass
             proc = await asyncio.create_subprocess_exec(
@@ -1091,28 +1108,28 @@ class HoyoClaimer(loader.Module):
         """Reply to a txt/json file or message with HoYoLab cookies - add an account. Without reply - menu"""
         raw, error = await self._read_source(message)
         if error:
-            await utils.answer(message, self.strings[error])
+            await _answer_ui(message, self.strings[error])
             return
         if raw is None:
             text, markup = self._menu()
             await self._form_rich(text=text, message=message, reply_markup=markup, silent=True)
             return
-        status = await utils.answer(message, self.strings["reading"])
+        status = await _answer_ui(message, self.strings["reading"])
         cookies, domains, kind = parse_cookies(raw)
         if not cookies:
-            await utils.answer(status, self.strings["no_cookies"])
+            await _answer_ui(status, self.strings["no_cookies"])
             return
         uid = _auth_uid(cookies)
         if not uid or not _has_token(cookies):
             names = ", ".join(list(cookies)[:40])
-            await utils.answer(status, self._s("no_auth", count=len(cookies), names=_esc(names)))
+            await _answer_ui(status, self._s("no_auth", count=len(cookies), names=_esc(names)))
             await self._log(self._s("log_login_fail", error=_esc(f"no auth tokens, cookies: {names}")[:900]))
             return
-        await utils.answer(status, self._s("checking", kind=kind, count=len(cookies)))
+        await _answer_ui(status, self._s("checking", kind=kind, count=len(cookies)))
         try:
             g = await self._lib(status)
         except Exception as e:
-            await utils.answer(status, self._s("install_fail", error=_esc(self._err(e))))
+            await _answer_ui(status, self._s("install_fail", error=_esc(self._err(e))))
             return
         if any(d.endswith(CN_DOMAINS) for d in domains):
             regions = ["cn"]
@@ -1124,7 +1141,7 @@ class HoyoClaimer(loader.Module):
             region, user, games = await self._login(g, cookies, regions, uid)
         except Exception as e:
             err = self._err(e)
-            await utils.answer(status, self._s("login_fail", error=_esc(err)))
+            await _answer_ui(status, self._s("login_fail", error=_esc(err)))
             await self._log(self._s("log_login_fail", error=_esc(f"{uid}: {err}")))
             return
         existed = uid in self._acc

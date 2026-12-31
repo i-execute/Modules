@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 28)
+__version__ = (4, 2, 29)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 
@@ -541,6 +541,15 @@ async def _send_rich_topic(client, chat_id, topic_id, text, with_video=False, si
         logger.warning("Topic video rejected: %s", type(exc).__name__)
         request.rich_message = _topic_types.InputRichMessageHTML(_rich_html(text), noautolink=True)
         return await client(request)
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
 
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
@@ -1568,11 +1577,11 @@ class Grabber(loader.Module):
         """Add cookies (reply to .txt file)"""
         reply = await message.get_reply_message()
         if not reply or not reply.media:
-            await utils.answer(message, self.strings["no_reply_file"])
+            await _answer_ui(message, self.strings["no_reply_file"])
             return
         fname = getattr(reply.file, "name", "") or ""
         if not fname.endswith(".txt"):
-            await utils.answer(message, self.strings["invalid_ext"])
+            await _answer_ui(message, self.strings["invalid_ext"])
             return
         try:
             self._ensure_root()
@@ -1582,20 +1591,20 @@ class Grabber(loader.Module):
                 cookie_content = f.read()
             if not self._validate_cookies(cookie_content):
                 os.remove(dl)
-                await utils.answer(message, self.strings["cookie_invalid_format"])
+                await _answer_ui(message, self.strings["cookie_invalid_format"])
                 return
             self._db.set("Grabber", "cookies_content", cookie_content)
             os.makedirs(self._cookie_dir, exist_ok=True)
             with open(self._cookie_path, "w", encoding="utf-8") as f:
                 f.write(cookie_content)
             os.remove(dl)
-            await utils.answer(message, self.strings["cookie_saved"])
+            await _answer_ui(message, self.strings["cookie_saved"])
             await self._create_backup()
         except Exception as e:
-            await utils.answer(message, self.strings["cookie_err"].format(escape_attribute(str(e))))
+            await _answer_ui(message, self.strings["cookie_err"].format(escape_attribute(str(e))))
 
     async def _do_set_token_msg(self, message, token: str):
-        msg = await utils.answer(message, self.strings["installing"])
+        msg = await _answer_ui(message, self.strings["installing"])
         if isinstance(msg, list):
             msg = msg[0]
         dep_log = await self._install_and_check()
@@ -1609,7 +1618,7 @@ class Grabber(loader.Module):
             await self._create_backup()
             full_log = connect_line + "\n" + dep_log
             await self._safe_edit(msg, self.strings["token_started"].format(
-                log=_escape_html(full_log[-3700:])), parse_mode="html")
+                log=_escape_html(full_log[-3700:])))
         except Exception as e:
             await self._safe_edit(msg, self.strings["start_failed"].format(
                 error=escape_attribute(str(e)[:200]), prefix=prefix))
@@ -2109,14 +2118,10 @@ class Grabber(loader.Module):
         except Exception:
             pass
 
-    async def _safe_edit(self, target, text, **kwargs):
+    async def _safe_edit(self, target, text):
         for attempt in range(3):
             try:
-                if hasattr(target, "edit"):
-                    await target.edit(text, **kwargs)
-                elif self._bot and isinstance(target, tuple):
-                    chat_id, msg_id = target
-                    await self._bot.edit_message(chat_id, msg_id, text, **kwargs)
+                await _answer_ui(target, text)
                 return True
             except MessageNotModifiedError:
                 return True
@@ -2159,6 +2164,11 @@ class Grabber(loader.Module):
         except Exception:
             pass
 
+    def _panel_topic(self, ev):
+        if getattr(getattr(ev, "reply_to", None), "forum_topic", False):
+            return self._get_topic_id(ev)
+        return None
+
     async def _h_start(self, ev):
         if not self._running:
             return
@@ -2170,9 +2180,9 @@ class Grabber(loader.Module):
                     f"{getattr(user, 'last_name', '') or ''}"
                 ).strip() or "friend"
                 user_link = f'<a href="tg://user?id={ev.sender_id}">{_escape_html(name)}</a>'
-                await ev.reply(self.strings["hello"].format(user_link=user_link), parse_mode="html")
+                await self._send_bot_panel(ev.chat_id, self.strings["hello"].format(user_link=user_link), reply_to=ev.id, topic_id=self._panel_topic(ev))
             except Exception:
-                await ev.reply(self.strings["hello_fallback"], parse_mode="html")
+                await self._send_bot_panel(ev.chat_id, self.strings["hello_fallback"], reply_to=ev.id, topic_id=self._panel_topic(ev))
         else:
             chat_id = ev.chat_id
             topic_id = self._get_topic_id(ev)
@@ -2188,22 +2198,22 @@ class Grabber(loader.Module):
                     if not self._active_topics[chat_id]:
                         del self._active_topics[chat_id]
                     self._save_active_topics()
-                    await ev.reply(self.strings["hello_topic_off"], parse_mode="html")
+                    await self._send_bot_panel(ev.chat_id, self.strings["hello_topic_off"], reply_to=ev.id, topic_id=self._panel_topic(ev))
                 else:
                     if chat_id not in self._active_topics:
                         self._active_topics[chat_id] = set()
                     self._active_topics[chat_id].add(topic_id)
                     self._save_active_topics()
-                    await ev.reply(self.strings["hello_topic"], parse_mode="html")
+                    await self._send_bot_panel(ev.chat_id, self.strings["hello_topic"], reply_to=ev.id, topic_id=self._panel_topic(ev))
             else:
                 if chat_id in self._active_groups:
                     self._active_groups.discard(chat_id)
                     self._save_active_groups()
-                    await ev.reply(self.strings["hello_group_off"], parse_mode="html")
+                    await self._send_bot_panel(ev.chat_id, self.strings["hello_group_off"], reply_to=ev.id, topic_id=self._panel_topic(ev))
                 else:
                     self._active_groups.add(chat_id)
                     self._save_active_groups()
-                    await ev.reply(self.strings["hello_group"], parse_mode="html")
+                    await self._send_bot_panel(ev.chat_id, self.strings["hello_group"], reply_to=ev.id, topic_id=self._panel_topic(ev))
 
     async def _h_msg(self, ev):
         if not self._running or not self._bot:
@@ -2688,7 +2698,7 @@ class Grabber(loader.Module):
                         await ev.delete()
                     except Exception:
                         pass
-                    dl_msg = await ev.respond(self.strings["downloading_image"], parse_mode="html")
+                    dl_msg = await self._send_bot_panel(ev.chat_id, self.strings["downloading_image"], topic_id=self._panel_topic(ev))
                     temp_dir = _tmp_job(self._cache_dir, "thumb")
                     try:
                         downloaded = await ev.download_media(file=temp_dir)
@@ -2706,13 +2716,13 @@ class Grabber(loader.Module):
                         self._clean_workdir(temp_dir)
                     return
                 else:
-                    await ev.respond(self.strings["only_image"], parse_mode="html")
+                    await self._send_bot_panel(ev.chat_id, self.strings["only_image"], topic_id=self._panel_topic(ev))
                     return
             elif ev.photo:
-                await ev.respond(self.strings["only_image"], parse_mode="html")
+                await self._send_bot_panel(ev.chat_id, self.strings["only_image"], topic_id=self._panel_topic(ev))
                 return
             elif ev.text and not ev.text.startswith("/"):
-                await ev.respond(self.strings["text_needed_image"], parse_mode="html")
+                await self._send_bot_panel(ev.chat_id, self.strings["text_needed_image"], topic_id=self._panel_topic(ev))
                 return
             return
 

@@ -1,4 +1,4 @@
-__version__ = (2, 0, 6)
+__version__ = (2, 0, 7)
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/FInfo/MetaBanner.jpeg
 
 import asyncio
@@ -980,9 +980,11 @@ class FInfo(loader.Module):
     async def info(self, message: Message):
         """Show Feroku runtime, status bar and placeholders."""
         start = time.perf_counter()
-        await utils.answer(message, self.strings["fetching"])
+        loading = self.strings["fetching"]
         banner_raw = str(self.config["BANNER_URL"]).strip() if self.config["BANNER_URL"] else ""
         rich = bool(self.config["RICH_MODE"])
+        if rich:
+            status = await utils.answer(message, loading, rich_message=_rich_html(loading))
 
         custom = self.config["CUSTOM_MESSAGE"]
         template = str(custom) if custom else (self.strings["rich_status_bar"] if rich else self.strings["default_status_bar"])
@@ -1006,6 +1008,9 @@ class FInfo(loader.Module):
         rendered = re.sub(r"\{([a-zA-Z0-9_]+)\}", repl, template)
 
         if rich:
+            if getattr(status, "inline_manager", None) is not None:
+                await status.edit(rich_html=_rich_html(rendered))
+                return
             await utils.answer_with_media_fallback(
                 message,
                 rich_message=_rich_html(rendered),

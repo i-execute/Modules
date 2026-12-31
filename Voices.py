@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 10)
+__version__ = (1, 0, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Voices/MetaBanner.jpeg
 
@@ -158,6 +158,14 @@ class Voices(loader.Module):
             return None
         os.makedirs(self._tmp, exist_ok=True)
         return self._tmp
+
+    async def _send_ui(self, chat_id, text, reply_to=None):
+        markup = _rich_html(text)
+        if getattr(getattr(self._client, "feroku_me", None), "premium", False):
+            return await self._client.send_rich_message(chat_id, html=markup, reply_to=reply_to)
+        if chat_id == "me":
+            chat_id = self._client.tg_id
+        return await self.inline.form(message=chat_id, text=text, rich_message=markup, reply_to=reply_to, silent=True)
 
     async def client_ready(self, client, db):
         self._tmp_uid = getattr(client, "tg_id", None) or (await client.get_me()).id
@@ -339,11 +347,7 @@ class Voices(loader.Module):
         except Exception as e:
             _log("VTV", f"Error: {e}")
             try:
-                await self._client.send_message(
-                    message.chat_id,
-                    self._s("error", msg=str(e)[:200]),
-                    reply_to=topic_id if (is_forum and topic_id) else None,
-                )
+                await self._send_ui(message.chat_id, self._s("error", msg=utils.escape_html(str(e)[:200])), reply_to=topic_id if (is_forum and topic_id) else None)
             except Exception:
                 pass
         finally:

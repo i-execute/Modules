@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 1, 7)
+__version__ = (2, 1, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Twin/MetaBanner.jpeg
 
@@ -28,6 +28,15 @@ from ..inline.types import InlineCall
 logger = logging.getLogger(__name__)
 
 STRING_SESSION_PATTERN = re.compile(r'1[A-Za-z0-9_-]{200,}={0,2}')
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -959,14 +968,14 @@ class Twin(loader.Module):
                     return
                 else:
                     self._set_session(None)
-                    await utils.answer(
+                    await _answer_ui(
                         message,
                         self.strings["session_invalid"].format(error="Connection failed")
                     )
                     return
         
         if not self._get_session():
-            await utils.answer(message, self.strings["no_session"])
+            await _answer_ui(message, self.strings["no_session"])
             return
         
         await self._form_rich(

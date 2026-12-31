@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 9)
+__version__ = (1, 5, 10)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/VKCalls/MetaBanner.jpeg
 
@@ -362,32 +362,23 @@ class VKCalls(loader.Module):
 
         text = (event.raw_text or "").strip()
         if text.startswith(("/start vk_auth", "/start vkauth")):
-            prompt = await event.respond(
-                self.strings["auth_bot_prompt"], parse_mode="html"
-            )
+            prompt = await self.inline.bot.send_rich_message(event.chat_id, html=_rich_html(self.strings["auth_bot_prompt"]))
             self._auth_sessions[sender_id] = [event.id, prompt.id]
             return
 
         if sender_id in self._auth_sessions:
             token = extract_vk_token(text)
             if not token:
-                resp = await event.respond(
-                    self.strings["auth_invalid"], parse_mode="html"
-                )
+                resp = await self.inline.bot.send_rich_message(event.chat_id, html=_rich_html(self.strings["auth_invalid"]))
             else:
                 ok = await self._vk.auth(token)
                 if ok:
                     self.config["VK_TOKEN"] = token
-                    resp = await event.respond(
-                        self.strings["auth_success_bot"].format(
+                    resp = await self.inline.bot.send_rich_message(event.chat_id, html=_rich_html(self.strings["auth_success_bot"].format(
                             user_id=self._vk.user_id or "?"
-                        ),
-                        parse_mode="html",
-                    )
+                        )))
                 else:
-                    resp = await event.respond(
-                        self.strings["auth_failed_bot"], parse_mode="html"
-                    )
+                    resp = await self.inline.bot.send_rich_message(event.chat_id, html=_rich_html(self.strings["auth_failed_bot"]))
 
             tracked = self._auth_sessions.pop(sender_id, [])
             all_ids = tracked + [event.id, resp.id]

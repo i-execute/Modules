@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 8)
+__version__ = (1, 0, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AutoAvka/MetaBanner.jpeg
 
@@ -157,6 +157,15 @@ def _tmp_file(folder, name):
         path = os.path.join(folder, f"{stem}_{secrets.token_hex(3)}{ext}")
         if not os.path.lexists(path):
             return path
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -729,7 +738,7 @@ class AutoAvka(loader.Module):
     async def avka(self, message):
         """Open control menu"""
         if not self.config["ONLINE_AVKA_URL"] or not self.config["OFFLINE_AVKA_URL"]:
-            await utils.answer(message, self.strings("config_missing"))
+            await _answer_ui(message, self.strings("config_missing"))
             return
 
         status = self.strings("status_enabled") if self._get_enabled() else self.strings("status_disabled")
@@ -751,14 +760,14 @@ class AutoAvka(loader.Module):
     async def avkashow(self, message):
         """Download and show current avatars"""
         if not self.config["ONLINE_AVKA_URL"] or not self.config["OFFLINE_AVKA_URL"]:
-            await utils.answer(message, self.strings("config_missing"))
+            await _answer_ui(message, self.strings("config_missing"))
             return
 
         online_data = await self._download_file(self.config["ONLINE_AVKA_URL"])
         offline_data = await self._download_file(self.config["OFFLINE_AVKA_URL"])
 
         if not online_data and not offline_data:
-            await utils.answer(message, self.strings("no_avatars"))
+            await _answer_ui(message, self.strings("no_avatars"))
             return
 
         files = []

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 13)
+__version__ = (2, 2, 14)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 
@@ -373,6 +373,15 @@ def _tmp_job(folder, name="work"):
             continue
 
 
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
+
+
 def _rich_html(text):
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
         heading, _, body = text.partition("\n")
@@ -574,22 +583,22 @@ class YTMusic(loader.Module):
         if reply and reply.file:
             fname = getattr(reply.file, "name", "") or ""
             if not fname.lower().endswith(".txt"):
-                await utils.answer(message, self.strings["ytcookies_bad_ext"])
+                await _answer_ui(message, self.strings["ytcookies_bad_ext"])
                 return
             try:
                 data = await reply.download_media(bytes)
                 if not data:
-                    await utils.answer(message, self.strings["ytcookies_bad_ext"])
+                    await _answer_ui(message, self.strings["ytcookies_bad_ext"])
                     return
                 cookie_content = data.decode("utf-8", errors="replace")
                 if not self._validate_cookies(cookie_content):
-                    await utils.answer(message, self.strings["ytcookies_invalid"])
+                    await _answer_ui(message, self.strings["ytcookies_invalid"])
                     return
                 self.config["YT_COOKIES"] = cookie_content
                 self.config["COOKIES_ENABLED"] = True
-                await utils.answer(message, self.strings["ytcookies_saved"])
+                await _answer_ui(message, self.strings["ytcookies_saved"])
             except Exception as e:
-                await utils.answer(message, self.strings["error"].format(msg=str(e)))
+                await _answer_ui(message, self.strings["error"].format(msg=str(e)))
             return
 
         has = self._has_cookies()
@@ -948,12 +957,12 @@ class YTMusic(loader.Module):
         asyncio.ensure_future(self._yts_prefetch_covers(new_sid))
 
     async def _yts_download_by_id(self, message, vid: str, is_forum: bool, topic_id):
-        msg = await utils.answer(message, self.strings["uploading"])
+        msg = await _answer_ui(message, self.strings["uploading"])
         ddir = _tmp_job(self._mk_tmp_dir())
         try:
             info, err = await self._prepare_track(vid, ddir)
             if err:
-                await utils.answer(msg, self.strings["download_fail"])
+                await _answer_ui(msg, self.strings["download_fail"])
                 return
             try:
                 await msg.delete()
@@ -964,13 +973,13 @@ class YTMusic(loader.Module):
             shutil.rmtree(ddir, ignore_errors=True)
 
     async def _yts_run_search(self, message, query: str, is_forum: bool, topic_id):
-        msg = await utils.answer(message, self.strings["yts_searching"].format(query=escape_html(query)))
+        msg = await _answer_ui(message, self.strings["yts_searching"].format(query=escape_html(query)))
         limit = self._get_limit()
         tracks = await _search_innertube(query, limit=limit)
         if not tracks:
             tracks = await _search_ytdlp(query, limit=limit)
         if not tracks:
-            await utils.answer(msg, self.strings["yts_no_results"])
+            await _answer_ui(msg, self.strings["yts_no_results"])
             return
         session_id = str(id(message))
         self._yts_sessions[session_id] = {

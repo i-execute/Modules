@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 9)
+__version__ = (2, 0, 10)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
 
@@ -15,7 +15,7 @@ from telethon import events
 from telethon.tl.types import (
     InputBotInlineResult,
     InputBotInlineMessageMediaInvoice,
-    InputBotInlineMessageText,
+    InputBotInlineMessageRichMessage,
     InputWebDocument,
     UpdateBotPrecheckoutQuery,
     UpdateNewMessage,
@@ -523,7 +523,9 @@ class DepInvoice(loader.Module):
                 title=self.strings["inline_hint_title"],
                 description=self.strings["inline_hint_desc"],
                 thumb=thumb,
-                send_message=InputBotInlineMessageText(message=self.strings["inline_hint_msg"], no_webpage=True),
+                send_message=InputBotInlineMessageRichMessage(
+                    InputRichMessageHTML(f'<b>{self.strings["inline_hint_msg"]}</b>', noautolink=True)
+                ),
             )
             await query.answer(results=[result], cache_time=0, private=True)
         except Exception as e:

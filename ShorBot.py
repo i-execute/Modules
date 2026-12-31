@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 10)
+__version__ = (1, 0, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ShorBot/MetaBanner.jpeg
 
@@ -295,13 +295,8 @@ class TgBotAPI:
             payload["offset"] = offset
         return await self.call("getUpdates", payload, timeout=timeout + 10)
 
-    async def send_message(self, chat_id, text, parse_mode="HTML"):
-        payload = {
-            "chat_id": chat_id,
-            "text": text[:4000],
-            "parse_mode": parse_mode,
-        }
-        return await self.call("sendMessage", payload)
+    async def send_message(self, chat_id, text):
+        return await self.send_rich(chat_id, _rich_html(text))
 
     async def send_draft(self, chat_id, draft_id, html):
         return await self.call(

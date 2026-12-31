@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 6)
+__version__ = (1, 0, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Pic2Emoji/MetaBanner.jpeg
 
@@ -250,6 +250,15 @@ def _grid_text(cells, cols, doc_map, blank_alt=BLANK_ALT):
         parts.append(alt)
         offset += length
     return "".join(parts), entities
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -993,17 +1002,17 @@ class Pic2Emoji(loader.Module):
         reply = await message.get_reply_message()
         kind, doc = self._source_doc(reply)
         if not kind:
-            await utils.answer(message, self._s("no_image"))
+            await _answer_ui(message, self._s("no_image"))
             return
         if doc is not None and (doc.size or 0) > SRC_MAX_BYTES:
-            await utils.answer(message, self._s("too_big", max=SRC_MAX_BYTES // 1024 // 1024))
+            await _answer_ui(message, self._s("too_big", max=SRC_MAX_BYTES // 1024 // 1024))
             return
-        message = await utils.answer(message, self._s("loading"))
+        status = await _answer_ui(message, self._s("loading"))
         try:
             raw = await reply.download_media(file=bytes)
             img, fmt, alpha, size = await asyncio.to_thread(_open_image, raw)
         except Exception as e:
-            await utils.answer(message, self._s("bad_image", error=_esc(e)))
+            await _answer_ui(status, self._s("bad_image", error=_esc(e)))
             return
         del raw
         side = int(self.config["DEFAULT_GRID"])
@@ -1011,7 +1020,7 @@ class Pic2Emoji(loader.Module):
         if args:
             parsed = self._parse_grid(args, *img.size)
             if not parsed:
-                await utils.answer(message, self._s("bad_grid"))
+                await _answer_ui(status, self._s("bad_grid"))
                 return
             parsed_side, (cols, rows) = parsed
             side = parsed_side or max(cols, rows)
@@ -1042,7 +1051,10 @@ class Pic2Emoji(loader.Module):
         }
         await self._analyze(sess)
         text, markup = self._render(sess)
-        form = await self._form_rich(text=text, message=message, reply_markup=markup, silent=True)
+        if getattr(status, "inline_manager", None) is not None:
+            form = await self._edit_rich(status, text, reply_markup=markup)
+        else:
+            form = await self._form_rich(text=text, message=message, reply_markup=markup, silent=True)
         if not form:
             return
         sess["form"] = form

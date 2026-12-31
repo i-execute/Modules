@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 6)
+__version__ = (2, 0, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/TeleScan/MetaBanner.jpeg
 
@@ -79,6 +79,15 @@ def _days_between(a, b):
         return max(1, (db - da).days + 1)
     except Exception:
         return None
+
+
+async def _answer_ui(message, text):
+    markup = _rich_html(text)
+    if "<" not in markup:
+        markup = f"<b>{markup}</b>"
+    if getattr(message, "inline_manager", None) is not None:
+        return await message.edit(rich_html=markup)
+    return await utils.answer(message, text, rich_message=markup)
 
 
 def _rich_html(text):
@@ -550,7 +559,7 @@ class TeleScan(loader.Module):
     async def ts(self, message: Message):
         """- Reply to a user or open the lookup form. Also .ts @username or .ts id"""
         if not self._token():
-            await utils.answer(message, self.strings["no_token"])
+            await _answer_ui(message, self.strings["no_token"])
             return
 
         args = utils.get_args_raw(message).strip()
@@ -589,7 +598,7 @@ class TeleScan(loader.Module):
         )
 
     async def _open_by_username(self, message, username):
-        m = await utils.answer(message, self.strings["resolving"].format(q=_escape(username)))
+        m = await _answer_ui(message, self.strings["resolving"].format(q=_escape(username)))
         if isinstance(m, list):
             m = m[0]
         chat_id = utils.get_chat_id(message)
@@ -597,14 +606,14 @@ class TeleScan(loader.Module):
         sess = self._sessions[sid]
         err = await self._fetch_resolve(sess, username)
         if err == "quota":
-            await m.edit(self.strings["quota"], parse_mode="html")
+            await _answer_ui(m, self.strings["quota"])
             return
         if err:
-            await m.edit(self.strings["not_found"].format(q=_escape(username)), parse_mode="html")
+            await _answer_ui(m, self.strings["not_found"].format(q=_escape(username)))
             return
         serr = await self._fetch_stats(sess)
         if serr:
-            await m.edit(self.strings["api_error"].format(e=_escape(serr)), parse_mode="html")
+            await _answer_ui(m, self.strings["api_error"].format(e=_escape(serr)))
             return
         await m.delete()
         await self._form_rich(
@@ -615,16 +624,16 @@ class TeleScan(loader.Module):
         )
 
     async def _open_main_from_message(self, message, sid):
-        m = await utils.answer(message, self.strings["loading"])
+        m = await _answer_ui(message, self.strings["loading"])
         if isinstance(m, list):
             m = m[0]
         sess = self._sessions[sid]
         err = await self._fetch_stats(sess)
         if err:
-            await m.edit(self.strings["api_error"].format(e=_escape(err)), parse_mode="html")
+            await _answer_ui(m, self.strings["api_error"].format(e=_escape(err)))
             return
         if not (sess.get("stats") or {}).get("found"):
-            await m.edit(self.strings["not_found"].format(q=sess.get("id")), parse_mode="html")
+            await _answer_ui(m, self.strings["not_found"].format(q=sess.get("id")))
             return
         await m.delete()
         await self._form_rich(

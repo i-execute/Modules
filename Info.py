@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 4)
+__version__ = (2, 2, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Info/MetaBanner.jpeg
 
@@ -509,17 +509,21 @@ class Info(loader.Module):
     async def _answer_rich(message, text, photo=None):
         markup = _rich_html(text)
         if photo is None:
+            if getattr(message, "inline_manager", None) is not None:
+                return await message.edit(rich_html=markup)
             return await utils.answer(message, text, rich_message=markup)
         rich = tl.InputRichMessageHTML(
             '<figure><img src="tg://photo?id=pavatar"></figure>' + markup,
             files=[tl.InputRichFilePhoto("pavatar", photo)], noautolink=True,
         )
+        if getattr(message, "inline_manager", None) is not None:
+            return await message.edit(rich_message=rich)
         if getattr(getattr(message.client, "feroku_me", None), "premium", False) and message.out and not message.via_bot_id and not message.fwd_from:
             return await message.client.edit_rich_message(message.peer_id, message, rich_message=rich)
         return await message.client.loader.inline.form(text=text, message=message, rich_message=rich, silent=True)
 
     async def _send_photo_rich(self, message, text, avatar_path):
-        direct = (getattr(getattr(message.client, "feroku_me", None), "premium", False)
+        direct = (not getattr(message, "inline_manager", None) and getattr(getattr(message.client, "feroku_me", None), "premium", False)
                   and message.out and not message.via_bot_id and not message.fwd_from)
         bot = message.client if direct else self.inline._bot_client
         if not bot:
@@ -535,13 +539,15 @@ class Info(loader.Module):
         ref = tl.InputPhoto(photo.id, photo.access_hash, photo.file_reference)
         return bool(await self._answer_rich(message, text, ref))
 
-    async def _send_preview(self, message: Message, text, avatar_path, is_video=False):
+    async def _send_preview(self, message: Message, status, text, avatar_path, is_video=False):
         if not is_video:
             try:
-                if await self._send_photo_rich(message, text, avatar_path):
+                if await self._send_photo_rich(status, text, avatar_path):
                     return
             except Exception as exc:
                 logger.debug("Info Rich avatar: %s", type(exc).__name__)
+        if getattr(status, "inline_manager", None) is not None:
+            await status.delete()
         media_url = ""
         try:
             with open(avatar_path, "rb") as f:
@@ -594,7 +600,7 @@ class Info(loader.Module):
     async def who(self, message: Message):
         """User info (+ for avatar)"""
         args = utils.get_args_raw(message) or ""
-        msg = await utils.answer(message, self.strings("fetching"))
+        msg = await self._answer_rich(message, self.strings("fetching"))
         with_photo = "+" in args
         clean_args = args.replace("+", "").strip()
         is_premium = await self._check_premium(message.client)
@@ -612,7 +618,7 @@ class Info(loader.Module):
             await self._answer_rich(msg, self._get_error_string("no_photo_msg", is_premium))
             return
         try:
-            await self._send_preview(msg, text, avatar, is_video)
+            await self._send_preview(message, msg, text, avatar, is_video)
         finally:
             await self._cleanup_file(avatar)
 
@@ -623,7 +629,7 @@ class Info(loader.Module):
     async def where(self, message: Message):
         """Group/channel info (+ for avatar)"""
         args = utils.get_args_raw(message) or ""
-        msg = await utils.answer(message, self.strings("fetching"))
+        msg = await self._answer_rich(message, self.strings("fetching"))
         with_photo = "+" in args
         is_premium = await self._check_premium(message.client)
         chat = await message.get_chat()
@@ -639,7 +645,7 @@ class Info(loader.Module):
             await self._answer_rich(msg, self._get_error_string("no_chat_photo", is_premium))
             return
         try:
-            await self._send_preview(msg, text, avatar, is_video)
+            await self._send_preview(message, msg, text, avatar, is_video)
         finally:
             await self._cleanup_file(avatar)
 
