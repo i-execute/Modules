@@ -466,11 +466,11 @@
   }
 
   function navigation(items, embed) {
-    return '<p align="center">' + items.map(({key, href, title}) => {
+    return '<p align="center">' + items.map(({key, href, title}, index) => {
       const src = theme => embed
         ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(Forge.link(theme, key, title))
         : `Storage/link-${key}-${theme}.svg`;
-      return `<a href="${esc(href)}"><picture><source media="(prefers-color-scheme: dark)" srcset="${src("dark")}"><img src="${src("light")}" width="31%" alt="${esc(title)}"></picture></a>`;
+      return `${index && index % 2 === 0 ? "<br>" : ""}<a href="${esc(href)}"><picture><source media="(prefers-color-scheme: dark)" srcset="${src("dark")}"><img src="${src("light")}" width="48%" alt="${esc(title)}"></picture></a>`;
     }).join(" ") + "</p>";
   }
 

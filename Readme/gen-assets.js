@@ -87,10 +87,6 @@ button("back", "Gallery");
 button("issues", "Report an issue");
 button("contact", "Contact");
 button("forge", "CopyLeft 2026 · EF", 230, true);
-button("license", "Lucide icons", 230, true);
-if (/^\d+$/.test(process.env.REPO_STARS || "")) {
-  button("stars", "GitHub stars · " + process.env.REPO_STARS, 230, true);
-}
 
 const md = R.toMd(secs, imgs);
 fs.writeFileSync(path.join(OUT_DIR, "README.md"), md);

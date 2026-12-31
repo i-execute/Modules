@@ -55,6 +55,7 @@
     const icons = {
       feroku: "M8 5 1 12l7 7M16 5l7 7-7 7M14 2l-4 20",
       gallery: "M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z",
+      stars: "M12 1.5l3.3 6.8 7.5 1-5.4 5.3 1.3 7.5-6.7-3.6-6.7 3.6 1.3-7.5-5.4-5.3 7.5-1z",
       telegram: "M1 11 23 3l-5 18-8-6 7-7-10 6zM10 15v5l3-3",
     };
     const arrow = key === "gallery" ? "M231 20v16m-7-7 7 7 7-7" : "M225 34l12-12m-12 0h12v12";

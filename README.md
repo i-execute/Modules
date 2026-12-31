@@ -5,9 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><a href="https://github.com/i-execute/Feroku/tree/develop"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-feroku-dark.svg"><img src="Storage/link-feroku-light.svg" width="31%" alt="Feroku"></picture></a> <a href="#gallery"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-gallery-dark.svg"><img src="Storage/link-gallery-light.svg" width="31%" alt="Gallery"></picture></a> <a href="https://t.me/Execute_forge"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-telegram-dark.svg"><img src="Storage/link-telegram-light.svg" width="31%" alt="Telegram"></picture></a></p>
-
-<p align="center"><a href="https://github.com/i-execute/Modules/stargazers"><img src="Storage/Cards/stars.svg" alt="GitHub stars" width="145"></a></p>
+<p align="center"><a href="https://github.com/i-execute/Feroku/tree/develop"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-feroku-dark.svg"><img src="Storage/link-feroku-light.svg" width="48%" alt="Feroku"></picture></a> <a href="#gallery"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-gallery-dark.svg"><img src="Storage/link-gallery-light.svg" width="48%" alt="Gallery"></picture></a> <br><a href="https://t.me/Execute_forge"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-telegram-dark.svg"><img src="Storage/link-telegram-light.svg" width="48%" alt="Telegram"></picture></a> <a href="https://github.com/i-execute/Modules/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-stars-dark.svg"><img src="Storage/link-stars-light.svg" width="48%" alt="Stars · 18"></picture></a></p>
 
 <p align="center">
   <picture>
@@ -124,4 +122,4 @@
   </picture>
 </p>
 
-<p align="center"><a href="Storage/execute-forge.svg"><img src="Storage/Cards/forge.svg" width="34%" alt="Execute Forge"></a> <a href="Readme/Lucide-LICENSE.txt"><img src="Storage/Cards/license.svg" width="34%" alt="Lucide icons"></a></p>
+<p align="center"><a href="Storage/execute-forge.svg"><img src="Storage/Cards/forge.svg" width="34%" alt="Execute Forge"></a></p>
