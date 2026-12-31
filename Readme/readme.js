@@ -478,7 +478,7 @@
     const stem = item.file.replace(/\.py$/, "");
     const base = "Storage/Cards/" + stem;
     const href = inline ? "https://github.com/i-execute/Modules/blob/main/" : "";
-    const src = inline?.["banner-" + item.file] || base + ".jpg";
+    const src = inline?.["banner-" + item.file] || base + ".webp";
     const button = inline?.["source-" + item.file] || base + ".svg";
     return `<a href="${href + esc(item.src)}"><img src="${src}" width="840" alt="${esc(item.name)}"></a><br><a href="${href + esc(item.file)}"><img src="${button}" width="840" alt="Source · ${esc(item.name)} v${esc(item.version)}"></a>`;
   }

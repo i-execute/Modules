@@ -32,7 +32,7 @@ const css = Object.entries(faces).map(([key,file])=>{
   return `@font-face{font-family:${key};src:url(data:font/ttf;base64,${data})}`;
 }).join("") + `@font-face{font-family:G;src:url(data:font/woff2;base64,${font});font-weight:400 800}`;
 
-function artwork(name,index,original) {
+function artwork(name,index,original,ratio) {
   const [icon, fallback, tone, style] = modules[name];
   const seed = Array.from(name).reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,0);
   const W="#f4f4ff", L="#c4b8ff", B="#91b6ff", P="#e8b6d2", N="#101635";
@@ -46,11 +46,21 @@ function artwork(name,index,original) {
   const text=(v,x,y,z,f,face,max,space=0)=>`<text x="${x}" y="${y}" font-weight="${face==="G"&&z>48?750:450}" data-max="${max}" font-family="${face}" font-size="${z}" letter-spacing="${space}" fill="${f}">${v}</text>`;
   const logo=(x,y,size)=>group(x,y,size/160,box(-80,-80,160,160,"#060a1a",36)+mark("badge",false));
   const brand=logo(78,66,54)+text("EXECUTE FORGE",121,73,20,ink,"O",315,2);
-  const serial=text("EF / "+String(index+1).padStart(2,"0")+"    FEROKU",53,423,22,sub,"D",400,2);
+  const serial=box(51,391,86,44,ink,22)+text(String(index+1).padStart(2,"0"),78,422,24,bg,"D",58,1)+text("FEROKU",156,421,22,ink,"D",200,3);
   const shape=fs.readFileSync(path.join(icons,"icons",icon+".svg"),"utf8").match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1];
   const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join("");
   const glyph=(x,y,s,c,angle=0)=>group(x,y,s,`<g fill="none" stroke="${c}" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" transform="translate(-12 -12)">${shape}</g>`,angle);
-  const image=(x,y,w,h)=>`<image href="${original}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
+  const image=(x,y,w,h)=>{
+    const width=Math.min(w-18,(h-20)*ratio);
+    const height=width/ratio;
+    const left=x+(w-width)/2, top=y+(h-height)/2;
+    const r=Math.min(width,height)*.155;
+    const accent=[B,L,P][seed%3];
+    const tilt=seed%2?4:-4;
+    const mount=group(x+w/2,y+h/2,1,box(-width/2-3,-height/2-3,width+6,height+6,accent,r+4),tilt);
+    const mat=box(left-5,top-5,width+10,height+10,style===20?"#363765":"#d6dcff",r+5);
+    return mount+mat+`<clipPath id="frame">${box(left,top,width,height,W,r)}</clipPath><image href="${original}" x="${left}" y="${top}" width="${width}" height="${height}" clip-path="url(#frame)"/>`;
+  };
   const caption=(x,y,max,lines)=>text(description.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;"),x,y,32,sub,"G",max).replace("<text ",`<text data-lines="${lines}" `);
   const title=(x,y,max,z=98,face="O")=>text(name,x,y,z,ink,face,max,-3)+caption(x+3,y+50,max,3);
   const iso=(x,y,h,c,d,e)=>group(x,y,1,`<path d="M0 0l44 23v-${h}l-44 -23Z" fill="${d}"/><path d="M44 23l44 -23v-${h}l-44 23Z" fill="${e}"/><path d="M0 -${h}l44 23 44 -23 -44 -23Z" fill="${c}"/>`);
@@ -58,7 +68,7 @@ function artwork(name,index,original) {
   if(long){
     body+=brand+text(style===15?name.toUpperCase():name,46,246,style===15?158:105,ink,style===15?"H":"O",original?480:548,-3);
     body+=caption(51,343,858,3);
-    body+=original?image(550,28,360,262):glyph(748,157,10.6,style===20?N:L,seed%2?9:-9);
+    body+=original?image(550,28,360,262):group(751,156,1,box(-125,-125,250,250,style===20?"#b6c6fb":"#333968",80)+glyph(0,0,8.5,style===20?N:accents[seed%3]),seed%2?9:-9);
   } else if(style===15){
     body+=brand+text(name.toUpperCase(),42,278,191,"#d7dcff","H",520,-3)+caption(50,329,520,3);
     if(original){
@@ -72,7 +82,7 @@ function artwork(name,index,original) {
   } else if(style===16){
     body+=box(30,30,900,420,"#303962",60)+logo(127,121,99)+text("EXECUTE FORGE",532,102,22,sub,"D",343,2);
     body+=title(74,271,original?430:500,108);
-    body+=original?image(533,130,353,270):glyph(744,274,11,accents[seed%3]);
+    body+=original?image(533,130,353,270):glyph(750,281,11,"#1d274e")+glyph(744,274,11,accents[seed%3]);
   } else if(style===21){
     body+=brand+title(49,176,original?445:640,104)+seq(40,i=>{
       const h=12+Math.abs(Math.round(15*Math.cos(i*.8)+i*2.7+Math.sin(i*.47+seed%9)*26));
@@ -94,7 +104,8 @@ function artwork(name,index,original) {
     } else if(style===5){
       body+=glyph(743,254,13.8,"#474a88",-10)+glyph(729,241,13.8,accents[seed%3],-10);
     } else {
-      body+=glyph(738,238,14,N);
+      body+=group(738,239,1,box(-168,-165,336,330,["#b9c9f8","#c2baf4","#b5c3f6"][seed%3],110),-9);
+      body+=glyph(738,238,11,N);
     }
   }
   if(original && (long || ![3,5,20].includes(style))){
@@ -122,7 +133,13 @@ async function render() {
       const dir = path.join(root,"Storage",name);
       const src = path.join(dir,"Origin.jpeg");
       const original = index >= 0 && fs.existsSync(src) ? "data:image/jpeg;base64,"+fs.readFileSync(src).toString("base64") : "";
-      await page.setContent('<style>body{margin:0}</style>'+artwork(name,index,original));
+      const ratio=original ? await page.evaluate(async src=>{
+        const img=new Image();
+        img.src=src;
+        await img.decode();
+        return img.naturalWidth/img.naturalHeight;
+      },original) : 1;
+      await page.setContent('<style>body{margin:0}</style>'+artwork(name,index,original,ratio));
       await page.evaluate(async () => {
         await document.fonts.ready;
         const photo=document.querySelector("image");

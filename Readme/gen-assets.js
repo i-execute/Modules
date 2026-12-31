@@ -2,7 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
+
 
 const ROOT = path.resolve(__dirname, "..");
 const GEN_DIR = __dirname;
@@ -96,42 +96,16 @@ const md = R.toMd(secs, imgs);
 fs.writeFileSync(path.join(OUT_DIR, "README.md"), md);
 
 function loadBannerUris() {
-  const items = [];
-  for (const s of secs) {
-    if (s.type !== "gallery") continue;
-    for (const it of s.items || []) {
-      if (it.src) items.push({ name: it.name, file: it.file, src: path.join(ROOT, it.src) });
+  const out = {};
+  for (const section of secs) {
+    if (section.type !== "gallery") continue;
+    for (const item of section.items) {
+      const file = path.join(cards, item.file.replace(/\.py$/, ".webp"));
+      if (!fs.existsSync(file)) continue;
+      out[item.file] = "data:image/webp;base64," + fs.readFileSync(file).toString("base64");
     }
   }
-  if (!items.length) return {};
-  const pyPath = path.join(GEN_DIR, ".banner-uris.py");
-  fs.writeFileSync(pyPath, [
-    "import json, io, sys, base64",
-    "from PIL import Image",
-    "items = json.loads(sys.stdin.read())",
-    "out = {}",
-    "for it in items:",
-    "    p = it['src']",
-    "    try:",
-    "        im = Image.open(p).convert('RGB')",
-    "    except Exception:",
-    "        continue",
-    "    im.thumbnail((820, 520))",
-    "    buf = io.BytesIO()",
-    "    im.save(buf, 'JPEG', quality=70, optimize=True)",
-    "    uri = 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode('ascii')",
-    "    out[it['name']] = uri",
-    "    if it.get('file'):",
-    "        out[it['file']] = uri",
-    "sys.stdout.write(json.dumps(out))",
-    ""
-  ].join("\n"));
-  const raw = execSync("python3 " + JSON.stringify(pyPath), {
-    input: JSON.stringify(items),
-    maxBuffer: 30 * 1024 * 1024
-  });
-  try { fs.unlinkSync(pyPath); } catch (e) {}
-  return JSON.parse(raw.toString("utf8"));
+  return out;
 }
 
 function buildPages() {
