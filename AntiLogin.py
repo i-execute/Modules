@@ -28,7 +28,7 @@ from ..inline.types import InlineCall
 logger = logging.getLogger(__name__)
 
 TELEGRAM_SERVICE_ID = 777000
-CODE_RE = re.compile(r"(?<![0-9])([0-9]{5})(?![0-9])")
+CODE_RE = re.compile(r"(?<![0-9])([0-9]{6})(?![0-9])")
 
 TOPIC_ICON = 5386654279341747455
 
