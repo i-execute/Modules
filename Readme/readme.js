@@ -64,7 +64,7 @@
 
   function chip(x, y, label, o) {
     o = o || {};
-    var h = o.h || 32, size = o.size || 14, weight = o.weight || 600;
+    var h = o.h || 32, size = o.size || 16, weight = o.weight || 600;
     var pad = 14;
     var w = Math.ceil(est(label, size, weight) + pad * 2);
     var s = '<rect x="' + n(x) + '" y="' + n(y) + '" width="' + w + '" height="' + h +
@@ -210,10 +210,10 @@
       ? {surfaceContainer:"#221e41",outlineVariant:"#46508a",onSurface:"#f0efff",onSurfaceVariant:"#d9defd"}
       : {surfaceContainer:"#ded7f7",outlineVariant:"#bac4f1",onSurface:"#20254b",onSurfaceVariant:"#363e69"})};
     var uid = opts.uid || "b" + Math.random().toString(36).slice(2, 8);
-    var PAD = 44;
+    var PAD = 32;
     var INNER = W - PAD * 2;
-    var BODY = 38;
-    var LH = 54;
+    var BODY = 22;
+    var LH = 32;
     var codeBg = theme === "dark" ? pal.surfaceContainerHigh : pal.surfaceContainerHighest;
     var parts = [];
     var y = PAD;
@@ -224,8 +224,8 @@
     }
 
     if (node.title) {
-      var tLines = wrapRuns([{ k: "bold", t: node.title }], INNER, 46);
-      var tr = paintLines(PAD, y, tLines, pal, 58, { up: true, delay: 0.05 });
+      var tLines = wrapRuns([{ k: "bold", t: node.title }], INNER, 30);
+      var tr = paintLines(PAD, y, tLines, pal, 38, { up: true, delay: 0.05 });
       add(tr.h + 10, tr.svg);
       parts.push('<line x1="' + PAD + '" y1="' + n(y) + '" x2="' + (W - PAD) + '" y2="' + n(y) +
         '" stroke="' + pal.outlineVariant + '" stroke-width="1"/>');
@@ -267,7 +267,7 @@
     y += PAD - 6;
     var H = Math.max(88, Math.round(y));
     var label = node.title || node.key || "card";
-    var out = svgOpen(uid, H, label);
+    var out = svgOpen(uid, H, label, true);
     out += '<clipPath id="' + uid + '-c"><rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32"/></clipPath>';
     out += '<g clip-path="url(#' + uid + '-c)">';
     out += '<rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32" fill="' + pal.surfaceContainer +
@@ -292,7 +292,7 @@
       : {surfaceContainer:"#ecedff",outlineVariant:"#bfc8ef",tertiaryContainer:"#d5d9fa",secondaryContainer:"#dadffc",onSurface:"#0c1534",primaryContainer:"#d5d9fa",onPrimaryContainer:"#242759",primary:"#554986"};
     var uid = opts.uid || "c" + Math.random().toString(36).slice(2, 8);
     var title = opts.title || "All modules";
-    var PAD = 44;
+    var PAD = 32;
     var COLS = 2;
     var GAP = 28;
     var colW = (W - PAD * 2 - GAP) / COLS;

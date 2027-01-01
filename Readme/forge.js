@@ -71,7 +71,7 @@
     const label = key==="stars" ? "GitHub stars" : title;
     const count = key==="stars" ? title.split(" · ")[1] : null;
     const end = key==="stars" ? (count ? `<text x="238" y="35" text-anchor="end" fill="${accent}" font-weight="700">${count}</text>` : "") : `<path d="${arrow}" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/>`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="${title}" font-family="Arial,sans-serif" font-size="19" font-weight="600"><title>${title}</title>
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="264" height="56" viewBox="0 0 264 56" role="img" aria-label="${title}" font-family="Arial,sans-serif" font-size="18" font-weight="600"><title>${title}</title>
       <rect x=".5" y=".5" width="263" height="55" rx="18" fill="${bg}" stroke="${border}"/>
       <circle cx="30" cy="28" r="20" fill="${accent}" opacity=".14"/>
       <path transform="translate(16.8 14.8) scale(1.1)" d="${icons[key]}" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>

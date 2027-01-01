@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Storage/hero-dark.svg?v=3ae7cc7c6d53">
-    <img src="Storage/hero-light.svg?v=21b472e47fe1" alt="Execute Forge · 66 Telegram modules for Feroku" width="840">
+    <source media="(prefers-color-scheme: dark)" srcset="Storage/hero-dark.svg?v=9cc4d31b6caf">
+    <img src="Storage/hero-light.svg?v=339a50eb6f89" alt="Execute Forge · 66 Telegram modules for Feroku" width="840">
   </picture>
 </p>
 
-<p align="center"><a href="https://github.com/i-execute/Feroku/tree/develop"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-feroku-dark.svg?v=5b9ccdde5f54"><img src="Storage/link-feroku-light.svg?v=791a04d62462" width="48%" alt="Feroku"></picture></a> <a href="#gallery"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-gallery-dark.svg?v=7a8c155cf325"><img src="Storage/link-gallery-light.svg?v=71b37c314244" width="48%" alt="Gallery"></picture></a> <br><a href="https://t.me/Execute_forge"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-telegram-dark.svg?v=99a11e256fd5"><img src="Storage/link-telegram-light.svg?v=b1aa174f28ca" width="48%" alt="Telegram"></picture></a> <picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-stars-dark.svg?v=f6875af8aa11"><img src="Storage/link-stars-light.svg?v=be7efc45ab83" width="48%" alt="Stars · 18"></picture></p>
+<p align="center"><a href="https://github.com/i-execute/Feroku/tree/develop"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-feroku-dark.svg?v=9a1edd7d7c1c"><img src="Storage/link-feroku-light.svg?v=1db0ea109453" width="48%" alt="Feroku"></picture></a> <a href="#gallery"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-gallery-dark.svg?v=614a107fc954"><img src="Storage/link-gallery-light.svg?v=96cd3a4222de" width="48%" alt="Gallery"></picture></a> <br><a href="https://t.me/Execute_forge"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-telegram-dark.svg?v=153f1f47f6db"><img src="Storage/link-telegram-light.svg?v=22aaa5e5c216" width="48%" alt="Telegram"></picture></a> <picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-stars-dark.svg?v=fa281540048d"><img src="Storage/link-stars-light.svg?v=ee470379180c" width="48%" alt="Stars · 18"></picture></p>
 
 <p align="center">
   <picture>
