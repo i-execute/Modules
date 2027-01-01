@@ -5,7 +5,7 @@
 __version__ = (2, 0, 7)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/TeleScan/MetaBanner.jpeg
-# pallet = #a9b8e9
+# pallet = #8789bb
 
 import io
 import json

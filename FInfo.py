@@ -1,6 +1,6 @@
 __version__ = (2, 0, 7)
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/FInfo/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #4a5c90
 
 import asyncio
 import math

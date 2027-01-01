@@ -5,7 +5,7 @@
 __version__ = (4, 2, 31)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
-# pallet = #87a9ed
+# pallet = #354070
 
 import secrets
 import os

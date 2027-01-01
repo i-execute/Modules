@@ -5,7 +5,7 @@
 __version__ = (2, 1, 4)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/NewYear/MetaBanner.jpeg
-# pallet = #a2c2ed
+# pallet = #2d355b
 
 from .. import loader, utils
 from datetime import datetime, timezone, timedelta

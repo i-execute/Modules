@@ -5,7 +5,7 @@
 __version__ = (1, 2, 11)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/StickerClone/MetaBanner.jpeg
-# pallet = #a2c2ed
+# pallet = #4f4986
 
 import secrets
 import shutil

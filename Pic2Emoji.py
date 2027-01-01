@@ -5,7 +5,7 @@
 __version__ = (1, 0, 7)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Pic2Emoji/MetaBanner.jpeg
-# pallet = #a2c2ed
+# pallet = #354070
 
 import asyncio
 import hashlib

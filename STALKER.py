@@ -5,7 +5,7 @@
 __version__ = (1, 0, 13)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/STALKER/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #455989
 
 import asyncio
 import logging

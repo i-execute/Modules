@@ -5,7 +5,7 @@
 __version__ = (2, 0, 6)
 # meta developer: https://t.me/ExecuteForge forked from @dev_angel_7553
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Telega/MetaBanner.jpeg
-# pallet = #87a9ed
+# pallet = #2d355b
 
 import io
 import json

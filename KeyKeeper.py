@@ -5,7 +5,7 @@
 __version__ = (4, 0, 8)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/KeyKeeper/MetaBanner.jpeg
-# pallet = #87a9ed
+# pallet = #455989
 
 import secrets
 import json

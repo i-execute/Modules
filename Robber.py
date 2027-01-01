@@ -5,7 +5,7 @@
 __version__ = (3, 5, 15)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #4a538d
 
 import secrets
 import asyncio

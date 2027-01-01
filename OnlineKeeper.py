@@ -5,7 +5,7 @@
 __version__ = (1, 0, 9)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/OnlineKeeper/MetaBanner.jpeg
-# pallet = #87a9ed
+# pallet = #455989
 
 import asyncio
 import logging

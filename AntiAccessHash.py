@@ -5,7 +5,7 @@
 __version__ = (1, 1, 13)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #32427a
 
 import logging
 import re

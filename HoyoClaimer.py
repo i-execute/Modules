@@ -5,7 +5,7 @@
 __version__ = (1, 2, 16)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/MetaBanner.jpeg
-# pallet = #8c7ecf
+# pallet = #594f83
 
 import asyncio
 import importlib

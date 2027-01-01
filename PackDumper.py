@@ -5,7 +5,7 @@
 __version__ = (1, 2, 10)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/PackDumper/MetaBanner.jpeg
-# pallet = #8c7ecf
+# pallet = #2e5385
 
 import asyncio
 import secrets

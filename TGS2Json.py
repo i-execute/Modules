@@ -5,7 +5,7 @@
 __version__ = (1, 0, 5)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/TGS2Json/MetaBanner.jpeg
-# pallet = #b0b4ed
+# pallet = #4a538d
 
 import gzip
 import io

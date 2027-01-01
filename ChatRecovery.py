@@ -5,7 +5,7 @@
 __version__ = (3, 0, 6)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ChatRecovery/MetaBanner.jpeg
-# pallet = #b4ade3
+# pallet = #9093c4
 
 import secrets
 import logging

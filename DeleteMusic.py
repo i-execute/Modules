@@ -5,7 +5,7 @@
 __version__ = (1, 0, 6)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DeleteMusic/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #4f4986
 
 import struct
 import asyncio

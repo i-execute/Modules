@@ -5,7 +5,7 @@
 __version__ = (1, 2, 8)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Chunker/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #4a538d
 
 import secrets
 import os

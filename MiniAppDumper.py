@@ -5,7 +5,7 @@
 __version__ = (1, 1, 6)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MiniAppDumper/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #354070
 
 import logging
 

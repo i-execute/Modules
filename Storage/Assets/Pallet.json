@@ -1,12 +1,16 @@
 [
-  "#87a9ed",
-  "#8c78ce",
-  "#8c7ecf",
-  "#a2c2ed",
-  "#a8b5e5",
-  "#a9b8e9",
-  "#b0b4ed",
-  "#b4ade3",
-  "#b6abed",
-  "#d8a9c3"
+  {"number": 1, "name": "midnight", "hex": "#32427a"},
+  {"number": 2, "name": "frost", "hex": "#4a5c90"},
+  {"number": 3, "name": "violet", "hex": "#4f4986"},
+  {"number": 4, "name": "cobalt", "hex": "#2e5385"},
+  {"number": 5, "name": "smoke", "hex": "#434971"},
+  {"number": 6, "name": "lilac", "hex": "#594f83"},
+  {"number": 7, "name": "ocean", "hex": "#32537e"},
+  {"number": 8, "name": "iris", "hex": "#4a538d"},
+  {"number": 9, "name": "ink", "hex": "#354070"},
+  {"number": 10, "name": "cloud", "hex": "#455989"},
+  {"number": 11, "name": "navy", "hex": "#2d355b"},
+  {"number": 12, "name": "periwinkle", "hex": "#8193c5"},
+  {"number": 13, "name": "lavender", "hex": "#9093c4"},
+  {"number": 14, "name": "wisteria", "hex": "#8789bb"}
 ]

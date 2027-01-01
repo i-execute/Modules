@@ -5,7 +5,7 @@
 __version__ = (5, 0, 17)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Note/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #4f4986
 
 from copy import deepcopy
 import logging

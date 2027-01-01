@@ -1,6 +1,6 @@
 __version__ = (1, 1, 2)
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ChatExport/MetaBanner.jpeg
-# pallet = #8c7ecf
+# pallet = #2e5385
 
 import asyncio
 import base64

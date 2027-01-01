@@ -5,7 +5,7 @@
 __version__ = (1, 2, 8)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/EmojiClone/MetaBanner.jpeg
-# pallet = #87a9ed
+# pallet = #4a538d
 
 import asyncio
 import io

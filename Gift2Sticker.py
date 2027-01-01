@@ -5,7 +5,7 @@
 __version__ = (1, 1, 8)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Gift2Sticker/MetaBanner.jpeg
-# pallet = #a2c2ed
+# pallet = #32537e
 
 from telethon.tl.types import Message
 from telethon.tl.functions.payments import GetUniqueStarGiftRequest, GetSavedStarGiftsRequest, GetStarGiftsRequest

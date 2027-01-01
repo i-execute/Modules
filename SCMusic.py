@@ -5,7 +5,7 @@
 __version__ = (2, 2, 13)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
-# pallet = #b6abed
+# pallet = #32537e
 
 import secrets
 import asyncio

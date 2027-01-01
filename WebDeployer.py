@@ -5,7 +5,7 @@
 __version__ = (1, 2, 17)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/WebDeployer/MetaBanner.jpeg
-# pallet = #a2c2ed
+# pallet = #4a538d
 
 import asyncio
 import glob
