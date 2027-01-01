@@ -5,6 +5,7 @@
 __version__ = (1, 1, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DeleteAvka/MetaBanner.jpeg
+# pallet = #b4ade3
 
 import asyncio
 from html import escape as escape_attribute

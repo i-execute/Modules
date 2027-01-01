@@ -5,6 +5,7 @@
 __version__ = (1, 2, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/StickerClone/MetaBanner.jpeg
+# pallet = #a2c2ed
 
 import secrets
 import shutil

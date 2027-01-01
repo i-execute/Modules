@@ -5,6 +5,7 @@
 __version__ = (1, 1, 6)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ServerlessChecker/MetaBanner.jpeg
+# pallet = #a2c2ed
 
 import asyncio
 import json

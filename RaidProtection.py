@@ -5,6 +5,7 @@
 __version__ = (2, 7, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/MetaBanner.jpeg
+# pallet = #b6abed
 
 import asyncio
 import contextlib

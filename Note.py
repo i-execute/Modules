@@ -5,6 +5,7 @@
 __version__ = (5, 0, 17)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Note/MetaBanner.jpeg
+# pallet = #b6abed
 
 from copy import deepcopy
 import logging

@@ -5,6 +5,7 @@
 __version__ = (1, 5, 10)
 # meta developer: I_execute.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Uploader/MetaBanner.jpeg
+# pallet = #a2c2ed
 
 import os
 import json

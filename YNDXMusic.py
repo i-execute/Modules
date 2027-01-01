@@ -5,6 +5,7 @@
 __version__ = (3, 2, 12)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
+# pallet = #b6abed
 
 import secrets
 import os

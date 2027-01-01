@@ -5,6 +5,7 @@
 __version__ = (1, 0, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MessageEditor/MetaBanner.jpeg
+# pallet = #a2c2ed
 
 from html import escape
 from telethon.tl.types import Message

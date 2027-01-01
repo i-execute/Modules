@@ -5,6 +5,7 @@
 __version__ = (7, 4, 1)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/XRay/MetaBanner.jpeg
+# pallet = #b6abed
 
 import asyncio
 import hashlib

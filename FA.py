@@ -5,6 +5,7 @@
 __version__ = (1, 5, 8)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/FA/MetaBanner.jpeg
+# pallet = #87a9ed
 
 import random
 import re

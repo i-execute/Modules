@@ -5,6 +5,7 @@
 __version__ = (1, 0, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AutoAvka/MetaBanner.jpeg
+# pallet = #b6abed
 
 try:
     import asyncio

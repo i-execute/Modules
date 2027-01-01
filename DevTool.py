@@ -5,6 +5,7 @@
 __version__ = (1, 3, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DevTool/MetaBanner.jpeg
+# pallet = #87a9ed
 
 import time
 import html

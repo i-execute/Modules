@@ -5,6 +5,7 @@
 __version__ = (1, 1, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SQLDumper/MetaBanner.jpeg
+# pallet = #8c7ecf
 
 import secrets
 import shutil

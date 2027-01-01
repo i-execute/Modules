@@ -5,6 +5,7 @@
 __version__ = (2, 0, 9)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ProxyScanner/MetaBanner.jpeg
+# pallet = #a8b5e5
 
 import secrets
 import shutil

@@ -5,6 +5,7 @@
 __version__ = (2, 0, 6)
 # meta developer: Execute_forge.t.me 
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Stories/MetaBanner.jpeg
+# pallet = #d8a9c3
 
 import io
 import asyncio

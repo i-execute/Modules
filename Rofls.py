@@ -5,6 +5,7 @@
 __version__ = (1, 1, 10)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Rofls/MetaBanner.jpeg
+# pallet = #d8a9c3
 
 import secrets
 import io

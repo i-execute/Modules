@@ -5,6 +5,7 @@
 __version__ = (3, 0, 7)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/QRAuthDumper/MetaBanner.jpeg
+# pallet = #87a9ed
 
 import io
 import logging

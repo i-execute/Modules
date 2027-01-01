@@ -5,6 +5,7 @@
 __version__ = (2, 0, 11)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/DepInvoice/MetaBanner.jpeg
+# pallet = #b6abed
 
 import re
 import time

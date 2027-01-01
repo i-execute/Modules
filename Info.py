@@ -5,6 +5,7 @@
 __version__ = (2, 2, 5)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Info/MetaBanner.jpeg
+# pallet = #87a9ed
 
 from telethon.tl.types import User, Channel, Message, InputPhotoFileLocation, InputMediaWebPage
 from telethon.tl.functions.photos import GetUserPhotosRequest

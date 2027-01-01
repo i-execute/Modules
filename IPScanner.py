@@ -5,6 +5,7 @@
 __version__ = (2, 0, 4)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/IPScanner/MetaBanner.jpeg
+# pallet = #b6abed
 
 import time
 import logging

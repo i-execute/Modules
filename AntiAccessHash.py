@@ -5,6 +5,7 @@
 __version__ = (1, 1, 13)
 # meta developer: Execute_forge.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
+# pallet = #b6abed
 
 import logging
 import re
