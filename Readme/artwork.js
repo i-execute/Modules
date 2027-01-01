@@ -8,7 +8,17 @@ const { font } = require("./build-assets.json");
 const modules = require("./artwork.json");
 const root = path.resolve(__dirname, "..");
 const icons = path.dirname(require.resolve("lucide-static/package.json"));
-const names = fs.readFileSync(path.join(root, "full.txt"), "utf8").trim().split(/\s+/);
+const catalog = require("./project").scan(root);
+const names = catalog.map(m => path.basename(m.file, ".py"));
+const palette = require("../Storage/Assets/Pallet.json");
+const tones = Object.fromEntries(palette.map(({name,hex}) => [name,hex]));
+const metadata = new Map(catalog.map(({file,version}) => {
+  const name = path.basename(file, ".py");
+  const source = fs.readFileSync(path.join(root,file),"utf8");
+  const color = source.match(/^# pallet\s*=\s*(#[a-f0-9]{6})\s*$/im)?.[1].toLowerCase();
+  if (!version || !Object.values(tones).includes(color)) throw Error(`Invalid __version__ or # pallet in ${file}`);
+  return [name,{version,color}];
+}));
 
 const descriptions = JSON.parse(require("node:child_process").execFileSync("python3", ["-c", `
 import ast, json, pathlib
@@ -20,12 +30,6 @@ for path in pathlib.Path(".").glob("*.py"):
 print(json.dumps(docs))
 `], { cwd: root, encoding: "utf8" }));
 
-const tones = {
-  midnight:"#32427a", frost:"#4a5c90", violet:"#4f4986", cobalt:"#2e5385",
-  smoke:"#434971", lilac:"#594f83", ocean:"#32537e", iris:"#4a538d",
-  ink:"#354070", cloud:"#455989"
-};
-
 const faces = {H:"BigShoulders-Bold", I:"InstrumentSans-Bold", O:"Outfit-Bold", D:"DMMono-Regular"};
 const css = Object.entries(faces).map(([key,file])=>{
   const data = fs.readFileSync(path.join(__dirname,"fonts",file+".ttf")).toString("base64");
@@ -33,19 +37,22 @@ const css = Object.entries(faces).map(([key,file])=>{
 }).join("") + `@font-face{font-family:G;src:url(data:font/woff2;base64,${font});font-weight:400 800}`;
 
 function artwork(name,index,original,ratio) {
-  const [icon, fallback, tone, style] = modules[name];
+  const [icon, fallback, tone, style] = modules[name] || ["box", name, "ink", 5];
   const seed = Array.from(name).reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,0);
   const W="#f4f4ff", L="#b6abed", B="#87a9ed", P="#d8a9c3", N="#101635";
   const description=descriptions[name] || fallback;
   const long=description.length>68;
-  const bg=style===20?["#8193c5","#9093c4","#8789bb"][seed%3]:tones[tone];
+  const {color,version}=metadata.get(name) || {color:tones[tone]};
+  const inset=style===16 && !long;
+  const bg=inset?tones[tone]:color;
   const ink=style===20?N:W, sub=style===20?N:"#eef0ff";
   const accents=[B,L,"#a2c2ed",W];
   const group=(x,y,s,body,r=0)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})">${body}</g>`;
   const box=(x,y,w,h,fill,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
   const text=(v,x,y,z,f,face,max,space=0)=>`<text x="${x}" y="${y}" font-weight="${face==="G"&&z>48?750:450}" data-max="${max}" font-family="${face}" font-size="${z}" letter-spacing="${space}" fill="${f}">${v}</text>`;
   const logo=(x,y,size)=>group(x,y,size/160,box(-80,-80,160,160,"#060a1a",36)+mark("badge",false));
-  const brand=logo(78,66,54)+text("EXECUTE FORGE",121,73,20,ink,"O",315,2);
+  const badge=version?text("v"+version,inset?190:320,inset?128:74,23,ink,"D",116):"";
+  const brand=badge+logo(78,66,54)+text("EXECUTE FORGE",121,73,20,ink,"O",315,2);
   const serial=box(51,391,86,44,ink,22)+text(String(index+1).padStart(2,"0"),78,422,24,bg,"D",58,1)+text("FEROKU",156,421,22,ink,"D",200,3);
   const shape=fs.readFileSync(path.join(icons,"icons",icon+".svg"),"utf8").match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1];
   const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join("");
@@ -83,7 +90,7 @@ function artwork(name,index,original,ratio) {
       body+=glyph(746,222,10.4,"#141839",tilt);
     }
   } else if(style===16){
-    body+=box(30,30,900,420,"#2d355b",60)+logo(127,121,99)+text("EXECUTE FORGE",532,102,22,sub,"D",343,2);
+    body+=box(30,30,900,420,color,60)+badge+logo(127,121,99)+text("EXECUTE FORGE",532,102,22,sub,"D",343,2);
     body+=title(74,271,original?430:500,108);
     body+=original?image(533,130,353,270):glyph(750,281,11,"#1b2449")+glyph(744,274,11,accents[seed%3]);
   } else if(style===21){
@@ -112,7 +119,7 @@ function artwork(name,index,original,ratio) {
     }
   }
   if(original && (long || ![3,5,20].includes(style))){
-    body+=glyph(style===16 && !long?419:375,style===16 && !long?121:67,2.4,ink);
+    body+=glyph(style===16 && !long?419:473,style===16 && !long?121:67,2.4,ink);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="720" viewBox="0 0 960 480"><style>${css}</style>${body}</svg>`;
 }
@@ -122,18 +129,19 @@ async function render() {
   try {
     const page = await browser.newPage({viewport:{width:1440,height:720}});
     const targets = process.argv.slice(2);
-    if (!targets.length || targets.includes("logo")) {
+    if (targets.includes("logo")) {
       await page.setViewportSize({width:512,height:512});
       await page.emulateMedia({reducedMotion:"reduce"});
       await page.setContent('<style>body{margin:0}</style>'+require("./forge").logo());
       await page.screenshot({path:path.join(root,"Storage","Modules.PNG"),type:"png",omitBackground:true});
       await page.setViewportSize({width:1440,height:720});
     }
-    for(const name of targets.length ? targets : [...new Set([...names, "Manager"])]){
+    for(const name of targets.length ? targets : names){
       if(name==="logo") continue;
       const index = names.indexOf(name);
-      if((index<0 && name!=="Manager") || !Object.hasOwn(modules,name)) throw Error(name);
+      if(index<0 && name!=="Manager") throw Error(name);
       const dir = path.join(root,"Storage",name);
+      fs.mkdirSync(dir,{recursive:true});
       const src = path.join(dir,"Origin.jpeg");
       const original = index >= 0 && fs.existsSync(src) ? "data:image/jpeg;base64,"+fs.readFileSync(src).toString("base64") : "";
       const ratio=original ? await page.evaluate(async src=>{

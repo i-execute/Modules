@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "27 4 * * *"
+    - cron: "0 0 * * *"
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   render:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
@@ -24,7 +24,14 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: |
+      - name: Render module banners
+        run: |
+          tools="$RUNNER_TEMP/artwork"
+          npm install --prefix "$tools" --no-audit --no-fund playwright-core@1.60.0 lucide-static@0.468.0
+          "$tools/node_modules/.bin/playwright-core" install --only-shell chromium
+          NODE_PATH="$tools/node_modules" node Readme/artwork.js
+      - name: Render thumbnails
+        run: |
           python3 -m venv "$RUNNER_TEMP/cards"
           "$RUNNER_TEMP/cards/bin/pip" install Pillow==11.3.0
           "$RUNNER_TEMP/cards/bin/python" Readme/thumbs.py
@@ -35,7 +42,7 @@ jobs:
           REPO_STARS="$stars" node Readme/gen-assets.js
       - name: Publish README and graphics
         run: |
-          git add README.md Storage/*.svg Storage/Cards
+          git add README.md Storage/*.svg Storage/Cards Storage/*/MetaBanner.jpeg
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
