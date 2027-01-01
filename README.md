@@ -15,7 +15,7 @@
 </p>
 
 ```text
-.dlm https://raw.githubusercontent.com/i-execute/Modules/main/Note.py
+.dlm https://raw.githubusercontent.com/i-execute/Modules/main/XRay.py
 ```
 
 <p align="center">
@@ -27,7 +27,7 @@
 
 ```text
 .cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main
-.dlm Note
+.dlm XRay
 ```
 
 <a name="gallery"></a>

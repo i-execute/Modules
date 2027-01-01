@@ -96,11 +96,11 @@ function sections(cfg, catalog, R) {
       { key: "stars", title: count ? "Stars · " + count : "Stars" }
     ] },
     { type: "block", key: "install", title: "Install by URL", body: [{ type: "p", text: "Review the source before installing. Modules have access to your Telegram account." }] },
-    { type: "code", lang: "text", text: ".dlm https://raw.githubusercontent.com/i-execute/Modules/main/Note.py" },
+    { type: "code", lang: "text", text: ".dlm https://raw.githubusercontent.com/i-execute/Modules/main/XRay.py" },
     { type: "block", key: "repository", title: "Install by name", body: [{ type: "p", text: "Register this repository once. If Installer already lists other repositories, append the URL in .cfg to keep them." }] },
-    { type: "code", lang: "text", text: ".cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main\n.dlm Note" },
+    { type: "code", lang: "text", text: ".cfg Installer MODULE_REPOSITORIES https://raw.githubusercontent.com/i-execute/Modules/main\n.dlm XRay" },
     { type: "raw", text: '<a name="gallery"></a>' },
-    { type: "block", key: "browse", title: "Gallery", body: [{ type: "p", text: "Open a banner at full size or select Source to review the module code." }] },
+    { type: "block", key: "browse", title: "Gallery", body: [{ type: "p", text: "Browse the module catalog. Each banner shows the module name and what it does. Select Source below a banner to view the code." }] },
     { type: "gallery", key: "gallery", items: (catalog || []).filter((m) => m.banner).map((m) => ({
       name: m.name,
       version: m.version,
