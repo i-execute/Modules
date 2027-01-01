@@ -3,7 +3,7 @@
 # Licensed under AGPLv3.
 
 __version__ = (1, 2, 16)
-# meta developer: Execute_forge.t.me
+# meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/MetaBanner.jpeg
 # pallet = #8c7ecf
 

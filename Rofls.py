@@ -2,8 +2,8 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 10)
-# meta developer: Execute_forge.t.me
+__version__ = (1, 1, 11)
+# meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Rofls/MetaBanner.jpeg
 # pallet = #d8a9c3
 
@@ -52,7 +52,7 @@ AVATAR_BOX = (607, 148, 1080, 581)
 PETPET_FRAMES = 10
 PETPET_SIZE = 512
 PETPET_FPS = 50
-PACK_TITLE = "PetPet by @Execute_forge"
+PACK_TITLE = "PetPet by @ExecuteForge"
 PACK_NAME_ATTEMPTS = 10
 
 def _as_list(value):

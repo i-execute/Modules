@@ -3,7 +3,7 @@
 # Licensed under AGPLv3.
 
 __version__ = (2, 0, 6)
-# meta developer: Execute_forge.t.me forked from @dev_angel_7553
+# meta developer: https://t.me/ExecuteForge forked from @dev_angel_7553
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Telega/MetaBanner.jpeg
 # pallet = #87a9ed
 

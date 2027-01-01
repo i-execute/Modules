@@ -3,7 +3,7 @@
 # Licensed under AGPLv3.
 
 __version__ = (3, 6, 8)
-# meta developer: Execute_forge.t.me
+# meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Statistics/MetaBanner.jpeg
 # pallet = #8c78ce
 

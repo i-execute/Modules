@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><a href="https://github.com/i-execute/Feroku/tree/develop"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-feroku-dark.svg?v=9a1edd7d7c1c"><img src="Storage/link-feroku-light.svg?v=1db0ea109453" width="48%" alt="Feroku"></picture></a> <a href="#gallery"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-gallery-dark.svg?v=614a107fc954"><img src="Storage/link-gallery-light.svg?v=96cd3a4222de" width="48%" alt="Gallery"></picture></a> <br><a href="https://t.me/Execute_forge"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-telegram-dark.svg?v=153f1f47f6db"><img src="Storage/link-telegram-light.svg?v=22aaa5e5c216" width="48%" alt="Telegram"></picture></a> <picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-stars-dark.svg?v=fa281540048d"><img src="Storage/link-stars-light.svg?v=ee470379180c" width="48%" alt="Stars · 18"></picture></p>
+<p align="center"><a href="https://github.com/i-execute/Feroku/tree/develop"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-feroku-dark.svg?v=9a1edd7d7c1c"><img src="Storage/link-feroku-light.svg?v=1db0ea109453" width="48%" alt="Feroku"></picture></a> <a href="#gallery"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-gallery-dark.svg?v=614a107fc954"><img src="Storage/link-gallery-light.svg?v=96cd3a4222de" width="48%" alt="Gallery"></picture></a> <br><a href="https://t.me/ExecuteForge"><picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-telegram-dark.svg?v=153f1f47f6db"><img src="Storage/link-telegram-light.svg?v=22aaa5e5c216" width="48%" alt="Telegram"></picture></a> <picture><source media="(prefers-color-scheme: dark)" srcset="Storage/link-stars-dark.svg?v=fa281540048d"><img src="Storage/link-stars-light.svg?v=ee470379180c" width="48%" alt="Stars · 18"></picture></p>
 
 <p align="center">
   <picture>
@@ -78,11 +78,11 @@
 <a href="Storage/QRAuthDumper/MetaBanner.jpeg"><img src="Storage/Cards/QRAuthDumper.webp" width="840" alt="QRAuthDumper"></a><br><a href="QRAuthDumper.py"><img src="Storage/Cards/QRAuthDumper.svg" width="840" alt="Source · QRAuthDumper v3.0.7"></a><br>
 <a href="Storage/RaidProtection/MetaBanner.jpeg"><img src="Storage/Cards/RaidProtection.webp" width="840" alt="RaidProtection"></a><br><a href="RaidProtection.py"><img src="Storage/Cards/RaidProtection.svg" width="840" alt="Source · RaidProtection v2.7.12"></a><br>
 <a href="Storage/Robber/MetaBanner.jpeg"><img src="Storage/Cards/Robber.webp" width="840" alt="Robber"></a><br><a href="Robber.py"><img src="Storage/Cards/Robber.svg" width="840" alt="Source · Robber v3.5.15"></a><br>
-<a href="Storage/Rofls/MetaBanner.jpeg"><img src="Storage/Cards/Rofls.webp" width="840" alt="Rofls"></a><br><a href="Rofls.py"><img src="Storage/Cards/Rofls.svg" width="840" alt="Source · Rofls v1.1.10"></a><br>
+<a href="Storage/Rofls/MetaBanner.jpeg"><img src="Storage/Cards/Rofls.webp" width="840" alt="Rofls"></a><br><a href="Rofls.py"><img src="Storage/Cards/Rofls.svg" width="840" alt="Source · Rofls v1.1.11"></a><br>
 <a href="Storage/SCMusic/MetaBanner.jpeg"><img src="Storage/Cards/SCMusic.webp" width="840" alt="SCMusic"></a><br><a href="SCMusic.py"><img src="Storage/Cards/SCMusic.svg" width="840" alt="Source · SCMusic v2.2.13"></a><br>
 <a href="Storage/ServerBox/MetaBanner.jpeg"><img src="Storage/Cards/ServerBox.webp" width="840" alt="ServerBox"></a><br><a href="ServerBox.py"><img src="Storage/Cards/ServerBox.svg" width="840" alt="Source · ServerBox v3.0.8"></a><br>
 <a href="Storage/ServerlessChecker/MetaBanner.jpeg"><img src="Storage/Cards/ServerlessChecker.webp" width="840" alt="ServerlessChecker"></a><br><a href="ServerlessChecker.py"><img src="Storage/Cards/ServerlessChecker.svg" width="840" alt="Source · ServerlessChecker v1.1.6"></a><br>
-<a href="Storage/Session/MetaBanner.jpeg"><img src="Storage/Cards/Session.webp" width="840" alt="Session"></a><br><a href="Session.py"><img src="Storage/Cards/Session.svg" width="840" alt="Source · Session v2.3.4"></a><br>
+<a href="Storage/Session/MetaBanner.jpeg"><img src="Storage/Cards/Session.webp" width="840" alt="Session"></a><br><a href="Session.py"><img src="Storage/Cards/Session.svg" width="840" alt="Source · Session v2.3.5"></a><br>
 <a href="Storage/SessionKiller/MetaBanner.jpeg"><img src="Storage/Cards/SessionKiller.webp" width="840" alt="SessionKiller"></a><br><a href="SessionKiller.py"><img src="Storage/Cards/SessionKiller.svg" width="840" alt="Source · SessionKiller v1.0.9"></a><br>
 <a href="Storage/ShorBot/MetaBanner.jpeg"><img src="Storage/Cards/ShorBot.webp" width="840" alt="ShorBot"></a><br><a href="ShorBot.py"><img src="Storage/Cards/ShorBot.svg" width="840" alt="Source · ShorBot v1.0.11"></a><br>
 <a href="Storage/SQLDumper/MetaBanner.jpeg"><img src="Storage/Cards/SQLDumper.webp" width="840" alt="SQLDumper"></a><br><a href="SQLDumper.py"><img src="Storage/Cards/SQLDumper.svg" width="840" alt="Source · SQLDumper v1.1.9"></a><br>
@@ -113,7 +113,7 @@
   </picture>
 </p>
 
-<p align="center"><a href="#gallery"><img src="Storage/Cards/back.svg" width="30%" alt="Gallery"></a> <a href="https://github.com/i-execute/Modules/issues"><img src="Storage/Cards/issues.svg" width="30%" alt="Report an issue"></a> <a href="https://t.me/I_execute"><img src="Storage/Cards/contact.svg" width="30%" alt="Contact"></a></p>
+<p align="center"><a href="#gallery"><img src="Storage/Cards/back.svg" width="30%" alt="Gallery"></a> <a href="https://github.com/i-execute/Modules/issues"><img src="Storage/Cards/issues.svg" width="30%" alt="Report an issue"></a> <a href="https://t.me/ExecuteForge"><img src="Storage/Cards/contact.svg" width="30%" alt="Contact"></a></p>
 
 <p align="center">
   <picture>

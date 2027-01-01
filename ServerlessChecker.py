@@ -3,7 +3,7 @@
 # Licensed under AGPLv3.
 
 __version__ = (1, 1, 6)
-# meta developer: Execute_forge.t.me
+# meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ServerlessChecker/MetaBanner.jpeg
 # pallet = #a2c2ed
 

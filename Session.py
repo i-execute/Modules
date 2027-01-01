@@ -2,8 +2,8 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 3, 4)
-# meta developer: Execute_forge.t.me
+__version__ = (2, 3, 5)
+# meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Session/MetaBanner.jpeg
 # pallet = #87a9ed
 
@@ -640,7 +640,7 @@ class Session(loader.Module):
                     int(self.config["API_ID"]),
                     self.config["API_HASH"],
                     device_model="SessionTest",
-                    system_version="By @Execute_forge",
+                    system_version="By @ExecuteForge",
                     app_version=f"v{'.'.join(map(str, __version__))}",
                 )
                 await asyncio.wait_for(test_client.connect(), timeout=15)
@@ -919,7 +919,7 @@ class Session(loader.Module):
                 int(self.config["API_ID"]),
                 self.config["API_HASH"],
                 device_model="SessionManager",
-                system_version="By @Execute_forge",
+                system_version="By @ExecuteForge",
                 app_version=f"v{'.'.join(map(str, __version__))}",
             )
             await client.connect()
