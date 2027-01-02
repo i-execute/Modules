@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 12)
+__version__ = (1, 6, 0)
 # meta developer: I_execute.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Uploader/MetaBanner.jpeg
 # pallet = #32537e
@@ -35,11 +35,7 @@ MAX_FILE_SIZE = 512 * 1024 * 1024
 UA = "Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/115.0"
 
 PROVIDERS = {
-    "tempsh": {"label": "temp.sh", "btn": "btn_tempsh"},
-    "uguu": {"label": "uguu.se", "btn": "btn_uguu"},
     "tmpfiles": {"label": "tmpfiles.org", "btn": "btn_tmpfiles"},
-    "x0.at": {"label": "x0.at", "btn": "btn_x0"},
-    "litterbox": {"label": "litterbox.catbox.moe", "btn": "btn_litter"},
     "gofile": {"label": "gofile.io", "btn": "btn_gofile"},
     "pomf": {"label": "pomf.lain.la", "btn": "btn_pomf"},
     "quax": {"label": "qu.ax", "btn": "btn_quax"},
@@ -56,9 +52,7 @@ def _parse_url(host, text):
         except Exception:
             return None
         url = url.replace("http://", "https://", 1)
-        if "tmpfiles.org/dl/" not in url:
-            url = url.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
-        return url
+        return url if url.startswith("https://tmpfiles.org/") else None
     if host == "gofile":
         try:
             data = json.loads(text)
@@ -280,7 +274,7 @@ def _rich_html(text):
 
 @loader.tds
 class Uploader(loader.Module):
-    """Upload files to temp.sh, uguu.se, tmpfiles.org, x0.at, litterbox, gofile.io, pomf.lain.la or qu.ax"""
+    """Upload files to tmpfiles.org, gofile.io, pomf.lain.la or qu.ax"""
 
     strings = {
         "name": "Uploader",
@@ -321,9 +315,7 @@ class Uploader(loader.Module):
             "<b>Downloading</b>\n"
             "<blockquote><code>{time}</code></blockquote>"
         ),
-        "choose_host": "<b>Choose a host</b> · {page}/{pages}\n<blockquote><code>{name}</code> · {size}</blockquote>",
-        "btn_next": "Next",
-        "btn_previous": "Previous",
+        "choose_host": "<b>Choose a host</b>\n<blockquote><code>{name}</code> · {size}</blockquote>",
         "btn_copy": "Copy",
         "uploading": (
             "<b>Uploading to {host}</b>\n"
@@ -350,12 +342,9 @@ class Uploader(loader.Module):
         "btn_album_all": "Whole album (.tar.gz)",
         "btn_album_one": "Only replied",
         "btn_close": "Close",
+        "expired": "Local copy expired. Run {prefix}upl again.",
         "btn_back": "Back",
-        "btn_tempsh": "temp.sh (3d)",
-        "btn_uguu": "uguu.se",
-        "btn_tmpfiles": "tmpfiles.org",
-        "btn_x0": "x0.at",
-        "btn_litter": "litterbox (72h)",
+        "btn_tmpfiles": "tmpfiles.org (1h)",
         "btn_gofile": "gofile.io",
         "btn_pomf": "pomf.lain.la",
         "btn_quax": "qu.ax",
@@ -400,9 +389,7 @@ class Uploader(loader.Module):
             "<b>Скачивание</b>\n"
             "<blockquote><code>{time}</code></blockquote>"
         ),
-        "choose_host": "<b>Выберите хостинг</b> · {page}/{pages}\n<blockquote><code>{name}</code> · {size}</blockquote>",
-        "btn_next": "Далее",
-        "btn_previous": "Назад",
+        "choose_host": "<b>Выберите хостинг</b>\n<blockquote><code>{name}</code> · {size}</blockquote>",
         "btn_copy": "Скопировать",
         "uploading": (
             "<b>Загрузка на {host}</b>\n"
@@ -429,12 +416,9 @@ class Uploader(loader.Module):
         "btn_album_all": "Весь альбом (.tar.gz)",
         "btn_album_one": "Только реплай",
         "btn_close": "Закрыть",
+        "expired": "Локальная копия удалена. Повторите {prefix}upl.",
         "btn_back": "Назад",
-        "btn_tempsh": "temp.sh (3d)",
-        "btn_uguu": "uguu.se",
-        "btn_tmpfiles": "tmpfiles.org",
-        "btn_x0": "x0.at",
-        "btn_litter": "litterbox (72h)",
+        "btn_tmpfiles": "tmpfiles.org (1h)",
         "btn_gofile": "gofile.io",
         "btn_pomf": "pomf.lain.la",
         "btn_quax": "qu.ax",
@@ -445,6 +429,7 @@ class Uploader(loader.Module):
         self._jobs = {}
         self._stopping = set()
         self._pending_files = {}
+        self._expiry = {}
         self._albums = {}
 
     def _s(self, key, **kwargs):
@@ -527,68 +512,28 @@ class Uploader(loader.Module):
         return None
 
     def _make_curl_args(self, host, tmp_path):
-        ua = UA
-        if host == "tempsh":
-            return [
-                "curl", "-fsSL", "--max-time", "120",
-                "-A", ua,
-                "-F", f"file=@{tmp_path}",
-                "https://temp.sh/upload",
-            ]
-        if host == "uguu":
-            return [
-                "curl", "-fsSL", "--max-time", "120",
-                "-A", ua,
-                "-F", f"files[]=@{tmp_path}",
-                "https://uguu.se/upload?output=text",
-            ]
-        if host == "tmpfiles":
-            return [
-                "curl", "-fsSL", "--max-time", "120",
-                "-A", ua,
-                "-F", f"file=@{tmp_path}",
-                "https://tmpfiles.org/api/v1/upload",
-            ]
-        if host == "x0.at":
-            return [
-                "curl", "-fsSL", "--max-time", "120",
-                "-A", ua,
-                "-F", f"file=@{tmp_path}",
-                "https://x0.at",
-            ]
-        if host == "litterbox":
-            return [
-                "curl", "-fsSL", "--max-time", "120",
-                "-A", ua,
-                "-F", "reqtype=fileupload",
-                "-F", "time=72h",
-                "-F", f"fileToUpload=@{tmp_path}",
-                "https://litterbox.catbox.moe/resources/internals/api.php",
-            ]
-        if host == "gofile":
-            return [
-                "curl", "-fsSL", "--max-time", "120",
-                "-A", ua,
-                "-F", f"file=@{tmp_path}",
-                "https://store1.gofile.io/uploadFile",
-            ]
-        if host == "pomf":
-            return [
-                "curl", "-fsSL", "--max-time", "120",
-                "-A", ua,
-                "-F", f"files[]=@{tmp_path}",
-                "https://pomf.lain.la/upload.php?output=text",
-            ]
-        if host == "quax":
-            return [
-                "curl", "-fsSL", "--max-time", "120",
-                "-A", ua,
-                "-F", f"files[]=@{tmp_path}",
-                "https://qu.ax/upload.php",
-            ]
-        return []
+        field, endpoint = {
+            "tmpfiles": ("file", "https://tmpfiles.org/api/v1/upload"),
+            "gofile": ("file", "https://upload.gofile.io/uploadfile"),
+            "pomf": ("files[]", "https://pomf.lain.la/upload.php?output=text"),
+            "quax": ("files[]", "https://qu.ax/upload.php"),
+        }[host]
+        return [
+            "curl", "-fsSL", "--connect-timeout", "12", "--max-time", "120",
+            "-A", UA, "-F", f"{field}=@{tmp_path}", endpoint,
+        ]
+
+    def _cancel_expiry(self, uid):
+        handle = self._expiry.pop(uid, None)
+        if handle:
+            handle.cancel()
+
+    def _keep_file(self, uid):
+        self._cancel_expiry(uid)
+        self._expiry[uid] = asyncio.get_running_loop().call_later(900, self._discard, uid)
 
     def _discard(self, uid):
+        self._cancel_expiry(uid)
         self._albums.pop(uid, None)
         data = self._pending_files.pop(uid, None)
         if data:
@@ -631,6 +576,8 @@ class Uploader(loader.Module):
         if uid in self._jobs or uid in self._stopping:
             return
 
+        self._cancel_expiry(uid)
+
         async def execute():
             try:
                 await operation(*args)
@@ -641,6 +588,8 @@ class Uploader(loader.Module):
                 logger.warning("Uploader transfer failed: %s", type(exc).__name__)
             finally:
                 self._jobs.pop(uid, None)
+                if uid in self._pending_files and uid not in self._stopping:
+                    self._keep_file(uid)
 
         self._jobs[uid] = asyncio.create_task(execute(), name=secrets.token_hex(12))
 
@@ -677,50 +626,42 @@ class Uploader(loader.Module):
             progress.cancel()
             await asyncio.gather(progress, return_exceptions=True)
 
-    async def _show_hosts(self, call, uid, filename, size, page=0):
-        hosts = list(PROVIDERS.items())
-        pages = max(1, (len(hosts) + 3) // 4)
-        page = min(max(page, 0), pages - 1)
+    async def _show_hosts(self, call, uid, filename, size):
         buttons = [
-            {"text": self.strings[prov["btn"]], "callback": self._cb_upload, "args": (uid, key, page)}
-            for key, prov in hosts[page * 4:page * 4 + 4]
+            {"text": self.strings[prov["btn"]], "callback": self._cb_upload, "args": (uid, key)}
+            for key, prov in PROVIDERS.items()
+            if key != "tmpfiles" or size <= 100_000_000
         ]
         rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
-        nav = []
-        if page:
-            nav.append({"text": self.strings["btn_previous"], "callback": self._cb_back, "args": (uid, page - 1)})
-        nav.append({"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"})
-        if page + 1 < pages:
-            nav.append({"text": self.strings["btn_next"], "callback": self._cb_back, "args": (uid, page + 1)})
+        rows.append([{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"}])
         await self._edit_rich(
-            call, self._s("choose_host", name=_escape(filename), size=_format_bytes(size), page=page + 1, pages=pages),
-            reply_markup=rows + [nav],
+            call, self._s("choose_host", name=_escape(filename), size=_format_bytes(size)),
+            reply_markup=rows,
         )
 
-    def _fail_rows(self, uid, page=0):
+    def _return_rows(self, uid):
         return [[
-            {"text": self.strings["btn_back"], "callback": self._cb_back, "args": (uid, page)},
+            {"text": self.strings["btn_back"], "callback": self._cb_back, "args": (uid,)},
             {"text": self.strings["btn_close"], "callback": self._cb_close, "args": (uid,), "style": "danger"},
         ]]
 
-    async def _cb_back(self, call: InlineCall, uid, page=0):
+    async def _cb_back(self, call: InlineCall, uid):
         if uid in self._jobs or uid in self._stopping:
             return
         data = self._pending_files.get(uid)
-        if not data or not os.path.exists(data[0]):
-            self._pending_files.pop(uid, None)
-            await self._edit_rich(
-                call,
-                self._s("upload_fail", error=self._s("missing")),
-                reply_markup=[[{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}]],
-            )
+        if not data or not os.path.isfile(data[0]):
+            self._discard(uid)
+            await call.answer(self._s("expired"), show_alert=True)
             return
-        await self._show_hosts(call, uid, data[1], data[3], page)
+        self._keep_file(uid)
+        await self._show_hosts(call, uid, data[1], data[3])
 
-    async def _cb_upload(self, call: InlineCall, uid, host, page=0):
+    async def _cb_upload(self, call: InlineCall, uid, host):
         data = self._pending_files.get(uid)
-        if data and host in PROVIDERS:
-            self._launch(uid, self._do_upload, call, uid, *data, host, page)
+        if not data:
+            await call.answer(self._s("expired"), show_alert=True)
+        elif host in PROVIDERS:
+            self._launch(uid, self._do_upload, call, uid, *data, host)
 
     async def _curl(self, host, path):
         launch = asyncio.create_task(asyncio.create_subprocess_exec(
@@ -742,10 +683,10 @@ class Uploader(loader.Module):
         response = out.decode("utf-8", errors="replace").strip()
         url = _parse_url(host, response) if proc.returncode == 0 else None
         if not url or not re.fullmatch(r"https?://[^\s<>\"]+", url):
-            raise ValueError(err.decode("utf-8", errors="replace").strip() or response or f"curl {proc.returncode}")
+            raise ValueError(err.decode("utf-8", errors="replace").strip() or f"{host}: invalid response")
         return url
 
-    async def _do_upload(self, form, uid, tmp_path, filename, file_type, file_size, dl_elapsed, host, page=0):
+    async def _do_upload(self, form, uid, tmp_path, filename, file_type, file_size, dl_elapsed, host):
         try:
             if not os.path.isfile(tmp_path):
                 raise FileNotFoundError(tmp_path)
@@ -758,13 +699,12 @@ class Uploader(loader.Module):
             return
         except Exception as exc:
             error = self._s("timeout") if isinstance(exc, asyncio.TimeoutError) else _escape(str(exc)[:300])
-            await self._edit_rich(form, self._s("upload_fail", error=error), reply_markup=self._fail_rows(uid, page))
+            await self._edit_rich(form, self._s("upload_fail", error=error), reply_markup=self._return_rows(uid))
             return
-        self._discard(uid)
-        rows = self._close_rows()
+        rows = self._return_rows(uid)
         link = ""
         if len(url) <= 256:
-            rows[0].insert(0, {"text": self.strings["btn_copy"], "copy": url})
+            rows[0].insert(1, {"text": self.strings["btn_copy"], "copy": url})
         else:
             link = f"\n<code>{_escape(url)}</code>"
         await self._edit_rich(form, self._s(
@@ -919,11 +859,11 @@ class Uploader(loader.Module):
         await self._process_single(data[0], call=call)
 
     @loader.command(
-        ru_doc="Реплай на фото/видео/файл/альбом - загрузить на temp.sh, uguu, tmpfiles, x0.at, litterbox, gofile, pomf или qu.ax",
-        en_doc="Reply to photo/video/file/album - upload to temp.sh, uguu, tmpfiles, x0.at, litterbox, gofile, pomf or qu.ax",
+        ru_doc="Реплай на фото/видео/файл/альбом - загрузить на tmpfiles.org, gofile.io, pomf.lain.la или qu.ax",
+        en_doc="Reply to photo/video/file/album - upload to tmpfiles.org, gofile.io, pomf.lain.la or qu.ax",
     )
     async def upl(self, message):
-        """Reply to photo/video/file/album - upload to temp.sh, uguu, tmpfiles, x0.at, litterbox, gofile, pomf or qu.ax"""
+        """Reply to photo/video/file/album - upload to tmpfiles.org, gofile.io, pomf.lain.la or qu.ax"""
         reply = await message.get_reply_message()
 
         if not reply or not reply.media:
