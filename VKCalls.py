@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 11)
+__version__ = (1, 5, 12)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/VKCalls/MetaBanner.jpeg
 # pallet = #4f4986
@@ -134,8 +134,11 @@ class VKCallsAPIClient:
 
 
 def _rich_html(text):
+    heading, separator, body = text.partition("\n")
+    if heading.strip() and "<" not in heading:
+        heading = f"<b>{heading.strip()}</b>"
+        text = heading + separator + body
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
-        heading, _, body = text.partition("\n")
         if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
             text = f"{heading}<blockquote>{body.strip()}</blockquote>"
     parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)

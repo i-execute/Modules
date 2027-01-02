@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 4)
+__version__ = (1, 0, 5)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/MessageEditor/MetaBanner.jpeg
 # pallet = #2e5385
@@ -32,7 +32,7 @@ class MessageEditor(loader.Module):
 
     @staticmethod
     async def _show_error(message, text):
-        rich = escape(text)
+        rich = f"<b>{escape(text)}</b>"
         sent = await utils.answer(message, text, rich_message=rich)
         if sent:
             await asyncio.sleep(5)

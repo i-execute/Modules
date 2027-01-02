@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 6)
+__version__ = (2, 0, 7)
 # meta developer: https://t.me/ExecuteForge forked from @dev_angel_7553
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Telega/MetaBanner.jpeg
 # pallet = #2d355b
@@ -40,8 +40,11 @@ HEADERS = {
 def _rich_html(text):
     import re
 
+    heading, separator, body = text.partition("\n")
+    if heading.strip() and "<" not in heading:
+        heading = f"<b>{heading.strip()}</b>"
+        text = heading + separator + body
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
-        heading, _, body = text.partition("\n")
         if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
             text = f"{heading}<blockquote>{body.strip()}</blockquote>"
     parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)

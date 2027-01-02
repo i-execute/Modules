@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 7)
+__version__ = (2, 6, 8)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Token/MetaBanner.jpeg
 # pallet = #32427a
@@ -183,8 +183,11 @@ def _format_layer229_message(text: str, entities: list) -> str:
 
 
 def _rich_html(text):
+    heading, separator, body = text.partition("\n")
+    if heading.strip() and "<" not in heading:
+        heading = f"<b>{heading.strip()}</b>"
+        text = heading + separator + body
     if not re.search(r"<(?:blockquote|pre|tg-|table|h[1-6])", text, re.I):
-        heading, _, body = text.partition("\n")
         if body.strip() and re.fullmatch(r"<b>[^<>]+</b>", heading):
             text = f"{heading}<blockquote>{body.strip()}</blockquote>"
     parts = re.split(r"(<pre\b[^>]*>.*?</pre\s*>)", text, flags=re.I | re.S)

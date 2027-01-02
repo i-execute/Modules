@@ -1,4 +1,4 @@
-__version__ = (2, 0, 7)
+__version__ = (2, 0, 8)
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/FInfo/MetaBanner.jpeg
 # pallet = #4a5c90
 
@@ -981,7 +981,7 @@ class FInfo(loader.Module):
     async def info(self, message: Message):
         """Show Feroku runtime, status bar and placeholders."""
         start = time.perf_counter()
-        loading = self.strings["fetching"]
+        loading = f"<b>{self.strings['fetching']}</b>"
         banner_raw = str(self.config["BANNER_URL"]).strip() if self.config["BANNER_URL"] else ""
         rich = bool(self.config["RICH_MODE"])
         if rich:
