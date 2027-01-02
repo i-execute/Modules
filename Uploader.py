@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 11)
+__version__ = (1, 5, 12)
 # meta developer: I_execute.t.me
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Uploader/MetaBanner.jpeg
 # pallet = #32537e
@@ -324,12 +324,12 @@ class Uploader(loader.Module):
         "choose_host": "<b>Choose a host</b> · {page}/{pages}\n<blockquote><code>{name}</code> · {size}</blockquote>",
         "btn_next": "Next",
         "btn_previous": "Previous",
-        "btn_copy": "Copy link",
+        "btn_copy": "Copy",
         "uploading": (
             "<b>Uploading to {host}</b>\n"
             "<blockquote><code>{time}</code></blockquote>"
         ),
-        "done": "<b>Uploaded</b> · {host} · {total_time}\n<blockquote><a href=\"{url}\">{name}</a>\n{size} · <code>{type}</code>\nDownload {dl_time} · Upload {ul_time}</blockquote>\n{link}",
+        "done": "<b>Uploaded</b> · {host} · {total_time}\n<blockquote><a href=\"{url}\">{name}</a>\n{size} · <code>{type}</code>\nDownload {dl_time} · Upload {ul_time}</blockquote>{link}",
         "upload_fail": (
             "<b>Upload failed</b>\n"
             "<blockquote><code>{error}</code></blockquote>"
@@ -403,12 +403,12 @@ class Uploader(loader.Module):
         "choose_host": "<b>Выберите хостинг</b> · {page}/{pages}\n<blockquote><code>{name}</code> · {size}</blockquote>",
         "btn_next": "Далее",
         "btn_previous": "Назад",
-        "btn_copy": "Скопировать ссылку",
+        "btn_copy": "Скопировать",
         "uploading": (
             "<b>Загрузка на {host}</b>\n"
             "<blockquote><code>{time}</code></blockquote>"
         ),
-        "done": "<b>Загружено</b> · {host} · {total_time}\n<blockquote><a href=\"{url}\">{name}</a>\n{size} · <code>{type}</code>\nСкачано за {dl_time} · Загружено за {ul_time}</blockquote>\n{link}",
+        "done": "<b>Загружено</b> · {host} · {total_time}\n<blockquote><a href=\"{url}\">{name}</a>\n{size} · <code>{type}</code>\nСкачано за {dl_time} · Загружено за {ul_time}</blockquote>{link}",
         "upload_fail": (
             "<b>Ошибка загрузки</b>\n"
             "<blockquote><code>{error}</code></blockquote>"
@@ -761,15 +761,18 @@ class Uploader(loader.Module):
             await self._edit_rich(form, self._s("upload_fail", error=error), reply_markup=self._fail_rows(uid, page))
             return
         self._discard(uid)
+        rows = self._close_rows()
+        link = ""
+        if len(url) <= 256:
+            rows[0].insert(0, {"text": self.strings["btn_copy"], "copy": url})
+        else:
+            link = f"\n<code>{_escape(url)}</code>"
         await self._edit_rich(form, self._s(
             "done", url=escape_attribute(url), name=_escape(filename), type=_escape(file_type),
-            host=_escape(PROVIDERS[host]["label"]), link=(
-                f'<tg-button type="copy_text" text="{escape_attribute(url)}" style="link">{self.strings["btn_copy"]}</tg-button>'
-                if len(url) <= 256 else f"<code>{_escape(url)}</code>"
-            ),
+            host=_escape(PROVIDERS[host]["label"]), link=link,
             size=_format_bytes(file_size), dl_time=_format_time(dl_elapsed), ul_time=_format_time(elapsed),
             total_time=_format_time(dl_elapsed + elapsed),
-        ), reply_markup=self._close_rows())
+        ), reply_markup=rows)
 
     async def _get_album_messages(self, chat_id, message_id, grouped_id):
         album_messages = []
@@ -997,6 +1000,8 @@ class Uploader(loader.Module):
                     kind, key, value = "callback_data", "data", button["_callback_data"]
                 elif "input" in button:
                     kind, key, value = "switch_inline_query_current_chat", "query", button["_switch_query"] + " "
+                elif "copy" in button:
+                    kind, key, value = "copy_text", "text", button["copy"]
                 elif "url" in button:
                     kind, key, value = "url", "url", button["url"]
                 else:
