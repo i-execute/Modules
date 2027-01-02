@@ -2,7 +2,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 root = Path(__file__).resolve().parents[1]
-out = root / "Storage" / "Cards"
+out = root / "Storage" / "Readme" / "Cards"
 out.mkdir(exist_ok=True)
 size = (840, 420)
 mask = Image.new("L", (3360, 1680))

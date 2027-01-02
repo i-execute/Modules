@@ -2,12 +2,13 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 17)
+__version__ = (1, 3, 0)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/WebDeployer/MetaBanner.jpeg
 # pallet = #4a538d
 
 import asyncio
+import aiohttp
 import glob
 import gzip
 import json
@@ -597,7 +598,7 @@ class WebDeployer(loader.Module):
             "<b>Setup</b>\n"
             "<blockquote>"
             "cloudflared: {cf_status}\n"
-            "GitHub token: {gh_status}"
+            "GitHub: {gh_status}"
             "</blockquote>"
         ),
         "cf_install_menu": (
@@ -698,12 +699,16 @@ class WebDeployer(loader.Module):
         "btn_sites": "Active Sites",
         "btn_stop": "Stop Site",
         "btn_open_site": "Open Site",
-        "btn_set_token": "Set GitHub Token",
-        "btn_clear_token": "Clear Token",
+        "btn_set_token": "Connect GitHub",
+        "btn_clear_token": "Disconnect",
         "btn_install_cf": "Install / Update cloudflared",
         "btn_left": "←",
         "btn_right": "→",
-        "input_token": "Paste GitHub Personal Access Token:",
+        "gh_on": "Connected",
+        "gh_off": "Disconnected",
+        "gh_wait": "<b>GitHub</b><blockquote>Check your private chat with the inline bot and confirm sign-in on GitHub.</blockquote>",
+        "gh_code": "<b>WebDeployer · GitHub</b><blockquote>Open <a href='https://github.com/login/device'>GitHub</a> and enter <code>{}</code>.</blockquote>",
+        "gh_error": "<b>GitHub</b><blockquote>Sign-in failed, expired or was declined. Try again in Setup.</blockquote>",
     }
 
     strings_ru = {
@@ -730,7 +735,7 @@ class WebDeployer(loader.Module):
             "<b>Настройка</b>\n"
             "<blockquote>"
             "cloudflared: {cf_status}\n"
-            "GitHub токен: {gh_status}"
+            "GitHub: {gh_status}"
             "</blockquote>"
         ),
         "cf_install_menu": (
@@ -831,16 +836,21 @@ class WebDeployer(loader.Module):
         "btn_sites": "Активные сайты",
         "btn_stop": "Остановить сайт",
         "btn_open_site": "Открыть сайт",
-        "btn_set_token": "Установить GitHub токен",
-        "btn_clear_token": "Очистить токен",
+        "btn_set_token": "Войти в GitHub",
+        "btn_clear_token": "Отключить",
         "btn_install_cf": "Установить / Обновить cloudflared",
         "btn_left": "←",
         "btn_right": "→",
-        "input_token": "Вставьте GitHub Personal Access Token:",
+        "gh_on": "Подключён",
+        "gh_off": "Отключён",
+        "gh_wait": "<b>GitHub</b><blockquote>Открой личку инлайн-бота и подтверди вход на GitHub.</blockquote>",
+        "gh_code": "<b>WebDeployer · GitHub</b><blockquote>Открой <a href='https://github.com/login/device'>GitHub</a> и введи <code>{}</code>.</blockquote>",
+        "gh_error": "<b>GitHub</b><blockquote>Вход отклонён, время истекло или произошла ошибка. Повтори вход в настройках.</blockquote>",
     }
 
     def __init__(self):
         self.config = loader.ModuleConfig()
+        self._auth_task = None
         self._root = None
         self._cf_bin = None
         self._db = None
@@ -870,10 +880,7 @@ class WebDeployer(loader.Module):
         return env
 
     def _resolve_bin(self, name):
-        found = _which(name, self._get_full_path())
-        if not found:
-            found = _which(name, _build_full_path())
-        return found
+        return _which(name, self._get_full_path())
 
     def _ensure_root(self):
         os.makedirs(self._root, mode=0o700, exist_ok=True)
@@ -977,6 +984,7 @@ class WebDeployer(loader.Module):
         return True
 
     async def on_unload(self):
+        self._cancel_auth()
         if self._site_task:
             self._site_task.cancel()
             try:
@@ -1006,7 +1014,13 @@ class WebDeployer(loader.Module):
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 env=self._systemctl_env(),
             )
-            out, err = await proc.communicate()
+            try:
+                out, err = await asyncio.wait_for(proc.communicate(), timeout=30)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                if proc.returncode is None:
+                    proc.kill()
+                await proc.wait()
+                raise
             return proc.returncode == 0, (out + err).decode(errors="replace").strip()
         except Exception as e:
             return False, str(e)
@@ -1245,7 +1259,7 @@ class WebDeployer(loader.Module):
             await self._systemctl("daemon-reload")
             site_dir = site.get("dir")
             if site_dir and os.path.isdir(site_dir):
-                shutil.rmtree(site_dir, ignore_errors=True)
+                await asyncio.to_thread(shutil.rmtree, site_dir, ignore_errors=True)
             self._remove_site(site_id)
             await self._notify(
                 f"<b>Cleaned up stale site</b>\n<blockquote>{_escape(site.get('name', site_id))}</blockquote>"
@@ -1262,12 +1276,21 @@ class WebDeployer(loader.Module):
     def _gh_token(self):
         return self._db.get("WebDeployer", "gh_token", "")
 
-    def _gh_headers(self):
-        headers = []
-        token = self._gh_token()
-        if token:
-            headers += ["-H", f"Authorization: Bearer {token}"]
-        return headers
+    async def _github_api(self, endpoint):
+        headers = {"Accept": "application/vnd.github+json"}
+        if token := self._gh_token():
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+                async with session.get(
+                    f"https://api.github.com/repos/{CF_REPO}/{endpoint}",
+                    headers=headers,
+                ) as response:
+                    response.raise_for_status()
+                    return await response.json()
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+            logger.warning("GitHub release request failed (%s)", type(exc).__name__)
+            return None
 
     def _get_sites(self) -> dict:
         return self._db.get("WebDeployer", "sites", {})
@@ -1298,7 +1321,7 @@ class WebDeployer(loader.Module):
         await self._systemctl("daemon-reload")
         site_dir = site.get("dir")
         if site_dir and os.path.isdir(site_dir):
-            shutil.rmtree(site_dir, ignore_errors=True)
+            await asyncio.to_thread(shutil.rmtree, site_dir, ignore_errors=True)
         self._remove_site(site_id)
 
     def _unique_site_name(self, name: str) -> str:
@@ -1349,11 +1372,12 @@ class WebDeployer(loader.Module):
         try:
             out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
             return proc.returncode, (out or b"").decode(errors="replace")
-        except asyncio.TimeoutError:
-            try:
+        except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
+            if proc.returncode is None:
                 proc.kill()
-            except Exception:
-                pass
+            await proc.communicate()
+            if isinstance(exc, asyncio.CancelledError):
+                raise
             return -1, "Command timed out"
 
     async def _curl(self, *args, timeout=15):
@@ -1368,20 +1392,11 @@ class WebDeployer(loader.Module):
     async def _gh_get_releases(self, force: bool = False):
         if self._releases_cache is not None and not force:
             return self._releases_cache
-        rc, out, _ = await self._curl(
-            *self._gh_headers(),
-            f"https://api.github.com/repos/{CF_REPO}/releases",
-        )
-        if rc != 0:
+        data = await self._github_api("releases")
+        if not isinstance(data, list):
             return []
-        try:
-            data = json.loads(out.decode())
-            if isinstance(data, list):
-                self._releases_cache = data[:20]
-                return self._releases_cache
-        except Exception:
-            pass
-        return []
+        self._releases_cache = data[:20]
+        return self._releases_cache
 
     async def _install_cf_tagged(self, tag: str):
         reason = _guard_reason()
@@ -1389,16 +1404,9 @@ class WebDeployer(loader.Module):
             raise RuntimeError(f"refused: {reason}")
         arch = _cf_arch()
         asset_name = f"cloudflared-linux-{arch}"
-        rc, out, _ = await self._curl(
-            *self._gh_headers(),
-            f"https://api.github.com/repos/{CF_REPO}/releases/tags/{tag}",
-        )
-        if rc != 0:
+        data = await self._github_api(f"releases/tags/{tag}")
+        if not isinstance(data, dict):
             return False, "GitHub API request failed"
-        try:
-            data = json.loads(out.decode())
-        except Exception:
-            return False, "GitHub API bad response"
         if "message" in data:
             return False, f"GitHub API: {data['message']}"
 
@@ -1421,12 +1429,20 @@ class WebDeployer(loader.Module):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            _, err = await asyncio.wait_for(p.communicate(), timeout=300)
+            try:
+                _, err = await asyncio.wait_for(p.communicate(), timeout=300)
+            except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
+                if p.returncode is None:
+                    p.kill()
+                await p.wait()
+                if isinstance(exc, asyncio.CancelledError):
+                    raise
+                return False, "Download timed out"
             size = os.path.getsize(tmp_path) if os.path.isfile(tmp_path) else 0
             if p.returncode != 0 or size < 100_000:
                 return False, f"Download failed (size={size}): {err.decode()[:200]}"
-            shutil.copy2(tmp_path, self._cf_bin)
-            os.chmod(self._cf_bin, 0o755)
+            os.chmod(tmp_path, 0o755)
+            os.replace(tmp_path, self._cf_bin)
         finally:
             try:
                 os.remove(tmp_path)
@@ -1691,15 +1707,21 @@ if (typeof App !== 'undefined') {{
         if rc != 0:
             raise RuntimeError(f"npm install ({label}) failed:\n{out[-400:]}")
 
+    @staticmethod
+    def _package_dirs(root):
+        packages = []
+        for directory, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIR_NAMES and not d.startswith(".")]
+            if "package.json" in files:
+                packages.append(directory)
+        return packages
+
     async def _setup_project(self, site_dir: str, extract_dir: str, port: int, m: Message, filename: str):
         reason = _guard_reason()
         if reason:
             raise RuntimeError(f"refused: {reason}")
-        pkg_dirs = []
-        for dirpath, dirnames, filenames_in_dir in os.walk(extract_dir):
-            dirnames[:] = [d for d in dirnames if d not in SKIP_DIR_NAMES and not d.startswith(".")]
-            if "package.json" in filenames_in_dir:
-                pkg_dirs.append(dirpath)
+        pkg_dirs = await asyncio.to_thread(self._package_dirs, extract_dir)
+
 
         backend_dir = None
         frontend_dir = None
@@ -1710,6 +1732,8 @@ if (typeof App !== 'undefined') {{
             elif base in ("frontend", "client", "web", "app", "ui"):
                 frontend_dir = p
 
+        if pkg_dirs and not (self._resolve_bin("node") and self._resolve_bin("npm")):
+            await asyncio.to_thread(self._get_full_path, True)
         node_bin = self._resolve_bin("node")
         npm_bin = self._resolve_bin("npm")
         has_node = bool(node_bin and npm_bin)
@@ -1798,7 +1822,7 @@ if (typeof App !== 'undefined') {{
                 if entry and os.path.exists(os.path.join(p_dir, entry)):
                     return [node_bin, entry], p_dir, {"PORT": str(port)}
 
-        index_path = _find_site_index(extract_dir)
+        index_path = await asyncio.to_thread(_find_site_index, extract_dir)
         if not index_path:
             return None, None, None
 
@@ -1823,14 +1847,22 @@ if (typeof App !== 'undefined') {{
         await self._notify(
             f"<b>Deploy failed</b>\n<blockquote>{_escape(filename)}\n<code>{_escape(error[-500:])}</code></blockquote>"
         )
-        shutil.rmtree(site_dir, ignore_errors=True)
+        await asyncio.to_thread(shutil.rmtree, site_dir, ignore_errors=True)
         try:
             await _answer_ui(m, self.strings["deploy_fail"].format(error=_escape(error[-400:])))
         except Exception:
             pass
 
     async def _cb_close(self, call: InlineCall):
+        self._cancel_auth()
         await call.delete()
+
+    def _main_buttons(self):
+        return [[
+            {"text": self.strings["btn_sites"], "callback": self._cb_sites_menu, "style": "primary"},
+            {"text": self.strings["btn_setup"], "callback": self._cb_setup_menu, "style": "primary"},
+            {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+        ]]
 
     async def _cb_main_menu(self, call: InlineCall):
         sites = self._get_sites()
@@ -1840,25 +1872,20 @@ if (typeof App !== 'undefined') {{
                 cf_status=_escape(self._cf_version()),
                 sites_count=len(sites),
             ),
-            reply_markup=[
-                [{"text": self.strings["btn_sites"], "callback": self._cb_sites_menu, "style": "primary"}],
-                [{"text": self.strings["btn_setup"], "callback": self._cb_setup_menu, "style": "primary"}],
-                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
-            ],
+            reply_markup=self._main_buttons(),
         )
 
     async def _cb_setup_menu(self, call: InlineCall):
+        self._cancel_auth()
         await self._edit_rich(
             call,
             self.strings["setup_menu"].format(
                 cf_status=_escape(self._cf_version()),
-                gh_status="set" if self._gh_token() else "not set",
+                gh_status=self.strings["gh_on" if self._gh_token() else "gh_off"],
             ),
             reply_markup=[
                 [{"text": self.strings["btn_install_cf"], "callback": self._cb_cf_versions, "args": (0,), "style": "primary"}],
-                [{"text": self.strings["btn_set_token"], "callback": self._cb_set_token_input, "style": "primary"}],
-                [{"text": self.strings["btn_clear_token"], "callback": self._cb_clear_token, "style": "danger"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}],
+                [self._auth_button(), {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}],
             ],
         )
 
@@ -1869,7 +1896,7 @@ if (typeof App !== 'undefined') {{
             await self._edit_rich(
                 call,
                 self.strings["install_fail"].format(
-                    error="Failed to fetch releases. Set a GitHub token in Setup to raise rate limit."
+                    error="Failed to fetch releases. Connect GitHub in Setup to raise rate limit."
                 ),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]],
             )
@@ -1950,32 +1977,78 @@ if (typeof App !== 'undefined') {{
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]],
             )
 
-    async def _cb_set_token_input(self, call: InlineCall):
-        await self._edit_rich(
-            call,
-            "<b>GitHub Personal Access Token</b>\n"
-            "<blockquote>Create at: github.com/settings/tokens\nNo scopes needed</blockquote>",
-            reply_markup=[[{
-                "text": self.strings["input_token"],
-                "input": self.strings["input_token"],
-                "handler": self._cb_save_token,
-                "style": "primary",
-            }]],
-        )
+    def _auth_button(self):
+        if self._gh_token():
+            return {"text": self.strings["btn_clear_token"], "callback": self._cb_clear_token, "style": "danger"}
+        return {"text": self.strings["btn_set_token"], "callback": self._gh_device_flow, "style": "primary"}
 
-    async def _cb_save_token(self, call: InlineCall, token: str):
-        token = token.strip()
-        if token:
-            self._db.set("WebDeployer", "gh_token", token)
-            await self._edit_rich(
-                call,
-                self.strings["token_set"],
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]],
-            )
-        else:
-            await self._cb_setup_menu(call)
+    def _cancel_auth(self):
+        if self._auth_task and self._auth_task is not asyncio.current_task():
+            self._auth_task.cancel()
+        self._auth_task = None
+
+    async def _gh_device_flow(self, call: InlineCall):
+        owner = (await self._client.get_me()).id
+        if call.from_user.id != owner:
+            return
+        self._cancel_auth()
+        self._auth_task = asyncio.create_task(self._finish_auth(call, owner))
+
+    async def _finish_auth(self, call, owner):
+        back = [[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu}]]
+        try:
+            await self._edit_rich(call, "<b>GitHub…</b>", reply_markup=back)
+            async with aiohttp.ClientSession(
+                headers={"Accept": "application/json"},
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as session:
+                success = await self._authorize_device(session, owner, call, back)
+        except Exception as exc:
+            logger.warning("GitHub authorization failed (%s)", type(exc).__name__)
+            success = False
+        try:
+            if call.unit_id in self.inline._units:
+                await self._edit_rich(call, self.strings["token_set" if success else "gh_error"], reply_markup=back)
+        except Exception as exc:
+            logger.warning("GitHub panel update failed (%s)", type(exc).__name__)
+        finally:
+            if self._auth_task is asyncio.current_task():
+                self._auth_task = None
+
+    async def _authorize_device(self, session, owner, call, back):
+        client_id = "178c6fc778ccc68e1d6a"
+        async with session.post(
+            "https://github.com/login/device/code",
+            data={"client_id": client_id, "scope": ""},
+        ) as response:
+            response.raise_for_status()
+            device = await response.json()
+        deadline = time.monotonic() + int(device["expires_in"])
+        interval = max(5, int(device.get("interval", 5)))
+        message = self.strings["gh_code"].format(_escape(device["user_code"]))
+        await self.inline.bot.send_message(owner, rich_message=message)
+        await self._edit_rich(call, self.strings["gh_wait"], reply_markup=back)
+        payload = {
+            "client_id": client_id,
+            "device_code": device["device_code"],
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        }
+        while time.monotonic() + interval < deadline and call.unit_id in self.inline._units:
+            await asyncio.sleep(interval)
+            async with session.post("https://github.com/login/oauth/access_token", data=payload) as response:
+                response.raise_for_status()
+                result = await response.json()
+            if result.get("access_token") and call.unit_id in self.inline._units:
+                self._db.set("WebDeployer", "gh_token", result["access_token"])
+                return True
+            if result.get("error") == "slow_down":
+                interval = max(interval + 5, int(result.get("interval", 0)))
+            elif result.get("error") != "authorization_pending":
+                return False
+        return False
 
     async def _cb_clear_token(self, call: InlineCall):
+        self._cancel_auth()
         self._db.set("WebDeployer", "gh_token", "")
         await self._edit_rich(
             call,
@@ -2090,11 +2163,7 @@ if (typeof App !== 'undefined') {{
                     sites_count=len(sites),
                 ),
                 message=message,
-                reply_markup=[
-                    [{"text": self.strings["btn_sites"], "callback": self._cb_sites_menu, "style": "primary"}],
-                    [{"text": self.strings["btn_setup"], "callback": self._cb_setup_menu, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
-                ],
+                reply_markup=self._main_buttons(),
                 silent=True,
             )
             return
@@ -2142,7 +2211,7 @@ if (typeof App !== 'undefined') {{
             try:
                 if os.path.exists(path):
                     os.remove(path)
-                await reply.download_media(file=path)
+                await asyncio.wait_for(reply.download_media(file=path), timeout=600)
                 size = os.path.getsize(path)
                 if not size or (expected and size != expected):
                     raise OSError("Incomplete download")
@@ -2173,7 +2242,7 @@ if (typeof App !== 'undefined') {{
             if archive_kind:
                 await _answer_ui(m, self.strings["extracting"].format(name=_escape(filename)))
                 extract_dir = os.path.join(site_dir, "extracted")
-                _safe_extract(file_path, extract_dir, archive_kind)
+                await asyncio.to_thread(_safe_extract, file_path, extract_dir, archive_kind)
                 try:
                     os.remove(file_path)
                 except OSError:
@@ -2181,7 +2250,7 @@ if (typeof App !== 'undefined') {{
 
                 cmd, work_dir, env_vars = await self._setup_project(site_dir, extract_dir, port, m, filename)
                 if not cmd:
-                    shutil.rmtree(site_dir, ignore_errors=True)
+                    await asyncio.to_thread(shutil.rmtree, site_dir, ignore_errors=True)
                     await _answer_ui(m, self.strings["no_index"])
                     return
             elif ext in ("js", "jsx", "ts", "tsx"):
@@ -2261,7 +2330,7 @@ if (typeof App !== 'undefined') {{
             await self._notify(
                 f"<b>Tunnel failed</b>\n<blockquote>{_escape(display_name)}\n<code>{_escape(tail[-500:])}</code></blockquote>"
             )
-            shutil.rmtree(site_dir, ignore_errors=True)
+            await asyncio.to_thread(shutil.rmtree, site_dir, ignore_errors=True)
             await _answer_ui(m, self.strings["cf_fail"])
             return
 

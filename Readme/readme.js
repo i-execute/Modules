@@ -1,7 +1,7 @@
 
 (function (root, factory) {
   if (typeof module === "object" && module.exports)
-    module.exports = factory(require("./todo-svg.js"), require("./forge.js"));
+    module.exports = factory(require("./palettes.json"), require("./forge.js"));
   else root.ReadmeCards = factory(root.TodoSvg, root.Forge);
 })(typeof self !== "undefined" ? self : this, function (T, Forge) {
   "use strict";
@@ -206,7 +206,7 @@
   function blockSvg(node, theme, opts) {
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
-    const pal = {...T.PALETTES[theme], ...(theme === "dark"
+    const pal = {...T[theme], ...(theme === "dark"
       ? {surfaceContainer:"#221e41",outlineVariant:"#46508a",onSurface:"#f0efff",onSurfaceVariant:"#d9defd"}
       : {surfaceContainer:"#ded7f7",outlineVariant:"#bac4f1",onSurface:"#20254b",onSurfaceVariant:"#363e69"})};
     var uid = opts.uid || "b" + Math.random().toString(36).slice(2, 8);
@@ -277,65 +277,6 @@
     return out;
   }
 
-  function ellipsize(str, size, weight, maxW) {
-    var s = String(str || "");
-    if (est(s, size, weight) <= maxW) return s;
-    while (s.length > 1 && est(s + "…", size, weight) > maxW) s = s.slice(0, -1);
-    return s + "…";
-  }
-
-  function catalogSvg(items, theme, opts) {
-    opts = opts || {};
-    theme = theme === "dark" ? "dark" : "light";
-    var pal = theme === "dark"
-      ? {surfaceContainer:"#070d21",outlineVariant:"#273366",tertiaryContainer:"#242759",secondaryContainer:"#383c76",onSurface:"#e4eaff",primaryContainer:"#282d63",onPrimaryContainer:"#d2dbf9",primary:"#c1b4f4"}
-      : {surfaceContainer:"#ecedff",outlineVariant:"#bfc8ef",tertiaryContainer:"#d5d9fa",secondaryContainer:"#dadffc",onSurface:"#0c1534",primaryContainer:"#d5d9fa",onPrimaryContainer:"#242759",primary:"#554986"};
-    var uid = opts.uid || "c" + Math.random().toString(36).slice(2, 8);
-    var title = opts.title || "All modules";
-    var PAD = 32;
-    var COLS = 2;
-    var GAP = 28;
-    var colW = (W - PAD * 2 - GAP) / COLS;
-    var ROW = 48;
-    var titleH = 90;
-    var list = items || [];
-    var rows = Math.max(1, Math.ceil(list.length / COLS));
-    var H = Math.round(PAD + titleH + rows * ROW + PAD - 8);
-    var s = svgOpen(uid, H, title);
-    s += '<clipPath id="' + uid + '-c"><rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32"/></clipPath>';
-    s += '<g clip-path="url(#' + uid + '-c)">';
-    s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" rx="32" fill="' + pal.surfaceContainer +
-      '" stroke="' + pal.outlineVariant + '" stroke-width="1.5"/>';
-    s += deco("clover", 790, 16, 0.5, pal.tertiaryContainer, "spin");
-    s += deco("sunny", 820, H - 70, 0.45, pal.secondaryContainer, "spin-r");
-    s += "</g>";
-    s += text(PAD, PAD + 46, title, { size: 46, weight: 700, fill: pal.onSurface, cls: "up", delay: 0.05 });
-    var countLab = list.length + " modules";
-    var cc = chip(W - PAD - Math.ceil(est(countLab, 14, 600) + 28), PAD + 10, countLab, {
-      fill: pal.primaryContainer, textFill: pal.onPrimaryContainer, delay: 0.2
-    });
-    s += cc.svg;
-    s += '<line x1="' + PAD + '" y1="' + n(PAD + 68) + '" x2="' + (W - PAD) + '" y2="' + n(PAD + 68) +
-      '" stroke="' + pal.outlineVariant + '" stroke-width="1"/>';
-    list.forEach(function (it, i) {
-      var col = i % COLS;
-      var row = Math.floor(i / COLS);
-      var x = PAD + col * (colW + GAP);
-      var y = PAD + titleH + row * ROW;
-      var ver = it.version ? "v" + it.version : "";
-      var verW = ver ? est(ver, 20, 600) + 10 : 0;
-      var name = ellipsize(it.name || it.file || "", 26, 700, colW - verW);
-      s += text(x, y + 30, name, { size: 26, weight: 700, fill: pal.onSurface, cls: "fade", delay: 0.08 });
-      if (ver) {
-        s += text(x + colW, y + 30, ver, {
-          size: 20, weight: 600, fill: pal.primary, anchor: "end", cls: "fade", delay: 0.1
-        });
-      }
-    });
-    s += "</svg>";
-    return s;
-  }
-
   function sparkle(x, y, size, color) {
     return `<g transform="translate(${x} ${y}) scale(${size / 10})">
       <path class="spin" fill="${color}" d="M0-10Q1-1 10 0Q1 1 0 10Q-1 1-10 0Q-1-1 0-10"/>
@@ -376,7 +317,7 @@
   function heroSvg(theme, opts) {
     opts = opts || {};
     theme = theme === "dark" ? "dark" : "light";
-    const t = {...T.PALETTES[theme], ...(theme === "dark"
+    const t = {...T[theme], ...(theme === "dark"
       ? {surfaceContainer:"#302656",primary:"#c99bb3",secondary:"#89bbca",tertiary:"#9599d1",primaryContainer:"#5862ac",secondaryContainer:"#202c5c",onPrimaryContainer:"#ffffff",onSecondaryContainer:"#e3e7ff",onSurfaceVariant:"#eef0ff"}
       : {surfaceContainer:"#c5b7f0",primary:"#8a3862",secondary:"#1f6172",tertiary:"#493da1",primaryContainer:"#b3befb",secondaryContainer:"#eef0ff",onPrimaryContainer:"#212758",onSecondaryContainer:"#30366b",onSurfaceVariant:"#30345c",outlineVariant:"#aeb9ee"})};
     var uid = opts.uid || "h" + Math.random().toString(36).slice(2, 8);
@@ -430,12 +371,6 @@
       '" fill="none" stroke="' + t.primary + '" stroke-width="5" stroke-linecap="round"/></g></svg>';
   }
 
-  function progressLine(cfg) {
-    var c = T.counts(cfg.tasks);
-    var pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
-    return "**" + c.done + " / " + c.total + " done (" + pct + "%)** · " +
-      c.doing + " in progress · " + c.todo + " planned";
-  }
 
   function shieldsUrl(b) {
     function enc(s) {
@@ -471,7 +406,7 @@
     return '<p align="center">' + items.map(({key, href, title}, index) => {
       const src = theme => embed
         ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(Forge.link(theme, key, title))
-        : `Storage/link-${key}-${theme}.svg`;
+        : `Storage/Readme/link-${key}-${theme}.svg`;
       const picture = `<picture><source media="(prefers-color-scheme: dark)" srcset="${src("dark")}"><img src="${src("light")}" width="48%" alt="${esc(title)}"></picture>`;
       const item = href ? `<a href="${esc(href)}">${picture}</a>` : picture;
       return (index && index % 2 === 0 ? "<br>" : "") + item;
@@ -480,7 +415,7 @@
 
   function galleryCard(item, inline) {
     const stem = item.file.replace(/\.py$/, "");
-    const base = "Storage/Cards/" + stem;
+    const base = "Storage/Readme/Cards/" + stem;
     const href = inline ? "https://github.com/i-execute/Modules/blob/main/" : "";
     const src = inline?.["banner-" + item.file] || base + ".webp";
     const button = inline?.["source-" + item.file] || base + ".svg";
@@ -504,8 +439,7 @@
           }).join("\n  ") + "\n</p>");
           break;
         case "image":
-        case "block":
-        case "catalog": {
+        case "block": {
           var inner = pictureOrImg(s, imgs);
           if (!inner) break;
           out.push(s.center !== false ? '<p align="center">\n  ' + inner.split("\n").join("\n  ") + "\n</p>" : inner);
@@ -577,8 +511,7 @@
           out.push(pairHtml(cls, style, L, D));
           break;
         }
-        case "block":
-        case "catalog": {
+        case "block": {
           var bL = inline["block-" + s.key + "Light"] || inline[s.key + "Light"];
           var bD = inline["block-" + s.key + "Dark"] || inline[s.key + "Dark"];
           if (!bL && s.type === "block") bL = blockSvg(s, "light", { uid: "ibl-" + s.key });
@@ -621,8 +554,6 @@
       },
       waveSvg: waveSvg,
       blockSvg: blockSvg,
-      catalogSvg: catalogSvg,
-      progressLine: progressLine
     };
   }
 
@@ -633,7 +564,5 @@
     heroSvg: heroSvg,
     waveSvg: waveSvg,
     blockSvg: blockSvg,
-    catalogSvg: catalogSvg,
-    progressLine: progressLine
   };
 });

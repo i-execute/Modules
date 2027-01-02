@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 4, 1)
+__version__ = (7, 4, 2)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/XRay/MetaBanner.jpeg
 # pallet = #32427a
@@ -3123,23 +3123,11 @@ class XRay(loader.Module):
             version=version,
         )
 
-        markup = [
-            [{
-                "text": self.strings["btn_users"],
-                "callback": self._cb_users_menu,
-                "style": "primary",
-            }],
-            [{
-                "text": self.strings["btn_setup"],
-                "callback": self._cb_setup_menu,
-                "style": "primary",
-            }],
-            [{
-                "text": self.strings["btn_close"],
-                "callback": self._cb_close,
-                "style": "danger",
-            }],
-        ]
+        markup = [[
+            {"text": self.strings["btn_users"], "callback": self._cb_users_menu, "style": "primary"},
+            {"text": self.strings["btn_setup"], "callback": self._cb_setup_menu, "style": "primary"},
+            {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+        ]]
 
         await self._edit_rich(call, text, reply_markup=markup)
 

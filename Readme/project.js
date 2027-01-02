@@ -66,7 +66,7 @@ function withBanners(root, catalog) {
 
 function project(catalog) {
   const n = (catalog || []).length;
-  const badge = path.join(__dirname, "../Storage/link-stars-light.svg");
+  const badge = path.join(__dirname, "../Storage/Readme/link-stars-light.svg");
   const count = /^\d+$/.test(process.env.REPO_STARS || "")
     ? process.env.REPO_STARS
     : fs.existsSync(badge) && fs.readFileSync(badge, "utf8").match(/Stars · (\d+)/)?.[1];
@@ -77,20 +77,20 @@ function project(catalog) {
     chips: ["Python 3.10+", "Telethon", "Feroku", n + " modules"],
     icon: "code",
     repo: "https://github.com/i-execute/Modules",
-    logo: "Storage/execute-forge.svg"
+    logo: "Storage/Readme/execute-forge.svg"
   };
 }
 
-function sections(cfg, catalog, R) {
+function sections(catalog) {
   const n = (catalog || []).length;
-  const badge = path.join(__dirname, "../Storage/link-stars-light.svg");
+  const badge = path.join(__dirname, "../Storage/Readme/link-stars-light.svg");
   const count = /^\d+$/.test(process.env.REPO_STARS || "")
     ? process.env.REPO_STARS
     : fs.existsSync(badge) && fs.readFileSync(badge, "utf8").match(/Stars · (\d+)/)?.[1];
   return [
     { type: "image", key: "hero", width: 840, center: true, alt: "Execute Forge · " + n + " Telegram modules for Feroku" },
     { type: "navigation", items: [
-      { key: "feroku", title: "Feroku", href: "https://github.com/i-execute/Feroku/tree/develop" },
+      { key: "feroku", title: "Feroku", href: "https://github.com/i-execute/Feroku" },
       { key: "gallery", title: "Gallery", href: "#gallery" },
       { key: "telegram", title: "Telegram", href: "https://t.me/ExecuteForge" },
       { key: "stars", title: count ? "Stars · " + count : "Stars" }
@@ -109,9 +109,9 @@ function sections(cfg, catalog, R) {
       summary: m.summary || ""
     })) },
     { type: "block", key: "contribute", title: "Contributing", body: [{ type: "p", text: "Have a module idea? Select Contact below, then send a direct message to the Execute Forge channel. Pull requests are welcome." }] },
-    { type: "raw", text: '<p align="center"><a href="#gallery"><img src="Storage/Cards/back.svg" width="30%" alt="Gallery"></a> <a href="https://github.com/i-execute/Modules/issues"><img src="Storage/Cards/issues.svg" width="30%" alt="Report an issue"></a> <a href="https://t.me/ExecuteForge"><img src="Storage/Cards/contact.svg" width="30%" alt="Contact"></a></p>' },
+    { type: "raw", text: '<p align="center"><a href="#gallery"><img src="Storage/Readme/Cards/back.svg" width="30%" alt="Gallery"></a> <a href="https://github.com/i-execute/Modules/issues"><img src="Storage/Readme/Cards/issues.svg" width="30%" alt="Report an issue"></a> <a href="https://t.me/ExecuteForge"><img src="Storage/Readme/Cards/contact.svg" width="30%" alt="Contact"></a></p>' },
     { type: "image", key: "wave", width: 840, center: true, alt: "" },
-    { type: "raw", text: '<p align="center"><a href="Storage/execute-forge.svg"><img src="Storage/Cards/forge.svg" width="34%" alt="Execute Forge"></a></p>' }
+    { type: "raw", text: '<p align="center"><a href="Storage/Readme/execute-forge.svg"><img src="Storage/Readme/Cards/forge.svg" width="34%" alt="Execute Forge"></a></p>' }
   ];
 }
 

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 8)
+__version__ = (1, 3, 0)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Chunker/MetaBanner.jpeg
 # pallet = #4a538d
@@ -11,10 +11,10 @@ import secrets
 import os
 import re
 import asyncio
+import aiohttp
 import logging
 import time
 import tempfile
-import json
 import shutil
 
 from telethon.tl.types import Message
@@ -138,7 +138,7 @@ class Chunker(loader.Module):
             "<b>Chunker</b>\n"
             "<blockquote>"
             "Chunker CLI: {chunker_status}\n"
-            "GitHub token: {gh_status}"
+            "GitHub: {gh_status}"
             "</blockquote>"
         ),
         "chunker_install_menu": (
@@ -220,11 +220,15 @@ class Chunker(loader.Module):
         "btn_right": "»",
         "btn_install_other": "Choose Version",
         "btn_reinstall_other": "Choose Version",
-        "btn_set_token": "Set GitHub Token",
-        "btn_clear_token": "Clear Token",
+        "btn_set_token": "Connect GitHub",
+        "btn_clear_token": "Disconnect",
         "btn_to_java": "Bedrock -> Java",
         "btn_to_bedrock": "Java -> Bedrock",
-        "input_token": "Paste GitHub Personal Access Token:",
+        "gh_on": "Connected",
+        "gh_off": "Disconnected",
+        "gh_wait": "<b>GitHub</b><blockquote>Check your private chat with the inline bot and confirm sign-in on GitHub.</blockquote>",
+        "gh_code": "<b>Chunker · GitHub</b><blockquote>Open <a href='https://github.com/login/device'>GitHub</a> and enter <code>{}</code>.</blockquote>",
+        "gh_error": "<b>GitHub</b><blockquote>Sign-in failed, expired or was declined. Try again in Setup.</blockquote>",
     }
 
     strings_ru = {
@@ -232,7 +236,7 @@ class Chunker(loader.Module):
             "<b>Chunker</b>\n"
             "<blockquote>"
             "Chunker CLI: {chunker_status}\n"
-            "GitHub токен: {gh_status}"
+            "GitHub: {gh_status}"
             "</blockquote>"
         ),
         "chunker_install_menu": (
@@ -314,11 +318,15 @@ class Chunker(loader.Module):
         "btn_right": "»",
         "btn_install_other": "Выбрать версию",
         "btn_reinstall_other": "Выбрать версию",
-        "btn_set_token": "Установить GitHub токен",
-        "btn_clear_token": "Очистить токен",
+        "btn_set_token": "Войти в GitHub",
+        "btn_clear_token": "Отключить",
         "btn_to_java": "Bedrock -> Java",
         "btn_to_bedrock": "Java -> Bedrock",
-        "input_token": "Вставьте GitHub Personal Access Token:",
+        "gh_on": "Подключён",
+        "gh_off": "Отключён",
+        "gh_wait": "<b>GitHub</b><blockquote>Открой личку инлайн-бота и подтверди вход на GitHub.</blockquote>",
+        "gh_code": "<b>Chunker · GitHub</b><blockquote>Открой <a href='https://github.com/login/device'>GitHub</a> и введи <code>{}</code>.</blockquote>",
+        "gh_error": "<b>GitHub</b><blockquote>Вход отклонён, время истекло или произошла ошибка. Повтори вход в настройках.</blockquote>",
     }
 
     def __init__(self):
@@ -329,6 +337,7 @@ class Chunker(loader.Module):
                 validator=loader.validators.Integer(minimum=256),
             ),
         )
+        self._auth_task = None
         self._root = None
         self._chunker_path = None
         self._sessions: dict = {}
@@ -425,48 +434,32 @@ class Chunker(loader.Module):
     def _gh_token(self):
         return self._db.get("MCW", "gh_token", "")
 
-    def _gh_headers(self):
-        headers = []
-        token = self._gh_token()
-        if token:
-            headers += ["-H", f"Authorization: Bearer {token}"]
-        return headers
-
-    async def _curl(self, *args, timeout=15):
-        p = await asyncio.create_subprocess_exec(
-            "curl", "-sL", "--max-time", str(timeout), *args,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        out, err = await p.communicate()
-        return p.returncode, out, err
+    async def _github_api(self, endpoint):
+        headers = {"Accept": "application/vnd.github+json"}
+        if token := self._gh_token():
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+                async with session.get(
+                    f"https://api.github.com/repos/{CHUNKER_REPO}/{endpoint}",
+                    headers=headers,
+                ) as response:
+                    response.raise_for_status()
+                    return await response.json()
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+            logger.warning("GitHub release request failed (%s)", type(exc).__name__)
+            return None
 
     async def _gh_get_releases(self):
-        rc, out, _ = await self._curl(
-            *self._gh_headers(),
-            f"https://api.github.com/repos/{CHUNKER_REPO}/releases",
-        )
-        if rc != 0:
+        data = await self._github_api("releases")
+        if not isinstance(data, list):
             return []
-        try:
-            data = json.loads(out.decode())
-            if isinstance(data, list):
-                return data[:10]
-        except Exception:
-            pass
-        return []
+        return data[:10]
 
     async def _install_tagged(self, tag: str):
-        rc, out, _ = await self._curl(
-            *self._gh_headers(),
-            f"https://api.github.com/repos/{CHUNKER_REPO}/releases/tags/{tag}",
-        )
-        if rc != 0:
+        data = await self._github_api(f"releases/tags/{tag}")
+        if not isinstance(data, dict):
             return False, "GitHub API request failed"
-        try:
-            data = json.loads(out.decode())
-        except Exception:
-            return False, "GitHub API bad response"
         if "message" in data:
             return False, f"GitHub API: {data['message']}"
 
@@ -524,9 +517,11 @@ class Chunker(loader.Module):
                 pass
 
     async def _cb_close(self, call: InlineCall):
+        self._cancel_auth()
         await call.delete()
 
     async def _cb_setup_menu(self, call: InlineCall):
+        self._cancel_auth()
         installed = self._chunker_installed()
         btn_o = self.strings["btn_reinstall_other"] if installed else self.strings["btn_install_other"]
 
@@ -534,13 +529,11 @@ class Chunker(loader.Module):
             call,
             self.strings["setup_menu"].format(
                 chunker_status=_escape(self._chunker_version()),
-                gh_status="set" if self._gh_token() else "not set",
+                gh_status=self.strings["gh_on" if self._gh_token() else "gh_off"],
             ),
             reply_markup=[
                 [{"text": btn_o, "callback": self._cb_chunker_versions, "style": "primary"}],
-                [{"text": self.strings["btn_set_token"], "callback": self._cb_set_token_input, "style": "primary"}],
-                [{"text": self.strings["btn_clear_token"], "callback": self._cb_clear_token, "style": "danger"}],
-                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                [self._auth_button(), {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
             ]
         )
 
@@ -551,7 +544,7 @@ class Chunker(loader.Module):
             await self._edit_rich(
                 call,
                 self.strings["install_fail"].format(
-                    error="Failed to fetch releases. Set a GitHub token in Setup to raise rate limit."
+                    error="Failed to fetch releases. Connect GitHub in Setup to raise rate limit."
                 ),
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
@@ -594,32 +587,78 @@ class Chunker(loader.Module):
                 reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
             )
 
-    async def _cb_set_token_input(self, call: InlineCall):
-        await self._edit_rich(
-            call,
-            "<b>GitHub Personal Access Token</b>\n"
-            "<blockquote>Create at: github.com/settings/tokens\nNo scopes needed</blockquote>",
-            reply_markup=[[{
-                "text": self.strings["input_token"],
-                "input": self.strings["input_token"],
-                "handler": self._cb_save_token,
-                "style": "primary",
-            }]]
-        )
+    def _auth_button(self):
+        if self._gh_token():
+            return {"text": self.strings["btn_clear_token"], "callback": self._cb_clear_token, "style": "danger"}
+        return {"text": self.strings["btn_set_token"], "callback": self._gh_device_flow, "style": "primary"}
 
-    async def _cb_save_token(self, call: InlineCall, token: str):
-        token = token.strip()
-        if token:
-            self._db.set("MCW", "gh_token", token)
-            await self._edit_rich(
-                call,
-                self.strings["token_set"],
-                reply_markup=[[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu, "style": "primary"}]]
-            )
-        else:
-            await self._cb_setup_menu(call)
+    def _cancel_auth(self):
+        if self._auth_task and self._auth_task is not asyncio.current_task():
+            self._auth_task.cancel()
+        self._auth_task = None
+
+    async def _gh_device_flow(self, call: InlineCall):
+        owner = (await self._client.get_me()).id
+        if call.from_user.id != owner:
+            return
+        self._cancel_auth()
+        self._auth_task = asyncio.create_task(self._finish_auth(call, owner))
+
+    async def _finish_auth(self, call, owner):
+        back = [[{"text": self.strings["btn_back"], "callback": self._cb_setup_menu}]]
+        try:
+            await self._edit_rich(call, "<b>GitHub…</b>", reply_markup=back)
+            async with aiohttp.ClientSession(
+                headers={"Accept": "application/json"},
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as session:
+                success = await self._authorize_device(session, owner, call, back)
+        except Exception as exc:
+            logger.warning("GitHub authorization failed (%s)", type(exc).__name__)
+            success = False
+        try:
+            if call.unit_id in self.inline._units:
+                await self._edit_rich(call, self.strings["token_set" if success else "gh_error"], reply_markup=back)
+        except Exception as exc:
+            logger.warning("GitHub panel update failed (%s)", type(exc).__name__)
+        finally:
+            if self._auth_task is asyncio.current_task():
+                self._auth_task = None
+
+    async def _authorize_device(self, session, owner, call, back):
+        client_id = "178c6fc778ccc68e1d6a"
+        async with session.post(
+            "https://github.com/login/device/code",
+            data={"client_id": client_id, "scope": ""},
+        ) as response:
+            response.raise_for_status()
+            device = await response.json()
+        deadline = time.monotonic() + int(device["expires_in"])
+        interval = max(5, int(device.get("interval", 5)))
+        message = self.strings["gh_code"].format(_escape(device["user_code"]))
+        await self.inline.bot.send_message(owner, rich_message=message)
+        await self._edit_rich(call, self.strings["gh_wait"], reply_markup=back)
+        payload = {
+            "client_id": client_id,
+            "device_code": device["device_code"],
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        }
+        while time.monotonic() + interval < deadline and call.unit_id in self.inline._units:
+            await asyncio.sleep(interval)
+            async with session.post("https://github.com/login/oauth/access_token", data=payload) as response:
+                response.raise_for_status()
+                result = await response.json()
+            if result.get("access_token") and call.unit_id in self.inline._units:
+                self._db.set("MCW", "gh_token", result["access_token"])
+                return True
+            if result.get("error") == "slow_down":
+                interval = max(interval + 5, int(result.get("interval", 0)))
+            elif result.get("error") != "authorization_pending":
+                return False
+        return False
 
     async def _cb_clear_token(self, call: InlineCall):
+        self._cancel_auth()
         self._db.set("MCW", "gh_token", "")
         await self._edit_rich(
             call,
@@ -639,7 +678,7 @@ class Chunker(loader.Module):
             await self._form_rich(
                 text=self.strings["setup_menu"].format(
                     chunker_status=_escape(self._chunker_version()),
-                    gh_status="set" if self._gh_token() else "not set",
+                    gh_status=self.strings["gh_on" if self._gh_token() else "gh_off"],
                 ),
                 message=message,
                 reply_markup=[
@@ -1016,6 +1055,7 @@ class Chunker(loader.Module):
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
     async def on_unload(self):
+        self._cancel_auth()
         if getattr(self, "_tmp_uid", None):
             await asyncio.to_thread(_reset_tmp, self._tmp_uid)
 

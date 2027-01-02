@@ -133,7 +133,7 @@ async function render() {
       await page.setViewportSize({width:512,height:512});
       await page.emulateMedia({reducedMotion:"reduce"});
       await page.setContent('<style>body{margin:0}</style>'+require("./forge").logo());
-      await page.screenshot({path:path.join(root,"Storage","Modules.PNG"),type:"png",omitBackground:true});
+      await page.screenshot({path:path.join(root,"Storage","Assets","Modules.PNG"),type:"png",omitBackground:true});
       await page.setViewportSize({width:1440,height:720});
     }
     for(const name of targets.length ? targets : names){

@@ -15,7 +15,6 @@ globalThis.__TODO_ASSETS__ = JSON.parse(
   fs.readFileSync(path.join(GEN_DIR, "build-assets.json"), "utf8")
 );
 globalThis.__TODO_ASSETS__.font = fs.readFileSync(path.join(GEN_DIR, "fonts", "Readme.woff2")).toString("base64");
-const T = require(path.join(GEN_DIR, "todo-svg.js"));
 const Readme = require(path.join(GEN_DIR, "readme.js"));
 const P = require(path.join(GEN_DIR, "project.js"));
 
@@ -23,18 +22,13 @@ const catalog = P.withBanners(ROOT, P.scan(ROOT));
 const project = P.project(catalog);
 const R = Readme.create(project);
 
-const todoPath = path.join(GEN_DIR, "todo.json");
-const cfg = fs.existsSync(todoPath)
-  ? JSON.parse(fs.readFileSync(todoPath, "utf8"))
-  : T.defaultConfig();
-
-const out = path.join(OUT_DIR, "Storage");
+const out = path.join(OUT_DIR, "Storage", "Readme");
 fs.mkdirSync(out, { recursive: true });
 
 const written = [];
 function writeSvg(name, svg) {
   fs.writeFileSync(path.join(out, name), svg);
-  written.push("Storage/" + name + " (" + svg.length + " b)");
+  written.push("Storage/Readme/" + name + " (" + svg.length + " b)");
 }
 
 for (const th of ["light", "dark"]) {
@@ -42,10 +36,10 @@ for (const th of ["light", "dark"]) {
   writeSvg("wave-" + th + ".svg", R.waveSvg(th, { uid: "rw-" + th }));
 }
 
-const secs = P.sections(cfg, catalog, R);
+const secs = P.sections(catalog);
 const imgs = {
-  hero: ["Storage/hero-light.svg", "Storage/hero-dark.svg"],
-  wave: ["Storage/wave-light.svg", "Storage/wave-dark.svg"]
+  hero: ["Storage/Readme/hero-light.svg", "Storage/Readme/hero-dark.svg"],
+  wave: ["Storage/Readme/wave-light.svg", "Storage/Readme/wave-dark.svg"]
 };
 
 for (const s of secs) {
@@ -56,17 +50,13 @@ for (const s of secs) {
       }
     }
   }
-  if (s.type !== "block" && s.type !== "catalog") continue;
+  if (s.type !== "block") continue;
   for (const th of ["light", "dark"]) {
-    const svg = s.type === "catalog"
-      ? R.catalogSvg(s.items, th, { uid: "rc-" + s.key + "-" + th, title: s.title })
-      : R.blockSvg(s, th, { uid: "rb-" + s.key + "-" + th });
-    const name = (s.type === "catalog" ? "catalog" : "block-" + s.key) + "-" + th + ".svg";
+    const svg = R.blockSvg(s, th, { uid: "rb-" + s.key + "-" + th });
+    const name = ("block-" + s.key) + "-" + th + ".svg";
     writeSvg(name, svg);
   }
-  imgs[s.key] = s.type === "catalog"
-    ? ["Storage/catalog-light.svg", "Storage/catalog-dark.svg"]
-    : ["Storage/block-" + s.key + "-light.svg", "Storage/block-" + s.key + "-dark.svg"];
+  imgs[s.key] = ["Storage/Readme/block-" + s.key + "-light.svg", "Storage/Readme/block-" + s.key + "-dark.svg"];
 }
 
 writeSvg("execute-forge.svg", Forge.logo());
@@ -88,7 +78,7 @@ button("issues", "Report an issue");
 button("contact", "Contact");
 button("forge", "CopyLeft 2026 · EF", 230, true);
 
-const md = R.toMd(secs, imgs).replace(/Storage\/(?:link|hero)-[\w-]+\.svg/g, file => {
+const md = R.toMd(secs, imgs).replace(/Storage\/Readme\/(?:link|hero)-[\w-]+\.svg/g, file => {
   const data = fs.readFileSync(path.join(OUT_DIR, file));
   return file + "?v=" + require("node:crypto").createHash("sha256").update(data).digest("hex").slice(0, 12);
 });
@@ -112,8 +102,6 @@ function buildPages() {
   const inline = {
     heroLight: R.heroSvg("light", { uid: "phl" }),
     heroDark: R.heroSvg("dark", { uid: "phd" }),
-    todoLight: T.render(cfg, { theme: "light", variant: "pro", uid: "ptl" }),
-    todoDark: T.render(cfg, { theme: "dark", variant: "pro", uid: "ptd" }),
     waveLight: R.waveSvg("light", { uid: "pwl" }),
     waveDark: R.waveSvg("dark", { uid: "pwd" })
   };
@@ -125,9 +113,6 @@ function buildPages() {
     if (s.type === "block") {
       inline["block-" + s.key + "Light"] = R.blockSvg(s, "light", { uid: "pbl-" + s.key });
       inline["block-" + s.key + "Dark"] = R.blockSvg(s, "dark", { uid: "pbd-" + s.key });
-    } else if (s.type === "catalog") {
-      inline["block-" + s.key + "Light"] = R.catalogSvg(s.items, "light", { uid: "pcl", title: s.title });
-      inline["block-" + s.key + "Dark"] = R.catalogSvg(s.items, "dark", { uid: "pcd", title: s.title });
     }
   });
   const font = globalThis.__TODO_ASSETS__.font || "";
@@ -275,9 +260,7 @@ if (!IN_REPO || HTML_DIR) {
   }
 }
 
-const c = T.counts(cfg.tasks);
 console.log("OK " + path.relative(ROOT, path.join(OUT_DIR, "README.md")));
 console.log("  modules: " + catalog.length);
-console.log("  progress: " + c.done + "/" + c.total + " done, " + c.doing + " doing, " + c.todo + " todo");
 written.forEach((w) => console.log("  +", w));
 if (HTML_DIR) console.log("  + HTML_DIR " + HTML_DIR);
