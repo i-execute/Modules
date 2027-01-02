@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 13)
+__version__ = (1, 1, 14)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiAccessHash/MetaBanner.jpeg
 # pallet = #32427a
@@ -430,8 +430,10 @@ class AntiAccessHash(loader.Module):
             text=self.strings["form"].format(user=self._ulink(target)),
             message=message,
             reply_markup=[
-                [{"text": self.strings["btn_resolve"], "callback": self._cb_resolve, "args": (target.id,), "style": "primary"}],
-                [{"text": self.strings["btn_access"], "callback": self._cb_access, "args": (target.id,), "style": "success"}],
+                [
+                    {"text": self.strings["btn_resolve"], "callback": self._cb_resolve, "args": (target.id,), "style": "primary"},
+                    {"text": self.strings["btn_access"], "callback": self._cb_access, "args": (target.id,), "style": "success"},
+                ],
                 [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
             ],
         )
@@ -450,8 +452,10 @@ class AntiAccessHash(loader.Module):
             call,
             text=self.strings["form"].format(user=user_text),
             reply_markup=[
-                [{"text": self.strings["btn_resolve"], "callback": self._cb_resolve, "args": (uid,), "style": "primary"}],
-                [{"text": self.strings["btn_access"], "callback": self._cb_access, "args": (uid,), "style": "success"}],
+                [
+                    {"text": self.strings["btn_resolve"], "callback": self._cb_resolve, "args": (uid,), "style": "primary"},
+                    {"text": self.strings["btn_access"], "callback": self._cb_access, "args": (uid,), "style": "success"},
+                ],
                 [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
             ],
         )

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 0)
+__version__ = (1, 3, 1)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Chunker/MetaBanner.jpeg
 # pallet = #4a538d
@@ -222,8 +222,8 @@ class Chunker(loader.Module):
         "btn_reinstall_other": "Choose Version",
         "btn_set_token": "Connect GitHub",
         "btn_clear_token": "Disconnect",
-        "btn_to_java": "Bedrock -> Java",
-        "btn_to_bedrock": "Java -> Bedrock",
+        "btn_to_java": "To Java",
+        "btn_to_bedrock": "To Bedrock",
         "gh_on": "Connected",
         "gh_off": "Disconnected",
         "gh_wait": "<b>GitHub</b><blockquote>Check your private chat with the inline bot and confirm sign-in on GitHub.</blockquote>",
@@ -320,8 +320,8 @@ class Chunker(loader.Module):
         "btn_reinstall_other": "Выбрать версию",
         "btn_set_token": "Войти в GitHub",
         "btn_clear_token": "Отключить",
-        "btn_to_java": "Bedrock -> Java",
-        "btn_to_bedrock": "Java -> Bedrock",
+        "btn_to_java": "В Java",
+        "btn_to_bedrock": "В Bedrock",
         "gh_on": "Подключён",
         "gh_off": "Отключён",
         "gh_wait": "<b>GitHub</b><blockquote>Открой личку инлайн-бота и подтверди вход на GitHub.</blockquote>",
@@ -682,8 +682,10 @@ class Chunker(loader.Module):
                 ),
                 message=message,
                 reply_markup=[
-                    [{"text": self.strings["btn_setup"], "callback": self._cb_setup_menu, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_setup"], "callback": self._cb_setup_menu, "style": "primary"},
+                        {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                    ],
                 ],
                 silent=True,
             )
@@ -758,8 +760,10 @@ class Chunker(loader.Module):
                 ),
                 message=message,
                 reply_markup=[
-                    [{"text": self.strings["btn_to_java"], "callback": self._cb_version_menu, "args": (chat_id, "java"), "style": "primary"}],
-                    [{"text": self.strings["btn_to_bedrock"], "callback": self._cb_version_menu, "args": (chat_id, "bedrock"), "style": "primary"}],
+                    [
+                        {"text": self.strings["btn_to_java"], "callback": self._cb_version_menu, "args": (chat_id, "java"), "style": "primary"},
+                        {"text": self.strings["btn_to_bedrock"], "callback": self._cb_version_menu, "args": (chat_id, "bedrock"), "style": "primary"},
+                    ],
                     [{"text": self.strings["btn_cancel"], "callback": self._cb_cancel, "args": (chat_id,), "style": "danger"}],
                 ],
                 silent=True,
@@ -832,14 +836,15 @@ class Chunker(loader.Module):
                 "style": "primary",
             }])
 
+        versions_grid = [row[0] for row in markup]
+        markup = [versions_grid[i:i + 2] for i in range(0, len(versions_grid), 2)]
         left_btn = {"text": self.strings["btn_left"], "callback": self._cb_version_page, "args": (chat_id, direction, page - 1)}
         right_btn = {"text": self.strings["btn_right"], "callback": self._cb_version_page, "args": (chat_id, direction, page + 1)}
         if page > 0:
             left_btn["style"] = "primary"
         if page < total_pages - 1:
             right_btn["style"] = "primary"
-        markup.append([{"text": f"{page + 1}/{total_pages}", "callback": self._cb_noop, "style": "primary"}])
-        markup.append([left_btn, right_btn])
+        markup.append([left_btn, {"text": f"{page + 1}/{total_pages}", "callback": self._cb_noop, "style": "primary"}, right_btn])
         markup.append([{"text": self.strings["btn_cancel"], "callback": self._cb_cancel, "args": (chat_id,), "style": "danger"}])
 
         await self._edit_rich(

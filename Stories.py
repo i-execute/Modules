@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 6)
+__version__ = (2, 0, 7)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Stories/MetaBanner.jpeg
 # pallet = #8789bb
@@ -63,8 +63,8 @@ class Stories(loader.Module):
             "<blockquote>Select where to post</blockquote>"
         ),
         
-        "btn_post_profile": "Post to Profile",
-        "btn_post_archive": "Post to Archive",
+        "btn_post_profile": "Profile",
+        "btn_post_archive": "Archive",
         "btn_post_album": "Post to Album",
         
         "archive_menu": (
@@ -82,8 +82,8 @@ class Stories(loader.Module):
         ),
         
         "btn_delete_all": "Delete All",
-        "btn_delete_active": "Delete Active",
-        "btn_delete_archive": "Delete Archived",
+        "btn_delete_active": "Active",
+        "btn_delete_archive": "Archived",
         "btn_delete_album": "Delete Album",
         
         "album_menu": (
@@ -595,14 +595,10 @@ class Stories(loader.Module):
         return [
             [
                 {"text": self.strings["btn_post"], "callback": self._cb_post_menu, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_archive_menu"], "callback": self._cb_archive_menu, "style": "primary"},
             ],
             [
                 {"text": self.strings["btn_delete_menu"], "callback": self._cb_delete_menu, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
             ],
         ]
@@ -619,10 +615,14 @@ class Stories(loader.Module):
             call,
             self.strings["post_menu"],
             reply_markup=[
-                [{"text": self.strings["btn_post_profile"], "callback": self._cb_post_profile, "style": "primary"}],
-                [{"text": self.strings["btn_post_archive"], "callback": self._cb_post_archive, "style": "primary"}],
-                [{"text": self.strings["btn_post_album"], "callback": self._cb_post_album_menu, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_post_profile"], "callback": self._cb_post_profile, "style": "primary"},
+                    {"text": self.strings["btn_post_archive"], "callback": self._cb_post_archive, "style": "primary"},
+                ],
+                [
+                    {"text": self.strings["btn_post_album"], "callback": self._cb_post_album_menu, "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                ],
             ]
         )
 
@@ -1034,8 +1034,10 @@ class Stories(loader.Module):
         
         markup = [
             [{"text": self.strings["btn_delete_all"], "callback": self._cb_delete_all, "style": "danger"}],
-            [{"text": self.strings["btn_delete_active"], "callback": self._cb_delete_active, "style": "danger"}],
-            [{"text": self.strings["btn_delete_archive"], "callback": self._cb_delete_archive, "style": "danger"}],
+            [
+                {"text": self.strings["btn_delete_active"], "callback": self._cb_delete_active, "style": "danger"},
+                {"text": self.strings["btn_delete_archive"], "callback": self._cb_delete_archive, "style": "danger"},
+            ],
         ]
         
         if albums:

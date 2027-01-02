@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 11)
+__version__ = (1, 0, 12)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ShorBot/MetaBanner.jpeg
 # pallet = #4a538d
@@ -668,9 +668,9 @@ class ShorBot(loader.Module):
                         "input": self.strings["input_token"],
                         "handler": self._cb_set_token,
                         "style": "success",
-                    }
+                    },
+                    {"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"},
                 ],
-                [{"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"}],
             ],
         )
 

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 13)
+__version__ = (2, 2, 14)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SCMusic/MetaBanner.jpeg
 # pallet = #32537e
@@ -909,14 +909,16 @@ class SCMusic(loader.Module):
 
     def _scs_done_markup(self, session_id: str):
         return [
-            [{
+            [
+                {
                 "text": self.strings["scs_new_search"],
                 "input": self.strings["scs_enter_query"],
                 "handler": self._scs_new_search_input,
                 "args": (session_id,),
                 "style": "primary",
-            }],
-            [{"text": self.strings["scs_cancel"], "callback": self._scs_cancel, "args": (session_id,), "style": "danger"}],
+            },
+                {"text": self.strings["scs_cancel"], "callback": self._scs_cancel, "args": (session_id,), "style": "danger"},
+            ],
         ]
 
     async def _scs_left(self, call, session_id: str):

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 0)
+__version__ = (1, 3, 1)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/WebDeployer/MetaBanner.jpeg
 # pallet = #4a538d
@@ -579,7 +579,7 @@ class WebDeployer(loader.Module):
         "name": "WebDeployer",
         "url_moved": "<b>The site link changed</b>\n<blockquote>Site: {name}\nBefore: <code>{previous}</code>\nNow: {url}</blockquote>",
         "site_down": "<b>The site did not come back by itself</b>\n<blockquote>Site: {name}\nOpen the sites menu and deploy it again, the log is in its directory.</blockquote>",
-        "btn_refresh": "Refresh link",
+        "btn_refresh": "Refresh",
         "guard_title": "<b>WebDeployer is disabled on this server</b>",
         "guard_root": "The userbot is running as root (uid 0). WebDeployer refuses to start in this mode.",
         "guard_docker": "The userbot is running inside a container (Docker, Podman, LXC or Kubernetes). WebDeployer refuses to start in this mode.",
@@ -696,8 +696,8 @@ class WebDeployer(loader.Module):
         "btn_setup": "Setup",
         "btn_back": "Back",
         "btn_close": "Close",
-        "btn_sites": "Active Sites",
-        "btn_stop": "Stop Site",
+        "btn_sites": "Sites",
+        "btn_stop": "Stop",
         "btn_open_site": "Open Site",
         "btn_set_token": "Connect GitHub",
         "btn_clear_token": "Disconnect",
@@ -716,7 +716,7 @@ class WebDeployer(loader.Module):
         "stopping_site": "Останавливаю сайт…",
         "url_moved": "<b>Ссылка сайта изменилась</b>\n<blockquote>Сайт: {name}\nБыло: <code>{previous}</code>\nСтало: {url}</blockquote>",
         "site_down": "<b>Сайт сам не поднялся</b>\n<blockquote>Сайт: {name}\nОткройте меню сайтов и задеплойте заново, лог лежит в его каталоге.</blockquote>",
-        "btn_refresh": "Обновить ссылку",
+        "btn_refresh": "Обновить",
         "guard_title": "<b>WebDeployer отключён на этом сервере</b>",
         "guard_root": "Юзербот запущен от root (uid 0). WebDeployer в таком режиме работать отказывается.",
         "guard_docker": "Юзербот запущен внутри контейнера (Docker, Podman, LXC или Kubernetes). WebDeployer в таком режиме работать отказывается.",
@@ -833,8 +833,8 @@ class WebDeployer(loader.Module):
         "btn_setup": "Настройка",
         "btn_back": "Назад",
         "btn_close": "Закрыть",
-        "btn_sites": "Активные сайты",
-        "btn_stop": "Остановить сайт",
+        "btn_sites": "Сайты",
+        "btn_stop": "Остановить",
         "btn_open_site": "Открыть сайт",
         "btn_set_token": "Войти в GitHub",
         "btn_clear_token": "Отключить",
@@ -2109,10 +2109,14 @@ if (typeof App !== 'undefined') {{
                 port=site.get("port", "?"),
             ),
             reply_markup=[
-                [{"text": self.strings["btn_open_site"], "url": site.get("url", ""), "style": "success"}],
-                [{"text": self.strings["btn_refresh"], "callback": self._cb_refresh_site, "args": (site_id,), "style": "primary"}],
-                [{"text": self.strings["btn_stop"], "callback": self._cb_stop_site, "args": (site_id,), "style": "danger"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_sites_menu, "style": "primary"}],
+                [
+                    {"text": self.strings["btn_open_site"], "url": site.get("url", ""), "style": "success"},
+                    {"text": self.strings["btn_refresh"], "callback": self._cb_refresh_site, "args": (site_id,), "style": "primary"},
+                ],
+                [
+                    {"text": self.strings["btn_stop"], "callback": self._cb_stop_site, "args": (site_id,), "style": "danger"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_sites_menu, "style": "primary"},
+                ],
             ],
         )
 
@@ -2356,10 +2360,14 @@ if (typeof App !== 'undefined') {{
                 ),
                 message=m,
                 reply_markup=[
-                    [{"text": self.strings["btn_open_site"], "url": url, "style": "success"}],
-                    [{"text": self.strings["btn_stop"], "callback": self._cb_stop_site, "args": (site_id,), "style": "danger"}],
-                    [{"text": self.strings["btn_sites"], "callback": self._cb_sites_menu, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_open_site"], "url": url, "style": "success"},
+                        {"text": self.strings["btn_stop"], "callback": self._cb_stop_site, "args": (site_id,), "style": "danger"},
+                    ],
+                    [
+                        {"text": self.strings["btn_sites"], "callback": self._cb_sites_menu, "style": "primary"},
+                        {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                    ],
                 ],
                 silent=True,
             )

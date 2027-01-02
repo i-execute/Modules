@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 5, 15)
+__version__ = (3, 5, 16)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Robber/MetaBanner.jpeg
 # pallet = #4a538d
@@ -306,22 +306,22 @@ class Robber(loader.Module):
         "btn_new_channel": "Channel",
         "btn_new_group": "Group",
         "double_not_found": "Channel not found. Join it first or check the input",
-        "btn_double": "Copy Channel",
-        "btn_steal": "Steal Post",
-        "btn_sdl": "Download Story",
+        "btn_double": "Copy channel",
+        "btn_steal": "Copy post",
+        "btn_sdl": "Save story",
         "btn_back": "Back",
         "btn_close": "Close",
-        "btn_owner": "Owner Account",
-        "btn_connected": "Connected Slots",
-        "btn_mode_media": "Media (Video/Photo)",
-        "btn_mode_doc": "File (Document)",
+        "btn_owner": "Owner",
+        "btn_connected": "Slots",
+        "btn_mode_media": "Photo/video",
+        "btn_mode_doc": "File",
         "btn_sdl_one": "One Story",
         "btn_sdl_all": "All Stories",
         "btn_sdl_zip": "ZIP Archive",
         "btn_sdl_media": "All (Media)",
         "btn_sdl_doc": "All (File)",
         "btn_connect": "Connect",
-        "btn_twin": "Connect Twin",
+        "btn_twin": "Add twin",
         "twin_help": (
             "<blockquote><b>Robber</b> | Connect Twin</blockquote>\n"
             "<blockquote>1. Grab the twin's session: a <code>.session</code> file, a StringSession or a HEX key\n"
@@ -458,22 +458,22 @@ class Robber(loader.Module):
         "btn_new_channel": "Канал",
         "btn_new_group": "Группа",
         "double_not_found": "Канал не найден. Сначала вступи в него или проверь ввод",
-        "btn_double": "Копировать канал",
-        "btn_steal": "Украсть пост",
-        "btn_sdl": "Скачать историю",
+        "btn_double": "Копия канала",
+        "btn_steal": "Копия поста",
+        "btn_sdl": "История",
         "btn_back": "Назад",
         "btn_close": "Закрыть",
-        "btn_owner": "Аккаунт владельца",
-        "btn_connected": "Подключенные слоты",
-        "btn_mode_media": "Медиа (Видео/Фото)",
-        "btn_mode_doc": "Файл (Документ)",
+        "btn_owner": "Владелец",
+        "btn_connected": "Слоты",
+        "btn_mode_media": "Фото/видео",
+        "btn_mode_doc": "Файл",
         "btn_sdl_one": "Одна история",
         "btn_sdl_all": "Все истории",
         "btn_sdl_zip": "ZIP архив",
         "btn_sdl_media": "Все (Медиа)",
         "btn_sdl_doc": "Все (Файлом)",
         "btn_connect": "Подключить",
-        "btn_twin": "Подключить твинк",
+        "btn_twin": "Твинк",
         "twin_help": (
             "<blockquote><b>Robber</b> | Подключение твинка</blockquote>\n"
             "<blockquote>1. Достань сессию твинка: файл <code>.session</code>, StringSession или HEX-ключ\n"
@@ -1649,16 +1649,14 @@ class Robber(loader.Module):
                     "handler": self._cb_double_prompt_mode,
                     "args": (slot,),
                     "style": "primary",
-                }
-            ],
-            [
+                },
                 {
                     "text": self.strings["btn_steal"],
                     "input": self.strings["input_post"],
                     "handler": self._cb_steal_prompt_mode,
                     "args": (slot,),
                     "style": "primary",
-                }
+                },
             ],
             [
                 {
@@ -1667,15 +1665,13 @@ class Robber(loader.Module):
                     "handler": self._cb_sdl_input,
                     "args": (slot,),
                     "style": "primary",
-                }
-            ],
-            [
+                },
                 {
                     "text": self.strings["btn_twin"],
                     "callback": self._cb_twin_help,
                     "args": (slot,),
                     "style": "success",
-                }
+                },
             ],
             [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
         ]
@@ -1687,23 +1683,21 @@ class Robber(loader.Module):
                     "text": self.strings["btn_owner"],
                     "callback": self._cb_owner_selected,
                     "style": "primary",
-                }
-            ],
-            [
+                },
                 {
                     "text": self.strings["btn_connected"],
                     "callback": self._cb_connected_select,
                     "style": "success",
-                }
+                },
             ],
             [
                 {
                     "text": self.strings["btn_twin"],
                     "callback": self._cb_twin_help,
                     "style": "success",
-                }
+                },
+                {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
             ],
-            [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
         ]
 
     def _get_connected_markup(self, slots: dict):
@@ -1864,15 +1858,13 @@ class Robber(loader.Module):
                     "callback": self._cb_steal_execute,
                     "args": (post_link, False, slot),
                     "style": "success",
-                }
-            ],
-            [
+                },
                 {
                     "text": self.strings["btn_mode_doc"],
                     "callback": self._cb_steal_execute,
                     "args": (post_link, True, slot),
                     "style": "primary",
-                }
+                },
             ],
             [
                 {
@@ -2022,15 +2014,13 @@ class Robber(loader.Module):
                         "callback": self._cb_sdl_execute_stories,
                         "args": (peer, [story_id], False, slot),
                         "style": "success",
-                    }
-                ],
-                [
+                    },
                     {
                         "text": self.strings["btn_mode_doc"],
                         "callback": self._cb_sdl_execute_stories,
                         "args": (peer, [story_id], True, slot),
                         "style": "primary",
-                    }
+                    },
                 ],
                 [
                     {
@@ -2038,15 +2028,13 @@ class Robber(loader.Module):
                         "callback": self._cb_sdl_zip,
                         "args": (peer, [story_id], slot),
                         "style": "primary",
-                    }
-                ],
-                [
+                    },
                     {
                         "text": self.strings["btn_back"],
                         "callback": self._cb_main_menu,
                         "args": (slot,),
                         "style": "danger",
-                    }
+                    },
                 ],
             ]
         else:
@@ -2058,15 +2046,13 @@ class Robber(loader.Module):
                         "callback": self._cb_sdl_all,
                         "args": (peer, False, slot),
                         "style": "success",
-                    }
-                ],
-                [
+                    },
                     {
                         "text": self.strings["btn_sdl_doc"],
                         "callback": self._cb_sdl_all,
                         "args": (peer, True, slot),
                         "style": "primary",
-                    }
+                    },
                 ],
                 [
                     {
@@ -2074,16 +2060,14 @@ class Robber(loader.Module):
                         "callback": self._cb_sdl_all_zip,
                         "args": (peer, slot),
                         "style": "primary",
-                    }
-                ],
-                [
+                    },
                     {
                         "text": self.strings["btn_sdl_one"],
                         "input": self.strings["input_story_link"],
                         "handler": self._cb_sdl_one_link,
                         "args": (slot,),
                         "style": "primary",
-                    }
+                    },
                 ],
                 [
                     {
@@ -2430,15 +2414,13 @@ class Robber(loader.Module):
                     "callback": self._cb_double_execute,
                     "args": (channel_input, True, slot),
                     "style": "success",
-                }
-            ],
-            [
+                },
                 {
                     "text": self.strings["btn_new_group"],
                     "callback": self._cb_double_execute,
                     "args": (channel_input, False, slot),
                     "style": "primary",
-                }
+                },
             ],
             [
                 {
@@ -2789,14 +2771,12 @@ class Robber(loader.Module):
                                     "callback": self._cb_connect_string,
                                     "args": (input_data,),
                                     "style": "success",
-                                }
-                            ],
-                            [
+                                },
                                 {
                                     "text": self.strings["btn_close"],
                                     "callback": self._cb_close,
                                     "style": "danger",
-                                }
+                                },
                             ],
                         ],
                         reply_to=topic_id,

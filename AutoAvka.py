@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 9)
+__version__ = (1, 0, 10)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AutoAvka/MetaBanner.jpeg
 # pallet = #2d355b
@@ -631,8 +631,10 @@ class AutoAvka(loader.Module):
             toggle_text = self.strings("btn_toggle_on") if self._get_enabled() else self.strings("btn_toggle_off")
             toggle_style = "danger" if self._get_enabled() else "success"
             markup.append([{"text": toggle_text, "callback": self._cb_toggle, "style": toggle_style}])
-        markup.append([{"text": self.strings("btn_select"), "callback": self._cb_select_session, "style": "primary"}])
-        markup.append([{"text": self.strings("btn_cancel"), "callback": self._cb_cancel, "style": "danger"}])
+        markup.append([
+            {"text": self.strings("btn_select"), "callback": self._cb_select_session, "style": "primary"},
+            {"text": self.strings("btn_cancel"), "callback": self._cb_cancel, "style": "danger"},
+        ])
         await self._edit_rich(call, text, reply_markup=markup)
 
     async def _cb_select_session(self, call):
@@ -750,8 +752,10 @@ class AutoAvka(loader.Module):
             toggle_text = self.strings("btn_toggle_on") if self._get_enabled() else self.strings("btn_toggle_off")
             toggle_style = "danger" if self._get_enabled() else "success"
             markup.append([{"text": toggle_text, "callback": self._cb_toggle, "style": toggle_style}])
-        markup.append([{"text": self.strings("btn_select"), "callback": self._cb_select_session, "style": "primary"}])
-        markup.append([{"text": self.strings("btn_cancel"), "callback": self._cb_cancel, "style": "danger"}])
+        markup.append([
+            {"text": self.strings("btn_select"), "callback": self._cb_select_session, "style": "primary"},
+            {"text": self.strings("btn_cancel"), "callback": self._cb_cancel, "style": "danger"},
+        ])
         await self._form_rich(text=text, message=message, reply_markup=markup, silent=True)
 
     @loader.command(

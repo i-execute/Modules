@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 10)
+__version__ = (1, 5, 11)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/VKCalls/MetaBanner.jpeg
 # pallet = #4f4986
@@ -155,10 +155,10 @@ class VKCalls(loader.Module):
             "<blockquote><b>VK Calls Manager</b></blockquote>\n"
             "<blockquote>Select action:</blockquote>"
         ),
-        "btn_create": "Create Call",
-        "btn_active": "Active Calls",
+        "btn_create": "New call",
+        "btn_active": "Active",
         "btn_auth": "Authorization",
-        "btn_auth_bot": "Send token to Bot",
+        "btn_auth_bot": "Send to bot",
         "btn_back": "Back",
         "btn_refresh": "Refresh",
         "btn_left": "<",
@@ -171,7 +171,7 @@ class VKCalls(loader.Module):
             "4. Copy full URL or token\n"
             "5. Send to bot via button below</blockquote>"
         ),
-        "auth_open": "Open vkhost.github.io",
+        "auth_open": "vkhost.github.io",
         "auth_invalid": "<blockquote><b>Invalid token format</b></blockquote>",
         "auth_bot_prompt": (
             "<blockquote><b>VKCalls | Authorization</b></blockquote>\n"
@@ -231,10 +231,10 @@ class VKCalls(loader.Module):
             "<blockquote><b>Менеджер VK Звонков</b></blockquote>\n"
             "<blockquote>Выберите действие:</blockquote>"
         ),
-        "btn_create": "Создать звонок",
-        "btn_active": "Активные звонки",
+        "btn_create": "Новый звонок",
+        "btn_active": "Активные",
         "btn_auth": "Авторизация",
-        "btn_auth_bot": "Отправить токен боту",
+        "btn_auth_bot": "Передать боту",
         "btn_back": "Назад",
         "btn_refresh": "Обновить",
         "btn_left": "<",
@@ -247,7 +247,7 @@ class VKCalls(loader.Module):
             "4. Скопируйте полный URL или токен\n"
             "5. Отправьте боту по кнопке ниже</blockquote>"
         ),
-        "auth_open": "Открыть vkhost.github.io",
+        "auth_open": "vkhost.github.io",
         "auth_invalid": "<blockquote><b>Неверный формат токена</b></blockquote>",
         "auth_bot_prompt": (
             "<blockquote><b>VKCalls | Авторизация</b></blockquote>\n"
@@ -422,14 +422,12 @@ class VKCalls(loader.Module):
                         "text": self.strings["btn_create"],
                         "callback": self._cb_create_call,
                         "style": "success",
-                    }
-                ],
-                [
+                    },
                     {
                         "text": self.strings["btn_active"],
                         "callback": self._cb_active_calls,
                         "style": "primary",
-                    }
+                    },
                 ],
                 [
                     {
@@ -449,8 +447,8 @@ class VKCalls(loader.Module):
             self.strings["auth_menu"],
             reply_markup=[
                 [{"text": self.strings["auth_open"], "url": VK_HOST_URL}],
-                [{"text": self.strings["btn_auth_bot"], "url": deeplink}],
                 [
+                    {"text": self.strings["btn_auth_bot"], "url": deeplink},
                     {
                         "text": self.strings["btn_back"],
                         "callback": self._cb_main_menu,
@@ -704,15 +702,13 @@ class VKCalls(loader.Module):
                         "callback": self._cb_call_detail,
                         "args": (call_id, page),
                         "style": "primary",
-                    }
-                ],
-                [
+                    },
                     {
                         "text": self.strings["btn_back"],
                         "callback": self._cb_active_calls,
                         "args": (page,),
                         "style": "primary",
-                    }
+                    },
                 ],
             ],
         )
@@ -729,14 +725,12 @@ class VKCalls(loader.Module):
                         "text": self.strings["btn_create"],
                         "callback": self._cb_create_call,
                         "style": "success",
-                    }
-                ],
-                [
+                    },
                     {
                         "text": self.strings["btn_active"],
                         "callback": self._cb_active_calls,
                         "style": "primary",
-                    }
+                    },
                 ],
                 [
                     {

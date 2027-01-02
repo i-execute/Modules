@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 2, 31)
+__version__ = (4, 2, 32)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Grabber/MetaBanner.jpeg
 # pallet = #354070
@@ -746,10 +746,10 @@ class Grabber(loader.Module):
             "<b>Update interval:</b> {delay}s\n"
             "<b>Autostart:</b> {autostart}</blockquote>"
         ),
-        "btn_workers": "Workers: {val}",
-        "btn_max_file": "Max file: {val} MB",
-        "btn_delay": "Interval: {val}s",
-        "btn_autostart": "Autostart: {val}",
+        "btn_workers": "Jobs: {val}",
+        "btn_max_file": "{val} MB",
+        "btn_delay": "Delay: {val}s",
+        "btn_autostart": "Auto: {val}",
         "input_workers": "Enter number of workers (1-10):",
         "input_max_file": "Enter max file size in MB (50-4000):",
         "input_delay": "Enter update interval in seconds (1-30):",
@@ -947,10 +947,10 @@ class Grabber(loader.Module):
             "<b>Интервал обновления:</b> {delay}с\n"
             "<b>Автозапуск:</b> {autostart}</blockquote>"
         ),
-        "btn_workers": "Воркеры: {val}",
-        "btn_max_file": "Макс. файл: {val} МБ",
-        "btn_delay": "Интервал: {val}с",
-        "btn_autostart": "Автозапуск: {val}",
+        "btn_workers": "Потоки: {val}",
+        "btn_max_file": "{val} МБ",
+        "btn_delay": "Пауза: {val}с",
+        "btn_autostart": "Авто: {val}",
         "input_workers": "Введи количество воркеров (1-10):",
         "input_max_file": "Макс. размер файла в МБ",
         "input_delay": "Введи интервал обновления в секундах (1-30):",
@@ -1642,8 +1642,6 @@ class Grabber(loader.Module):
             reply_markup=[
                 [
                     {"text": self.strings["btn_set_token"], "input": self.strings["input_token"], "handler": self._cb_set_token, "style": "success"},
-                ],
-                [
                     {"text": self.strings["btn_back"], "callback": self._cb_back_main, "style": "danger"},
                 ],
             ],
@@ -1729,16 +1727,12 @@ class Grabber(loader.Module):
             [
                 {"text": self.strings["btn_workers"].format(val=self._get_setting("MAX_WORKERS")),
                  "input": self.strings["input_workers"], "handler": self._cb_set_workers, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_max_file"].format(val=self._get_setting("MAX_FILE_MB")),
                  "input": self.strings["input_max_file"], "handler": self._cb_set_max_file, "style": "primary"},
             ],
             [
                 {"text": self.strings["btn_delay"].format(val=self._get_setting("ACTION_DELAY")),
                  "input": self.strings["input_delay"], "handler": self._cb_set_delay, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_autostart"].format(val=autostart_val),
                  "callback": self._cb_toggle_autostart, "style": "primary"},
             ],
@@ -2292,8 +2286,10 @@ class Grabber(loader.Module):
                 t = self.strings["found_media"].format(title=_escape_html(title), duration=duration_str)
             else:
                 buttons = [
-                    [Button.inline(self.strings["btn_video"], data=f"menu:video:{ev.id}:{topic_id or 0}")],
-                    [Button.inline(self.strings["btn_cancel"], data=f"g:cancel:{ev.id}")],
+                    [
+                        Button.inline(self.strings["btn_video"], data=f"menu:video:{ev.id}:{topic_id or 0}"),
+                        Button.inline(self.strings["btn_cancel"], data=f"g:cancel:{ev.id}"),
+                    ],
                 ]
                 t = self.strings["found_media_group"].format(title=_escape_html(title), duration=duration_str)
 
@@ -2511,10 +2507,14 @@ class Grabber(loader.Module):
                 if not is_private:
                     return
                 buttons = [
-                    [Button.inline(self.strings["btn_orig_thumb"], data=f"dl:audio:thumb:{orig_id}")],
-                    [Button.inline(self.strings["btn_orig_clean"], data=f"dl:audio:clean:{orig_id}")],
-                    [Button.inline(self.strings["btn_custom"], data=f"edit:start:{orig_id}:{ev.sender_id}")],
-                    [Button.inline(self.strings["btn_back"], data=f"back:main:{orig_id}:0")],
+                    [
+                        Button.inline(self.strings["btn_orig_thumb"], data=f"dl:audio:thumb:{orig_id}"),
+                        Button.inline(self.strings["btn_orig_clean"], data=f"dl:audio:clean:{orig_id}"),
+                    ],
+                    [
+                        Button.inline(self.strings["btn_custom"], data=f"edit:start:{orig_id}:{ev.sender_id}"),
+                        Button.inline(self.strings["btn_back"], data=f"back:main:{orig_id}:0"),
+                    ],
                 ]
                 try:
                     await self._edit_bot_panel(ev, self.strings["audio_menu"], buttons=buttons)
@@ -2549,8 +2549,10 @@ class Grabber(loader.Module):
                 t = self.strings["found_media"].format(title=_escape_html(title), duration=duration_str)
             else:
                 buttons = [
-                    [Button.inline(self.strings["btn_video"], data=f"menu:video:{orig_id}:{topic_id or 0}")],
-                    [Button.inline(self.strings["btn_cancel"], data=f"g:cancel:{orig_id}")],
+                    [
+                        Button.inline(self.strings["btn_video"], data=f"menu:video:{orig_id}:{topic_id or 0}"),
+                        Button.inline(self.strings["btn_cancel"], data=f"g:cancel:{orig_id}"),
+                    ],
                 ]
                 t = self.strings["found_media_group"].format(title=_escape_html(title), duration=duration_str)
             try:
@@ -2755,8 +2757,10 @@ class Grabber(loader.Module):
                 msg,
                 self.strings["edit_artist_done"].format(_escape_html(ev.text)),
                 buttons=[
-                    [Button.inline(self.strings["btn_no_cover"], data=f"edit:skipthumb:{user_id}")],
-                    [Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{user_id}")],
+                    [
+                        Button.inline(self.strings["btn_no_cover"], data=f"edit:skipthumb:{user_id}"),
+                        Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{user_id}"),
+                    ],
                 ],
             )
 
@@ -2768,9 +2772,11 @@ class Grabber(loader.Module):
             msg,
             self.strings["confirm_menu"].format(title=title, artist=artist, thumb=has_thumb),
             buttons=[
-                [Button.inline(self.strings["btn_confirm"], data=f"edit:confirm:{user_id}")],
-                [Button.inline(self.strings["btn_retry"], data=f"edit:retry:{user_id}")],
-                [Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{user_id}")],
+                [
+                    Button.inline(self.strings["btn_confirm"], data=f"edit:confirm:{user_id}"),
+                    Button.inline(self.strings["btn_retry"], data=f"edit:retry:{user_id}"),
+                    Button.inline(self.strings["btn_cancel"], data=f"edit:cancel:{user_id}"),
+                ],
             ],
         )
 

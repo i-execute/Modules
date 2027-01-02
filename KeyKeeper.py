@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (4, 0, 8)
+__version__ = (4, 0, 9)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/KeyKeeper/MetaBanner.jpeg
 # pallet = #455989
@@ -350,7 +350,7 @@ class KeyKeeper(loader.Module):
             "<blockquote>This key already exists</blockquote>"
         ),
         "btn_save_key": "Save",
-        "btn_save_comment": "Save with Comment",
+        "btn_save_comment": "With note",
         "input_key": "API key:",
         "input_comment": "Comment:",
         "input_new_model": "New test model:",
@@ -525,7 +525,7 @@ class KeyKeeper(loader.Module):
             "<blockquote>Такой ключ уже есть</blockquote>"
         ),
         "btn_save_key": "Сохранить",
-        "btn_save_comment": "Сохранить с комментарием",
+        "btn_save_comment": "С заметкой",
         "input_key": "API ключ:",
         "input_comment": "Комментарий:",
         "input_new_model": "Новая тестовая модель:",
@@ -835,8 +835,10 @@ class KeyKeeper(loader.Module):
             call,
             self.strings["add_url"],
             reply_markup=[
-                [{"text": self.strings["btn_input_url"], "input": self.strings["prompt_url"], "handler": self._ih_add_url, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_input_url"], "input": self.strings["prompt_url"], "handler": self._ih_add_url, "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_main, "style": "danger"},
+                ],
             ],
         )
 
@@ -851,8 +853,10 @@ class KeyKeeper(loader.Module):
             call,
             self.strings["add_key"].format(url=_escape(url)),
             reply_markup=[
-                [{"text": self.strings["btn_input_key"], "input": self.strings["prompt_key"], "handler": self._ih_add_api_key, "args": (url,), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_add_provider_start, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_input_key"], "input": self.strings["prompt_key"], "handler": self._ih_add_api_key, "args": (url,), "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_add_provider_start, "style": "danger"},
+                ],
             ],
         )
 
@@ -1089,8 +1093,10 @@ class KeyKeeper(loader.Module):
             call,
             self.strings["add_key_input"].format(name=_escape(provider["name"])),
             reply_markup=[
-                [{"text": self.strings["btn_input_key"], "input": self.strings["prompt_key"], "handler": self._ih_validate_new_key, "args": (pid,), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}],
+                [
+                    {"text": self.strings["btn_input_key"], "input": self.strings["prompt_key"], "handler": self._ih_validate_new_key, "args": (pid,), "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"},
+                ],
             ],
         )
 
@@ -1118,8 +1124,10 @@ class KeyKeeper(loader.Module):
                 call,
                 self.strings["key_valid"].format(status=self._status_label(result["status"])),
                 reply_markup=[
-                    [{"text": self.strings["btn_save_key"], "callback": self._cb_save_key, "args": (pid, key, result["status"], ""), "style": "success"}],
-                    [{"text": self.strings["btn_save_comment"], "input": self.strings["input_comment"], "handler": self._ih_save_key_comment, "args": (pid, key, result["status"]), "style": "primary"}],
+                    [
+                        {"text": self.strings["btn_save_key"], "callback": self._cb_save_key, "args": (pid, key, result["status"], ""), "style": "success"},
+                        {"text": self.strings["btn_save_comment"], "input": self.strings["input_comment"], "handler": self._ih_save_key_comment, "args": (pid, key, result["status"]), "style": "primary"},
+                    ],
                     [{"text": self.strings["btn_back"], "callback": self._cb_provider_menu, "args": (pid,), "style": "danger"}],
                 ],
             )

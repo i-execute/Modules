@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 10)
+__version__ = (1, 2, 11)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/PackDumper/MetaBanner.jpeg
 # pallet = #2e5385
@@ -455,8 +455,10 @@ class PackDumper(loader.Module):
             call,
             self.strings["main_menu"],
             reply_markup=[
-                [{"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"}],
-                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"},
+                    {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                ],
             ],
         )
 
@@ -468,8 +470,10 @@ class PackDumper(loader.Module):
                 call,
                 self.strings["invalid_url"],
                 reply_markup=[
-                    [{"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"}],
-                    [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"},
+                        {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -491,8 +495,10 @@ class PackDumper(loader.Module):
                 call,
                 self.strings["not_found"],
                 reply_markup=[
-                    [{"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"}],
-                    [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"},
+                        {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -536,8 +542,10 @@ class PackDumper(loader.Module):
                     count=count,
                 ),
                 reply_markup=[
-                    [{"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"},
+                        {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                    ],
                 ],
             )
 
@@ -562,8 +570,10 @@ class PackDumper(loader.Module):
             text=self.strings["main_menu"],
             message=message,
             reply_markup=[
-                [{"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"}],
-                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_enter_url"], "input": self.strings["input_url"], "handler": self._cb_got_url, "style": "primary"},
+                    {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                ],
             ],
             silent=True,
         )

@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 1, 8)
+__version__ = (2, 1, 9)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Twin/MetaBanner.jpeg
 # pallet = #434971
@@ -655,10 +655,8 @@ class Twin(loader.Module):
         
         markup = [
             [
-                {"text": self.strings["btn_remove_session"], "callback": self._cb_remove_session, "style": "danger"}
-            ],
-            [
-                {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}
+                {"text": self.strings["btn_remove_session"], "callback": self._cb_remove_session, "style": "danger"},
+                {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
             ],
         ]
         
@@ -689,14 +687,10 @@ class Twin(loader.Module):
         markup = [
             [
                 {"text": self.strings["btn_nickname"], "callback": self._cb_nickname_menu, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_timezone"], "callback": self._cb_timezone_menu, "style": "primary"},
             ],
             [
                 {"text": self.strings["btn_text"], "callback": self._cb_text_menu, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_media"], "callback": self._cb_media_menu, "style": "primary"},
             ],
             [
@@ -720,10 +714,8 @@ class Twin(loader.Module):
         
         markup = [
             [
-                {"text": self.strings["btn_set_nickname"], "input": self.strings["input_nickname"], "handler": self._cb_set_nickname, "style": "success"}
-            ],
-            [
-                {"text": self.strings["btn_back"], "callback": self._cb_settings_menu, "style": "danger"}
+                {"text": self.strings["btn_set_nickname"], "input": self.strings["input_nickname"], "handler": self._cb_set_nickname, "style": "success"},
+                {"text": self.strings["btn_back"], "callback": self._cb_settings_menu, "style": "danger"},
             ],
         ]
         
@@ -739,10 +731,8 @@ class Twin(loader.Module):
         
         markup = [
             [
-                {"text": self.strings["btn_set_timezone"], "input": self.strings["input_timezone"], "handler": self._cb_set_timezone, "style": "success"}
-            ],
-            [
-                {"text": self.strings["btn_back"], "callback": self._cb_settings_menu, "style": "danger"}
+                {"text": self.strings["btn_set_timezone"], "input": self.strings["input_timezone"], "handler": self._cb_set_timezone, "style": "success"},
+                {"text": self.strings["btn_back"], "callback": self._cb_settings_menu, "style": "danger"},
             ],
         ]
         
@@ -757,10 +747,8 @@ class Twin(loader.Module):
         
         markup = [
             [
-                {"text": self.strings["btn_set_text"], "input": self.strings["input_text"], "handler": self._cb_set_text, "style": "success"}
-            ],
-            [
-                {"text": self.strings["btn_back"], "callback": self._cb_settings_menu, "style": "danger"}
+                {"text": self.strings["btn_set_text"], "input": self.strings["input_text"], "handler": self._cb_set_text, "style": "success"},
+                {"text": self.strings["btn_back"], "callback": self._cb_settings_menu, "style": "danger"},
             ],
         ]
         

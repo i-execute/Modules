@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 8)
+__version__ = (1, 1, 9)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Gift2Sticker/MetaBanner.jpeg
 # pallet = #32537e
@@ -161,9 +161,13 @@ class Gift2Sticker(loader.Module):
             "<blockquote>{sent} sticker(s) sent</blockquote>"
         ),
 
+        "btn_input_nft_link": "NFT link",
         "input_nft_link": "Enter NFT link or slug:",
+        "btn_input_index": "Index",
         "input_index": "Enter gift index:",
+        "btn_input_gift_id": "Gift ID",
         "input_gift_id": "Enter gift ID:",
+        "btn_input_username": "User",
         "input_username": "Enter username or ID:",
 
         "btn_nft_link": "NFT Link",
@@ -267,9 +271,13 @@ class Gift2Sticker(loader.Module):
             "<blockquote>Отправлено {sent} стикер(ов)</blockquote>"
         ),
 
+        "btn_input_nft_link": "Ссылка NFT",
         "input_nft_link": "Введите NFT ссылку или slug:",
+        "btn_input_index": "Индекс",
         "input_index": "Введите индекс подарка:",
+        "btn_input_gift_id": "ID подарка",
         "input_gift_id": "Введите ID подарка:",
+        "btn_input_username": "Пользователь",
         "input_username": "Введите username или ID:",
 
         "btn_nft_link": "NFT Link",
@@ -315,8 +323,10 @@ class Gift2Sticker(loader.Module):
             call,
             self.strings["main_menu"],
             reply_markup=[
-                [{"text": self.strings["input_nft_link"], "input": self.strings["input_nft_link"], "handler": self._handle_nft_link, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_input_nft_link"], "input": self.strings["input_nft_link"], "handler": self._handle_nft_link, "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -325,8 +335,10 @@ class Gift2Sticker(loader.Module):
             call,
             self.strings["main_menu"],
             reply_markup=[
-                [{"text": self.strings["input_index"], "input": self.strings["input_index"], "handler": self._handle_index, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_input_index"], "input": self.strings["input_index"], "handler": self._handle_index, "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -335,8 +347,10 @@ class Gift2Sticker(loader.Module):
             call,
             self.strings["main_menu"],
             reply_markup=[
-                [{"text": self.strings["input_gift_id"], "input": self.strings["input_gift_id"], "handler": self._handle_gift_id, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_input_gift_id"], "input": self.strings["input_gift_id"], "handler": self._handle_gift_id, "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -345,8 +359,10 @@ class Gift2Sticker(loader.Module):
             call,
             self.strings["main_menu"],
             reply_markup=[
-                [{"text": self.strings["input_username"], "input": self.strings["input_username"], "handler": self._handle_from_profile, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_input_username"], "input": self.strings["input_username"], "handler": self._handle_from_profile, "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                ],
             ],
         )
 

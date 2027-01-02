@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 6, 6)
+__version__ = (2, 6, 7)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Token/MetaBanner.jpeg
 # pallet = #32427a
@@ -1290,9 +1290,7 @@ class Token(loader.Module):
                     "text": self._s("btn_open_app"),
                     "url": app_url,
                     "style": "success",
-                }
-            ],
-            [
+                },
                 {
                     "text": self._s("btn_back"),
                     "callback": self._cb_main_menu,
@@ -1375,9 +1373,7 @@ class Token(loader.Module):
                     "callback": self._cb_bot_delete,
                     "args": (bot_id,),
                     "style": "danger",
-                }
-            ],
-            [
+                },
                 {
                     "text": self._s("btn_back"),
                     "callback": self._cb_main_menu,

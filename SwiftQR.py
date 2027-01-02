@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 0, 9)
+__version__ = (1, 0, 10)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/SwiftQR/MetaBanner.jpeg
 # pallet = #354070
@@ -268,14 +268,16 @@ class SwiftQR(loader.Module):
 
     def _markup(self, session_id: str):
         return [
-            [{
+            [
+                {
                 "text": self.strings["btn_new_qr"],
                 "input": self.strings["input_new_text"],
                 "handler": self._cb_new_qr_input,
                 "args": (session_id,),
                 "style": "primary",
-            }],
-            [{"text": self.strings["btn_close"], "callback": self._cb_close, "args": (session_id,), "style": "danger"}],
+            },
+                {"text": self.strings["btn_close"], "callback": self._cb_close, "args": (session_id,), "style": "danger"},
+            ],
         ]
 
     @staticmethod

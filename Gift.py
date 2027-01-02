@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 8)
+__version__ = (1, 1, 9)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Gift/MetaBanner.jpeg
 # pallet = #4f4986
@@ -158,8 +158,8 @@ class Gift(loader.Module):
             "Tap the button below to open the catalog</blockquote>"
         ),
         "input_gift_id": "Send gift ID (numeric):",
-        "btn_enter_gift_id": "Enter Gift ID",
-        "btn_gift_catalog": "Gift Catalog",
+        "btn_enter_gift_id": "Gift ID",
+        "btn_gift_catalog": "Catalog",
         "gift_checking": (
             "<b>Checking gift...</b>\n"
             "<blockquote>Verifying gift ID exists</blockquote>"
@@ -334,8 +334,8 @@ class Gift(loader.Module):
             "Каталог с ID - по кнопке ниже</blockquote>"
         ),
         "input_gift_id": "Отправьте ID подарка (числовой):",
-        "btn_enter_gift_id": "Ввести ID подарка",
-        "btn_gift_catalog": "Каталог подарков",
+        "btn_enter_gift_id": "ID подарка",
+        "btn_gift_catalog": "Каталог",
         "gift_checking": (
             "<b>Проверяем подарок...</b>\n"
             "<blockquote>Проверяем существование ID</blockquote>"
@@ -775,8 +775,10 @@ class Gift(loader.Module):
             call,
             self.strings["bot_valid"].format(username=username),
             reply_markup=[
-                [{"text": "Continue", "callback": self._show_target_menu, "style": "success"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_bot_menu, "style": "danger"}],
+                [
+                    {"text": "Continue", "callback": self._show_target_menu, "style": "success"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_bot_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -870,13 +872,15 @@ class Gift(loader.Module):
                 to_type=self.strings["btn_to_user"],
             ),
             reply_markup=[
-                [{
+                [
+                    {
                     "text": self.strings["btn_enter_id"],
                     "input": self.strings["input_user_id"],
                     "handler": self._cb_got_target_id,
                     "style": "primary",
-                }],
-                [{"text": self.strings["btn_back"], "callback": self._show_target_menu, "style": "danger"}],
+                },
+                    {"text": self.strings["btn_back"], "callback": self._show_target_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -891,13 +895,15 @@ class Gift(loader.Module):
                 to_type=self.strings["btn_to_channel"],
             ),
             reply_markup=[
-                [{
+                [
+                    {
                     "text": self.strings["btn_enter_id"],
                     "input": self.strings["input_channel_id"],
                     "handler": self._cb_got_target_id,
                     "style": "primary",
-                }],
-                [{"text": self.strings["btn_back"], "callback": self._show_target_menu, "style": "danger"}],
+                },
+                    {"text": self.strings["btn_back"], "callback": self._show_target_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -945,17 +951,19 @@ class Gift(loader.Module):
             call,
             self.strings["gift_id_menu"].format(target_name=state.get("target_name", "?")),
             reply_markup=[
-                [{
+                [
+                    {
                     "text": self.strings["btn_gift_catalog"],
                     "url": "https://github.com/i-execute/Modules/blob/main/Storage/Gift/ID.md",
                     "style": "primary",
-                }],
-                [{
+                },
+                    {
                     "text": self.strings["btn_enter_gift_id"],
                     "input": self.strings["input_gift_id"],
                     "handler": self._cb_got_gift_id,
                     "style": "primary",
-                }],
+                },
+                ],
                 [{"text": self.strings["btn_back"], "callback": self._show_target_menu, "style": "danger"}],
             ],
         )
@@ -995,8 +1003,10 @@ class Gift(loader.Module):
             call,
             self.strings["gift_found"].format(gift_id=gift_id, stars=stars),
             reply_markup=[
-                [{"text": "Continue", "callback": self._show_count_menu, "style": "success"}],
-                [{"text": self.strings["btn_back"], "callback": self._show_gift_id_menu, "style": "danger"}],
+                [
+                    {"text": "Continue", "callback": self._show_count_menu, "style": "success"},
+                    {"text": self.strings["btn_back"], "callback": self._show_gift_id_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -1009,13 +1019,15 @@ class Gift(loader.Module):
                 stars=state.get("gift_stars", "?"),
             ),
             reply_markup=[
-                [{
+                [
+                    {
                     "text": self.strings["btn_enter_count"],
                     "input": self.strings["input_count"],
                     "handler": self._cb_got_count,
                     "style": "primary",
-                }],
-                [{"text": self.strings["btn_back"], "callback": self._show_gift_id_menu, "style": "danger"}],
+                },
+                    {"text": self.strings["btn_back"], "callback": self._show_gift_id_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -1050,8 +1062,10 @@ class Gift(loader.Module):
                     "handler": self._cb_got_comment,
                     "style": "primary",
                 }],
-                [{"text": self.strings["btn_skip_comment"], "callback": self._cb_skip_comment, "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._show_count_menu, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_skip_comment"], "callback": self._cb_skip_comment, "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._show_count_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -1199,13 +1213,15 @@ class Gift(loader.Module):
                     text=self.strings["connect_menu"].format(type="String"),
                     message=message,
                     reply_markup=[
-                        [{
+                        [
+                            {
                             "text": self.strings["btn_connect"],
                             "callback": self._cb_connect_string_wrap,
                             "args": (string_session,),
                             "style": "primary",
-                        }],
-                        [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                        },
+                            {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                        ],
                     ],
                     silent=True,
                 )

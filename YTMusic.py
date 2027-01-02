@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 2, 15)
+__version__ = (2, 2, 16)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YTMusic/MetaBanner.jpeg
 # pallet = #8789bb
@@ -640,16 +640,18 @@ class YTMusic(loader.Module):
             call,
             text=self.strings["ytcookies_menu_title"].format(status=status),
             reply_markup=[
-                [{
+                [
+                    {
                     "text": self.strings["ytcookies_toggle_btn"].format(val=val_str),
                     "callback": self._cb_toggle_cookies,
                     "style": "success" if enabled else "danger",
-                }],
-                [{
+                },
+                    {
                     "text": self.strings["ytcookies_clear_btn"],
                     "callback": self._cb_clear_cookies,
                     "style": "danger",
-                }],
+                },
+                ],
             ],
         )
 
@@ -1100,14 +1102,16 @@ class YTMusic(loader.Module):
 
     def _yts_done_markup(self, session_id: str):
         return [
-            [{
+            [
+                {
                 "text": self.strings["yts_new_search"],
                 "input": self.strings["yts_enter_query"],
                 "handler": self._yts_new_search_input,
                 "args": (session_id,),
                 "style": "primary",
-            }],
-            [{"text": self.strings["yts_cancel"], "callback": self._yts_cancel, "args": (session_id,), "style": "danger"}],
+            },
+                {"text": self.strings["yts_cancel"], "callback": self._yts_cancel, "args": (session_id,), "style": "danger"},
+            ],
         ]
 
     async def _yts_left(self, call: InlineCall, session_id: str):

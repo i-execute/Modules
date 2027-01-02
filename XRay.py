@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (7, 4, 2)
+__version__ = (7, 4, 3)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/XRay/MetaBanner.jpeg
 # pallet = #32427a
@@ -647,7 +647,7 @@ class XRay(loader.Module):
         ),
         "perf_saved": "Performance settings saved",
         "perf_reset": "Performance reset to core defaults",
-        "btn_perf_reset": "Reset to defaults",
+        "btn_perf_reset": "Reset",
         "threads_menu": (
             "<b>Performance: {name}</b>\n"
             "<blockquote>Core threads (GOMAXPROCS) for this user's xray process: <code>{threads}</code>.\n"
@@ -663,19 +663,19 @@ class XRay(loader.Module):
         "perf_name_sc_max_buffered_posts": "Max buffered posts",
         "perf_name_sc_stream_up_server_secs": "Stream-up server secs",
         "perf_name_sc_max_each_post_bytes": "Max bytes per post",
-        "perf_btn_handshake": "Handshake: {value}s",
-        "perf_btn_conn_idle": "Idle timeout: {value}s",
-        "perf_btn_uplink_only": "Uplink only: {value}s",
-        "perf_btn_downlink_only": "Downlink only: {value}s",
-        "perf_btn_buffer_size": "Buffer: {value}",
-        "perf_btn_tcp_keepalive_interval": "KeepAlive: {value}s",
-        "perf_btn_tcp_fastopen": "TCP FastOpen: {value}",
-        "perf_btn_threads": "Core threads: {value}",
-        "perf_btn_sc_max_buffered_posts": "Buffered posts: {value}",
-        "perf_btn_sc_stream_up_server_secs": "Stream-up keepalive: {value}",
-        "perf_btn_sc_max_each_post_bytes": "Bytes per post: {value}",
+        "perf_btn_handshake": "Handshake",
+        "perf_btn_conn_idle": "Idle timeout",
+        "perf_btn_uplink_only": "Uplink only",
+        "perf_btn_downlink_only": "Downlink only",
+        "perf_btn_buffer_size": "Buffer",
+        "perf_btn_tcp_keepalive_interval": "KeepAlive",
+        "perf_btn_tcp_fastopen": "TCP FastOpen",
+        "perf_btn_threads": "Threads",
+        "perf_btn_sc_max_buffered_posts": "Post buffer",
+        "perf_btn_sc_stream_up_server_secs": "Stream timer",
+        "perf_btn_sc_max_each_post_bytes": "Post size",
         "btn_congestion": "Congestion",
-        "btn_domain_strategy": "Domain strategy",
+        "btn_domain_strategy": "DNS strategy",
         "btn_xhttp_mode": "XHTTP mode",
         "btn_delete": "Delete User",
         "btn_xhttp": "XHTTP",
@@ -720,7 +720,9 @@ class XRay(loader.Module):
         "input_sni": "Enter SNI (e.g. www.microsoft.com):",
         "input_dest": "Enter dest (e.g. www.microsoft.com:443):",
         "input_path": "Enter path (e.g. /xhttps):",
+        "btn_input_padding_min": "Minimum",
         "input_padding_min": "Enter minimum padding bytes:",
+        "btn_input_padding_max": "Maximum",
         "input_padding_max": "Enter maximum padding bytes:",
 
         "err_name_exists": (
@@ -1038,7 +1040,7 @@ class XRay(loader.Module):
         "log_socks_blocked": "<b>отброшен</b>",
         "socks5_sent_fw": "<b>SOCKS5: {name}</b>\n<blockquote>Хост: {ip}\nПорт: {port}\nЛогин: не нужен\nURL: <code>socks5://{ip}:{port}</code>\nБелый список: {ips}</blockquote>",
         "btn_settings": "Настройки",
-        "btn_perf": "Производительность",
+        "btn_perf": "Параметры",
         "perf_menu": (
             "<b>Производительность: {name}</b>\n"
             "<blockquote>"
@@ -1069,7 +1071,7 @@ class XRay(loader.Module):
         ),
         "perf_saved": "Настройки производительности сохранены",
         "perf_reset": "Производительность сброшена на дефолты ядра",
-        "btn_perf_reset": "Сбросить по умолчанию",
+        "btn_perf_reset": "Сбросить",
         "threads_menu": (
             "<b>Производительность: {name}</b>\n"
             "<blockquote>Потоки ядра (GOMAXPROCS) для xray-процесса этого юзера: <code>{threads}</code>.\n"
@@ -1085,19 +1087,19 @@ class XRay(loader.Module):
         "perf_name_sc_max_buffered_posts": "Кэш постов",
         "perf_name_sc_stream_up_server_secs": "Keepalive stream-up",
         "perf_name_sc_max_each_post_bytes": "Байт на пост",
-        "perf_btn_handshake": "Хендшейк: {value}с",
-        "perf_btn_conn_idle": "Простой: {value}с",
-        "perf_btn_uplink_only": "Uplink only: {value}с",
-        "perf_btn_downlink_only": "Downlink only: {value}с",
-        "perf_btn_buffer_size": "Буфер: {value}",
-        "perf_btn_tcp_keepalive_interval": "KeepAlive: {value}с",
-        "perf_btn_tcp_fastopen": "TCP FastOpen: {value}",
-        "perf_btn_threads": "Потоки ядра: {value}",
-        "perf_btn_sc_max_buffered_posts": "Кэш постов: {value}",
-        "perf_btn_sc_stream_up_server_secs": "Keepalive stream-up: {value}",
-        "perf_btn_sc_max_each_post_bytes": "Байт на пост: {value}",
+        "perf_btn_handshake": "Хендшейк",
+        "perf_btn_conn_idle": "Простой",
+        "perf_btn_uplink_only": "Uplink only",
+        "perf_btn_downlink_only": "Downlink only",
+        "perf_btn_buffer_size": "Буфер",
+        "perf_btn_tcp_keepalive_interval": "KeepAlive",
+        "perf_btn_tcp_fastopen": "TCP FastOpen",
+        "perf_btn_threads": "Потоки",
+        "perf_btn_sc_max_buffered_posts": "Кэш постов",
+        "perf_btn_sc_stream_up_server_secs": "Таймер потока",
+        "perf_btn_sc_max_each_post_bytes": "Размер поста",
         "btn_congestion": "Congestion",
-        "btn_domain_strategy": "Domain strategy",
+        "btn_domain_strategy": "DNS strategy",
         "btn_xhttp_mode": "Режим XHTTP",
         "btn_delete": "Удалить",
         "btn_xhttp": "XHTTP",
@@ -1123,7 +1125,9 @@ class XRay(loader.Module):
         "input_sni": "Введите SNI (напр. www.microsoft.com):",
         "input_dest": "Введите dest (напр. www.microsoft.com:443):",
         "input_path": "Введите путь (напр. /xhttps):",
+        "btn_input_padding_min": "Минимум",
         "input_padding_min": "Минимальный padding (байты):",
+        "btn_input_padding_max": "Максимум",
         "input_padding_max": "Максимальный padding (байты):",
 
         "err_name_exists": (
@@ -1235,7 +1239,7 @@ class XRay(loader.Module):
             "<b>GitHub уже авторизован</b>\n"
             "<blockquote>Токен активен. Для повторной авторизации сначала отзовите его.</blockquote>"
         ),
-        "btn_gh_auth": "Авторизация GitHub",
+        "btn_gh_auth": "Вход GitHub",
         "btn_gh_revoke": "Отозвать токен",
 
         "btn_socks5": "SOCKS5",
@@ -2435,10 +2439,10 @@ class XRay(loader.Module):
         text = f"<b>{self.strings['network']}</b> · <code>{_escape(name)}</code>"
         if error:
             text += f"<blockquote>{self.strings['proxy_failed']}</blockquote>"
-        rows = []
+        rows = [[]]
         for enabled, key, callback in ((False, "direct", self._cb_direct), (True, "proxy", self._cb_proxy_step)):
-            rows.append([{"text": self.strings[key], "callback": callback, "args": (name,),
-                          "style": "success" if active == enabled else "primary"}])
+            rows[0].append({"text": self.strings[key], "callback": callback, "args": (name,),
+                          "style": "success" if active == enabled else "primary"})
         rows.append([{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,)}])
         await self._edit_rich(call, text, reply_markup=rows)
 
@@ -2978,9 +2982,7 @@ class XRay(loader.Module):
             "text": self.strings["btn_gh_auth"],
             "callback": self._gh_device_flow,
             "style": "primary",
-        }])
-
-        markup.append([{
+        }, {
             "text": self.strings["btn_back"],
             "callback": self._cb_main_menu,
             "style": "primary",
@@ -3427,8 +3429,10 @@ class XRay(loader.Module):
             call,
             f"<b>{title}: {_escape(name)}</b>\n<blockquote>Select an action.</blockquote>",
             reply_markup=[
-                [{"text": "Send logs", "callback": self._cb_get_user_logs, "args": (name, kind), "style": "primary"}],
-                [{"text": "Clear logs", "callback": self._cb_clear_user_logs, "args": (name, kind), "style": "danger"}],
+                [
+                    {"text": "Send logs", "callback": self._cb_get_user_logs, "args": (name, kind), "style": "primary"},
+                    {"text": "Clear logs", "callback": self._cb_clear_user_logs, "args": (name, kind), "style": "danger"},
+                ],
                 [{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}],
             ],
         )
@@ -3608,26 +3612,27 @@ class XRay(loader.Module):
             limit=limit_text,
         )
 
-        markup = [
-            [{"text": self.strings["btn_transport"], "callback": self._cb_transport_menu, "args": (name,), "style": "primary"}],
+        buttons = [
+            {"text": self.strings["btn_transport"], "callback": self._cb_transport_menu, "args": (name,), "style": "primary"},
         ]
 
         if not is_socks5:
-            markup.append([{"text": self.strings["btn_encryption"], "callback": self._cb_encryption_menu, "args": (name,), "style": "primary"}])
-            markup.append([{"text": self.strings["btn_set_sni"], "input": self.strings["input_sni"], "handler": self._cb_set_sni, "args": (name,), "style": "primary"}])
-            markup.append([{"text": self.strings["btn_set_dest"], "input": self.strings["input_dest"], "handler": self._cb_set_dest, "args": (name,), "style": "primary"}])
+            buttons.append({"text": self.strings["btn_encryption"], "callback": self._cb_encryption_menu, "args": (name,), "style": "primary"})
+            buttons.append({"text": self.strings["btn_set_sni"], "input": self.strings["input_sni"], "handler": self._cb_set_sni, "args": (name,), "style": "primary"})
+            buttons.append({"text": self.strings["btn_set_dest"], "input": self.strings["input_dest"], "handler": self._cb_set_dest, "args": (name,), "style": "primary"})
 
             if user["transport"] == "xhttp":
-                markup.append([{"text": self.strings["btn_set_path"], "input": self.strings["input_path"], "handler": self._cb_set_path, "args": (name,), "style": "primary"}])
-                markup.append([{"text": self.strings["btn_set_padding"], "callback": self._cb_padding_menu, "args": (name,), "style": "primary"}])
+                buttons.append({"text": self.strings["btn_set_path"], "input": self.strings["input_path"], "handler": self._cb_set_path, "args": (name,), "style": "primary"})
+                buttons.append({"text": self.strings["btn_set_padding"], "callback": self._cb_padding_menu, "args": (name,), "style": "primary"})
 
-            markup.append([{"text": self.strings["btn_set_fp"], "callback": self._cb_fp_menu, "args": (name,), "style": "primary"}])
+            buttons.append({"text": self.strings["btn_set_fp"], "callback": self._cb_fp_menu, "args": (name,), "style": "primary"})
 
-        markup.append([{"text": self.strings["network"], "callback": self._cb_network, "args": (name,), "style": "primary"}])
-        markup.append([{"text": self.strings["btn_perf"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"}])
-        markup.append([{"text": self.strings["btn_set_limit"], "input": self.strings["input_limit"], "handler": self._cb_set_limit, "args": (name,), "style": "primary"}])
-        markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"}])
+        buttons.append({"text": self.strings["network"], "callback": self._cb_network, "args": (name,), "style": "primary"})
+        buttons.append({"text": self.strings["btn_perf"], "callback": self._cb_perf_menu, "args": (name,), "style": "primary"})
+        buttons.append({"text": self.strings["btn_set_limit"], "input": self.strings["input_limit"], "handler": self._cb_set_limit, "args": (name,), "style": "primary"})
+        buttons.append({"text": self.strings["btn_back"], "callback": self._cb_user_menu, "args": (name,), "style": "primary"})
 
+        markup = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
         await self._edit_rich(call, text, reply_markup=markup)
 
     def _thread_label(self, user: Dict) -> str:
@@ -3640,16 +3645,22 @@ class XRay(loader.Module):
         view["tcp_fastopen"] = "on" if perf["tcp_fastopen"] else "off"
         view["tcp_congestion"] = perf["tcp_congestion"] or "core default"
         view["threads"] = self._thread_label(user)
-        return self.strings["perf_menu"].format(name=_escape(name), **view)
+        text = self.strings["perf_menu"].format(name=_escape(name), **view)
+        if user["transport"] == "xhttp":
+            values = "\n".join(
+                f"{self.strings[f'perf_name_{key}']}: <code>{_escape(str(perf[key]))}</code>"
+                for key in XHTTP_FIELDS
+            )
+            text = text.replace("</blockquote>", f"\n{values}</blockquote>", 1)
+        return text
 
     async def _cb_perf_menu(self, call: InlineCall, name: str):
         user = self._users.get(name)
         if not user:
             await call.answer(self.strings["missing_user"], show_alert=True)
             return
-        perf = self._get_perf(user)
-        markup = []
-        def input_row(key):
+        buttons = []
+        def input_button(key):
             field = self.strings[f"perf_name_{key}"]
             args = {"name": _escape(name), "field": field}
             if key in PERF_RANGE_KEYS:
@@ -3659,30 +3670,30 @@ class XRay(loader.Module):
                 low, high = PERF_INT_LIMITS[key]
                 prompt = self.strings["perf_input"].format(**args, min=low, max=high)
                 handler = self._cb_perf_set_int
-            return [{
-                "text": self.strings[f"perf_btn_{key}"].format(value=perf[key]),
+            return {
+                "text": self.strings[f"perf_btn_{key}"],
                 "input": prompt,
                 "handler": handler,
                 "args": (name, key),
                 "style": "primary",
-            }]
+            }
 
-        markup.extend(input_row(key) for key in (*POLICY_FIELDS, "tcp_keepalive_interval"))
+        buttons.extend(input_button(key) for key in (*POLICY_FIELDS, "tcp_keepalive_interval"))
         for key in PERF_BOOL_KEYS:
-            markup.append([{
-                "text": self.strings[f"perf_btn_{key}"].format(value="on" if perf[key] else "off"),
-                "callback": self._cb_perf_toggle,
+            buttons.append({
+                "text": self.strings[f"perf_btn_{key}"], "callback": self._cb_perf_toggle,
                 "args": (name, key),
                 "style": "primary",
-            }])
-        markup.append([{"text": f"{self.strings['btn_congestion']}: {perf['tcp_congestion'] or 'default'}", "callback": self._cb_perf_congestion_menu, "args": (name,), "style": "primary"}])
-        markup.append([{"text": f"{self.strings['btn_domain_strategy']}: {perf['domain_strategy']}", "callback": self._cb_perf_ds_menu, "args": (name,), "style": "primary"}])
+            })
+        buttons.append({"text": self.strings["btn_congestion"], "callback": self._cb_perf_congestion_menu, "args": (name,), "style": "primary"})
+        buttons.append({"text": self.strings["btn_domain_strategy"], "callback": self._cb_perf_ds_menu, "args": (name,), "style": "primary"})
         if user["transport"] == "xhttp":
-            markup.append([{"text": f"{self.strings['btn_xhttp_mode']}: {perf['xhttp_mode']}", "callback": self._cb_perf_mode_menu, "args": (name,), "style": "primary"}])
-            markup.extend(input_row(key) for key in XHTTP_FIELDS)
-        markup.append([{"text": self.strings["perf_btn_threads"].format(value=self._thread_label(user)), "callback": self._cb_perf_threads_menu, "args": (name,), "style": "primary"}])
-        markup.append([{"text": self.strings["btn_perf_reset"], "callback": self._cb_perf_reset, "args": (name,), "style": "danger"}])
-        markup.append([{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}])
+            buttons.append({"text": self.strings["btn_xhttp_mode"], "callback": self._cb_perf_mode_menu, "args": (name,), "style": "primary"})
+            buttons.extend(input_button(key) for key in XHTTP_FIELDS)
+        buttons.append({"text": self.strings["perf_btn_threads"], "callback": self._cb_perf_threads_menu, "args": (name,), "style": "primary"})
+        buttons.append({"text": self.strings["btn_perf_reset"], "callback": self._cb_perf_reset, "args": (name,), "style": "danger"})
+        buttons.append({"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"})
+        markup = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
         await self._edit_rich(call, self._perf_text(name, user), reply_markup=markup)
 
     def _store_perf(self, user: Dict, key: str, value) -> None:
@@ -3824,8 +3835,10 @@ class XRay(loader.Module):
             f"<b>VLESS encryption: {_escape(user.get('encryption_mode', 'none'))}</b>\n"
             "<blockquote>ML-KEM-768 is generated by the installed Xray core.</blockquote>",
             reply_markup=[
-                [{"text": "ML-KEM-768", "callback": self._cb_set_encryption, "args": (name, "ml-kem-768"), "style": "primary"}],
-                [{"text": "None", "callback": self._cb_set_encryption, "args": (name, "none"), "style": "primary"}],
+                [
+                    {"text": "ML-KEM-768", "callback": self._cb_set_encryption, "args": (name, "ml-kem-768"), "style": "primary"},
+                    {"text": "None", "callback": self._cb_set_encryption, "args": (name, "none"), "style": "primary"},
+                ],
                 [{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}],
             ],
         )
@@ -3853,10 +3866,14 @@ class XRay(loader.Module):
             return
 
         markup = [
-            [{"text": self.strings["btn_raw"], "callback": self._cb_set_transport, "args": (name, "tcp"), "style": "primary"}],
-            [{"text": self.strings["btn_xhttp"], "callback": self._cb_set_transport, "args": (name, "xhttp"), "style": "primary"}],
-            [{"text": self.strings["btn_socks5"], "callback": self._cb_set_transport, "args": (name, "socks5"), "style": "primary"}],
-            [{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}],
+            [
+                {"text": self.strings["btn_raw"], "callback": self._cb_set_transport, "args": (name, "tcp"), "style": "primary"},
+                {"text": self.strings["btn_xhttp"], "callback": self._cb_set_transport, "args": (name, "xhttp"), "style": "primary"},
+            ],
+            [
+                {"text": self.strings["btn_socks5"], "callback": self._cb_set_transport, "args": (name, "socks5"), "style": "primary"},
+                {"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"},
+            ],
         ]
 
         await self._edit_rich(
@@ -3967,8 +3984,10 @@ class XRay(loader.Module):
         )
 
         markup = [
-            [{"text": self.strings["input_padding_min"], "input": self.strings["input_padding_min"], "handler": self._cb_set_padding_min, "args": (name,), "style": "primary"}],
-            [{"text": self.strings["input_padding_max"], "input": self.strings["input_padding_max"], "handler": self._cb_set_padding_max, "args": (name,), "style": "primary"}],
+            [
+                {"text": self.strings["btn_input_padding_min"], "input": self.strings["input_padding_min"], "handler": self._cb_set_padding_min, "args": (name,), "style": "primary"},
+                {"text": self.strings["btn_input_padding_max"], "input": self.strings["input_padding_max"], "handler": self._cb_set_padding_max, "args": (name,), "style": "primary"},
+            ],
             [{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}],
         ]
 
@@ -3997,10 +4016,14 @@ class XRay(loader.Module):
 
     async def _cb_fp_menu(self, call: InlineCall, name: str):
         markup = [
-            [{"text": self.strings["btn_chrome"], "callback": self._cb_set_fp, "args": (name, "chrome"), "style": "primary"}],
-            [{"text": self.strings["btn_firefox"], "callback": self._cb_set_fp, "args": (name, "firefox"), "style": "primary"}],
-            [{"text": self.strings["btn_safari"], "callback": self._cb_set_fp, "args": (name, "safari"), "style": "primary"}],
-            [{"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"}],
+            [
+                {"text": self.strings["btn_chrome"], "callback": self._cb_set_fp, "args": (name, "chrome"), "style": "primary"},
+                {"text": self.strings["btn_firefox"], "callback": self._cb_set_fp, "args": (name, "firefox"), "style": "primary"},
+            ],
+            [
+                {"text": self.strings["btn_safari"], "callback": self._cb_set_fp, "args": (name, "safari"), "style": "primary"},
+                {"text": self.strings["btn_back"], "callback": self._cb_user_settings, "args": (name,), "style": "primary"},
+            ],
         ]
 
         await self._edit_rich(
@@ -4166,10 +4189,14 @@ class XRay(loader.Module):
         text = self.strings["add_user_transport"].format(name=_escape(name))
 
         markup = [
-            [{"text": self.strings["btn_xhttp"], "callback": self._cb_add_user_limit_input, "args": (name, "xhttp"), "style": "primary"}],
-            [{"text": self.strings["btn_raw"], "callback": self._cb_add_user_limit_input, "args": (name, "tcp"), "style": "primary"}],
-            [{"text": self.strings["btn_socks5"], "callback": self._cb_add_user_limit_input, "args": (name, "socks5"), "style": "primary"}],
-            [{"text": self.strings["btn_back"], "callback": self._cb_users_menu, "style": "primary"}],
+            [
+                {"text": self.strings["btn_xhttp"], "callback": self._cb_add_user_limit_input, "args": (name, "xhttp"), "style": "primary"},
+                {"text": self.strings["btn_raw"], "callback": self._cb_add_user_limit_input, "args": (name, "tcp"), "style": "primary"},
+            ],
+            [
+                {"text": self.strings["btn_socks5"], "callback": self._cb_add_user_limit_input, "args": (name, "socks5"), "style": "primary"},
+                {"text": self.strings["btn_back"], "callback": self._cb_users_menu, "style": "primary"},
+            ],
         ]
 
         await self._edit_rich(call, text, reply_markup=markup)

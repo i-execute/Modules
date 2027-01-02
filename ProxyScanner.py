@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 0, 9)
+__version__ = (2, 0, 10)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/ProxyScanner/MetaBanner.jpeg
 # pallet = #8789bb
@@ -329,7 +329,7 @@ class ProxyScanner(loader.Module):
             "<blockquote>Select format:</blockquote>"
         ),
         "btn_ip_port": "IP + Port",
-        "btn_ip_port_login": "IP + Port + Auth",
+        "btn_ip_port_login": "With login",
         "input_ip": "Enter IP address:",
         "input_port": "Enter port:",
         "input_username": "Enter username:",
@@ -417,7 +417,7 @@ class ProxyScanner(loader.Module):
             "<blockquote>Выберите формат:</blockquote>"
         ),
         "btn_ip_port": "IP + Порт",
-        "btn_ip_port_login": "IP + Порт + Авторизация",
+        "btn_ip_port_login": "С логином",
         "input_ip": "Введите IP адрес:",
         "input_port": "Введите порт:",
         "input_username": "Введите логин:",
@@ -636,8 +636,10 @@ class ProxyScanner(loader.Module):
                 total=len(self._proxies),
             ),
             reply_markup=[
-                [{"text": self.strings["btn_manage"], "callback": self._cb_manage_list, "args": (0,), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"}],
+                [
+                    {"text": self.strings["btn_manage"], "callback": self._cb_manage_list, "args": (0,), "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "primary"},
+                ],
             ],
         )
 
@@ -800,8 +802,6 @@ class ProxyScanner(loader.Module):
         markup = [
             [
                 {"text": self.strings["btn_ip_port"], "input": self.strings["input_ip"], "handler": self._ih_add_ip_simple, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_ip_port_login"], "input": self.strings["input_ip"], "handler": self._ih_add_ip_auth, "style": "primary"},
             ],
             [
@@ -816,8 +816,10 @@ class ProxyScanner(loader.Module):
             call,
             f"<b>Add Proxy: IP + Port</b>\n<blockquote>IP: <code>{_escape(ip)}</code></blockquote>",
             reply_markup=[
-                [{"text": self.strings["input_port"], "input": self.strings["input_port"], "handler": self._ih_add_port_simple, "args": (ip,), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"}],
+                [
+                    {"text": self.strings["input_port"], "input": self.strings["input_port"], "handler": self._ih_add_port_simple, "args": (ip,), "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"},
+                ],
             ],
         )
 
@@ -841,8 +843,10 @@ class ProxyScanner(loader.Module):
             call,
             f"<b>Add Proxy: Auth</b>\n<blockquote>IP: <code>{_escape(ip)}</code></blockquote>",
             reply_markup=[
-                [{"text": self.strings["input_port"], "input": self.strings["input_port"], "handler": self._ih_add_port_auth, "args": (ip,), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"}],
+                [
+                    {"text": self.strings["input_port"], "input": self.strings["input_port"], "handler": self._ih_add_port_auth, "args": (ip,), "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"},
+                ],
             ],
         )
 
@@ -862,8 +866,10 @@ class ProxyScanner(loader.Module):
             call,
             f"<blockquote>IP: <code>{_escape(ip)}</code>\nPort: <code>{port}</code></blockquote>",
             reply_markup=[
-                [{"text": self.strings["input_username"], "input": self.strings["input_username"], "handler": self._ih_add_user_auth, "args": (ip, port), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"}],
+                [
+                    {"text": self.strings["input_username"], "input": self.strings["input_username"], "handler": self._ih_add_user_auth, "args": (ip, port), "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"},
+                ],
             ],
         )
 
@@ -873,8 +879,10 @@ class ProxyScanner(loader.Module):
             call,
             f"<blockquote>IP: <code>{_escape(ip)}</code>\nPort: <code>{port}</code>\nUser: <code>{_escape(username)}</code></blockquote>",
             reply_markup=[
-                [{"text": self.strings["input_password"], "input": self.strings["input_password"], "handler": self._ih_add_pass_auth, "args": (ip, port, username), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"}],
+                [
+                    {"text": self.strings["input_password"], "input": self.strings["input_password"], "handler": self._ih_add_pass_auth, "args": (ip, port, username), "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_add_type_menu, "style": "primary"},
+                ],
             ],
         )
 

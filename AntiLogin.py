@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 3, 11)
+__version__ = (1, 3, 12)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/AntiLogin/MetaBanner.jpeg
 # pallet = #32537e
@@ -375,7 +375,7 @@ class AntiLogin(loader.Module):
         }
         test = {"text": self.strings["btn_test"], "callback": self._cb_test, "style": "primary"}
         close = {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}
-        return [[toggle], [test], [close]]
+        return [[toggle], [test, close]]
 
     async def _panel_text(self):
         return self.strings["panel"].format(

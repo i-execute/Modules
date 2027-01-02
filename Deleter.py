@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 10, 16)
+__version__ = (2, 10, 17)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Deleter/MetaBanner.jpeg
 # pallet = #2d355b
@@ -1201,8 +1201,6 @@ class Deleter(loader.Module):
             ],
             [
                 {"text": self.strings["btn_input_chat_id"], "input": self.strings["prompt_chat_id"], "handler": self._ih_wipe_chat_id, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_cancel"], "callback": self._cb_main_menu, "style": "primary"},
             ],
         ]

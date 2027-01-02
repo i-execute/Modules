@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (2, 7, 12)
+__version__ = (2, 7, 13)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/RaidProtection/MetaBanner.jpeg
 # pallet = #2d355b
@@ -752,8 +752,6 @@ class RaidProtection(loader.Module):
             ],
             [
                 {"text": self.strings["btn_guard"],  "callback": self._cb_guard_menu, "style": "primary"},
-            ],
-            [
                 {"text": self.strings["btn_close"],  "callback": self._cb_close,  "style": "danger"},
             ],
         ]
@@ -1215,8 +1213,10 @@ class RaidProtection(loader.Module):
 
         markup = [
             [{"text": toggle_label, "callback": self._cb_guard_toggle, "args": (username,), "style": toggle_style}],
-            [{"text": self.strings["btn_delete_token"], "callback": self._cb_guard_delete_token, "args": (username,), "style": "danger"}],
-            [{"text": self.strings["btn_back"], "callback": self._cb_guard_menu, "style": "primary"}],
+            [
+                {"text": self.strings["btn_delete_token"], "callback": self._cb_guard_delete_token, "args": (username,), "style": "danger"},
+                {"text": self.strings["btn_back"], "callback": self._cb_guard_menu, "style": "primary"},
+            ],
         ]
         await self._edit_rich(
             call,

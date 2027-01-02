@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 8, 9)
+__version__ = (1, 8, 10)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/NetTester/MetaBanner.jpeg
 # pallet = #4a5c90
@@ -113,11 +113,11 @@ class NetTester(loader.Module):
         "btn_ping": "Ping Test",
         "btn_dns": "DNS Test",
         "btn_ip": "IP Info",
-        "btn_back": "Back to Menu",
+        "btn_back": "Back",
         "btn_close": "Close",
         "btn_ookla": "Ookla Speedtest",
         "btn_cloudflare": "Cloudflare",
-        "btn_change_provider": "Change provider",
+        "btn_change_provider": "Provider",
         "btn_auto": "Auto (nearest server)",
         "btn_result": "Open result",
         "btn_again": "Repeat",
@@ -258,11 +258,11 @@ class NetTester(loader.Module):
         "btn_ping": "Тест пинга",
         "btn_dns": "Тест DNS",
         "btn_ip": "Информация IP",
-        "btn_back": "Назад в меню",
+        "btn_back": "Назад",
         "btn_close": "Закрыть",
         "btn_ookla": "Ookla Speedtest",
         "btn_cloudflare": "Cloudflare",
-        "btn_change_provider": "Сменить провайдера",
+        "btn_change_provider": "Провайдер",
         "btn_auto": "Авто (ближайший сервер)",
         "btn_result": "Открыть результат",
         "btn_again": "Повторить",
@@ -1062,8 +1062,10 @@ class NetTester(loader.Module):
                 rows="\n".join(rows) if rows else "n/a",
             ),
             reply_markup=[
-                [{"text": self.strings["btn_servers"], "callback": self._cb_ookla_list, "args": (0,), "style": "primary"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_servers"], "callback": self._cb_ookla_list, "args": (0,), "style": "primary"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                ],
             ],
         )
 
@@ -1072,8 +1074,10 @@ class NetTester(loader.Module):
             call,
             self.strings["speed_menu"],
             reply_markup=[
-                [{"text": self.strings["btn_ookla"], "callback": self._cb_ookla_entry, "style": "primary"}],
-                [{"text": self.strings["btn_cloudflare"], "callback": self._cb_speed_cf, "style": "primary"}],
+                [
+                    {"text": self.strings["btn_ookla"], "callback": self._cb_ookla_entry, "style": "primary"},
+                    {"text": self.strings["btn_cloudflare"], "callback": self._cb_speed_cf, "style": "primary"},
+                ],
                 [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}],
             ],
         )
@@ -1126,8 +1130,10 @@ class NetTester(loader.Module):
                     latency=lat_text,
                 ),
                 reply_markup=[
-                    [{"text": self.strings["btn_change_provider"], "callback": self._cb_speed_menu, "style": "primary"}],
-                    [{"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"}]
+                    [
+                        {"text": self.strings["btn_change_provider"], "callback": self._cb_speed_menu, "style": "primary"},
+                        {"text": self.strings["btn_back"], "callback": self._cb_main_menu, "style": "danger"},
+                    ]
                 ]
             )
         except Exception as e:
@@ -1248,8 +1254,10 @@ class NetTester(loader.Module):
                 call,
                 self.strings["ookla_fail"].format(error=_escape(str(e)[:300])),
                 reply_markup=[
-                    [{"text": self.strings["btn_servers"], "callback": self._cb_ookla_list, "args": (page,)}],
-                    [{"text": self.strings["btn_change_provider"], "callback": self._cb_speed_menu, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_servers"], "callback": self._cb_ookla_list, "args": (page,)},
+                        {"text": self.strings["btn_change_provider"], "callback": self._cb_speed_menu, "style": "danger"},
+                    ],
                 ],
             )
         finally:

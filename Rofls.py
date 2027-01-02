@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 1, 11)
+__version__ = (1, 1, 12)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/Rofls/MetaBanner.jpeg
 # pallet = #8789bb
@@ -376,7 +376,7 @@ class Rofls(loader.Module):
         "no_stickers": "<b>Error:</b> No stickers to remove",
         "last_removed": "<b>Last sticker removed</b>",
         "btn_delete_pack": "Delete Pack",
-        "btn_delete_last": "Delete Last Sticker",
+        "btn_delete_last": "Delete last",
         "btn_close": "Close",
     }
 
@@ -409,7 +409,7 @@ class Rofls(loader.Module):
         "no_stickers": "<b>Ошибка:</b> Нет стикеров для удаления",
         "last_removed": "<b>Последний стикер удалён</b>",
         "btn_delete_pack": "Удалить пак",
-        "btn_delete_last": "Удалить последний",
+        "btn_delete_last": "Убрать один",
         "btn_close": "Закрыть",
     }
 
@@ -483,8 +483,10 @@ class Rofls(loader.Module):
                 text=text,
                 message=message,
                 reply_markup=[
-                    [{"text": self.strings["btn_delete_pack"], "callback": self._cb_delete_pack, "style": "danger"}],
-                    [{"text": self.strings["btn_delete_last"], "callback": self._cb_delete_last, "style": "primary"}],
+                    [
+                        {"text": self.strings["btn_delete_pack"], "callback": self._cb_delete_pack, "style": "danger"},
+                        {"text": self.strings["btn_delete_last"], "callback": self._cb_delete_last, "style": "primary"},
+                    ],
                     [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "primary"}],
                 ],
             )

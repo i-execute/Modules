@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 8)
+__version__ = (1, 2, 9)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/EmojiClone/MetaBanner.jpeg
 # pallet = #4a538d
@@ -77,13 +77,13 @@ class EmojiClone(loader.Module):
             "New pack link: {short_status}\n"
             "Pack name: {name_status}</blockquote>"
         ),
-        "btn_set_source": "Source Pack Link",
+        "btn_set_source": "Source pack",
         "btn_set_short": "New Pack Link",
         "btn_set_name": "Pack Name",
         "btn_start": "Start Copy",
         "btn_back": "Back",
         "btn_close": "Close",
-        "btn_retry": "Try Again",
+        "btn_retry": "Retry",
         "input_source": "Send source emoji pack link:",
         "input_short": "Send new pack link - must be free:",
         "input_name": "Send the name for the new emoji pack:",
@@ -237,13 +237,13 @@ class EmojiClone(loader.Module):
             "Ссылка нового пака: {short_status}\n"
             "Название пака: {name_status}</blockquote>"
         ),
-        "btn_set_source": "Ссылка исходного пака",
+        "btn_set_source": "Исходный пак",
         "btn_set_short": "Ссылка нового пака",
         "btn_set_name": "Название пака",
-        "btn_start": "Начать копирование",
+        "btn_start": "Копировать",
         "btn_back": "Назад",
         "btn_close": "Закрыть",
-        "btn_retry": "Попробовать снова",
+        "btn_retry": "Повторить",
         "input_source": "Отправьте ссылку на исходный пак:",
         "input_short": "Отправьте ссылку для нового пака:",
         "input_name": "Отправьте название для нового эмодзи-пака:",
@@ -592,8 +592,10 @@ class EmojiClone(loader.Module):
                 {"text": self.strings["btn_set_short"], "input": self.strings["input_short"], "handler": self._cb_set_short, "style": "primary"},
                 {"text": self.strings["btn_set_name"], "input": self.strings["input_name"], "handler": self._cb_set_name, "style": "primary"},
             ],
-            [{"text": self.strings["btn_start"], "callback": self._cb_start, "style": "success"}],
-            [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+            [
+                {"text": self.strings["btn_start"], "callback": self._cb_start, "style": "success"},
+                {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+            ],
         ]
 
     def _format_eadd_list(self):
@@ -656,8 +658,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["source_invalid_format"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"}],
-                    [{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"},
+                        {"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -670,8 +674,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["source_invalid_resolve"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"}],
-                    [{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"},
+                        {"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -681,8 +687,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["source_not_emoji"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"}],
-                    [{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["input_source"], "handler": self._cb_set_source, "style": "primary"},
+                        {"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -706,8 +714,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["short_invalid_format"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["input_short"], "handler": self._cb_set_short, "style": "primary"}],
-                    [{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["input_short"], "handler": self._cb_set_short, "style": "primary"},
+                        {"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -720,8 +730,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["short_occupied"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["input_short"], "handler": self._cb_set_short, "style": "primary"}],
-                    [{"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["input_short"], "handler": self._cb_set_short, "style": "primary"},
+                        {"text": self.strings["btn_back"], "callback": self._cb_state_menu, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -879,8 +891,10 @@ class EmojiClone(loader.Module):
                 count=pack.count,
             ),
             reply_markup=[
-                [{"text": self.strings["eadd_btn_select"], "callback": self._cb_eadd_confirm_select, "args": (pack_index,), "style": "success"}],
-                [{"text": self.strings["btn_back"], "callback": self._cb_eadd_back_list, "style": "danger"}],
+                [
+                    {"text": self.strings["eadd_btn_select"], "callback": self._cb_eadd_confirm_select, "args": (pack_index,), "style": "success"},
+                    {"text": self.strings["btn_back"], "callback": self._cb_eadd_back_list, "style": "danger"},
+                ],
             ],
         )
 
@@ -904,8 +918,10 @@ class EmojiClone(loader.Module):
             call,
             self.strings["eadd_ask_source"].format(title=pack.title),
             reply_markup=[
-                [{"text": self.strings["btn_set_source"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"}],
-                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_set_source"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"},
+                    {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                ],
             ],
         )
 
@@ -952,8 +968,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["source_invalid_format"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"},
+                        {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -966,8 +984,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["source_invalid_resolve"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"},
+                        {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -977,8 +997,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["source_not_emoji"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["eadd_input_source"], "handler": self._cb_eadd_set_source, "style": "primary"},
+                        {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -992,8 +1014,10 @@ class EmojiClone(loader.Module):
             call,
             self.strings["eadd_source_set"].format(link=link, count=len(result.documents)),
             reply_markup=[
-                [{"text": self.strings["eadd_btn_id"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"}],
-                [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                [
+                    {"text": self.strings["eadd_btn_id"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"},
+                    {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                ],
             ],
         )
 
@@ -1008,8 +1032,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["eadd_id_invalid"],
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"},
+                        {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                    ],
                 ],
             )
             return
@@ -1020,8 +1046,10 @@ class EmojiClone(loader.Module):
                 call,
                 self.strings["eadd_id_not_found"].format(id=emoji_id),
                 reply_markup=[
-                    [{"text": self.strings["btn_retry"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"}],
-                    [{"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"}],
+                    [
+                        {"text": self.strings["btn_retry"], "input": self.strings["eadd_input_id"], "handler": self._cb_eadd_set_id, "style": "primary"},
+                        {"text": self.strings["btn_close"], "callback": self._cb_close, "style": "danger"},
+                    ],
                 ],
             )
             return

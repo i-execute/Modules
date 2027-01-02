@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 2, 16)
+__version__ = (1, 2, 17)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/HoyoClaimer/MetaBanner.jpeg
 # pallet = #594f83
@@ -1171,8 +1171,10 @@ class HoyoClaimer(loader.Module):
         )
         await self._log(self._s("log_login", **fields))
         markup = [
-            [{"text": self.strings["btn_claim"], "callback": self._cb_claim, "args": (uid,), "style": "success"}],
-            [{"text": self.strings["btn_menu"], "callback": self._cb_menu, "style": "primary"}],
+            [
+                {"text": self.strings["btn_claim"], "callback": self._cb_claim, "args": (uid,), "style": "success"},
+                {"text": self.strings["btn_menu"], "callback": self._cb_menu, "style": "primary"},
+            ],
         ]
         await self._form_rich(
             text=self._s("updated" if existed else "added", **fields),

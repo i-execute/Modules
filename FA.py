@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (1, 5, 8)
+__version__ = (1, 5, 9)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/FA/MetaBanner.jpeg
 # pallet = #434971
@@ -930,6 +930,8 @@ class FA(loader.Module):
                 seen.add(grants)
                 rows.append([{"text": title, "callback": self._promote_menu, "args": (*args, grants, rank)}])
                 text += f"\n<blockquote><b>{title}</b> · {', '.join(labels[k] for k in grants)}</blockquote>"
+            ranks_grid = [row[0] for row in rows]
+            rows = [ranks_grid[i:i + 2] for i in range(0, len(ranks_grid), 2)]
             rows.append([{"text": t["full_admin"], "callback": self._promote_menu, "args": (*args, allowed, rank)}])
             rows.append([{"text": t["custom"], "callback": self._promote_menu, "args": (*args, (), rank)}])
         else:
@@ -954,7 +956,7 @@ class FA(loader.Module):
                 rows.append([{"text": t["grant"], "style": "success", "callback": self._grant,
                               "args": (chat_id, uid, selected, rank)}])
             rows.append([{"text": t["levels"], "callback": self._promote_menu, "args": (*args, None, rank)}])
-        rows.append([{"text": t["btn_close"], "action": "close"}])
+        rows[-1].append({"text": t["btn_close"], "action": "close"})
         return text, rows
 
     async def _promote_menu(self, call, chat_id, uid, label, allowed, selected, rank=""):
@@ -1278,8 +1280,10 @@ class FA(loader.Module):
             return
         chats = self._rights_mode_chats(mode)
         back_close = [
-            [{"text": self.strings["btn_back"], "callback": self._cb_rights_menu, "style": "primary"}],
-            [{"text": self.strings["btn_close"], "callback": self._cb_rights_close, "style": "danger"}],
+            [
+                {"text": self.strings["btn_back"], "callback": self._cb_rights_menu, "style": "primary"},
+                {"text": self.strings["btn_close"], "callback": self._cb_rights_close, "style": "danger"},
+            ],
         ]
         if not chats:
             await self._edit_rich(
@@ -1317,8 +1321,10 @@ class FA(loader.Module):
             call,
             text,
             reply_markup=[
-                [{"text": self.strings["btn_back"], "callback": self._cb_rights_list, "args": (mode, page), "style": "primary"}],
-                [{"text": self.strings["btn_close"], "callback": self._cb_rights_close, "style": "danger"}],
+                [
+                    {"text": self.strings["btn_back"], "callback": self._cb_rights_list, "args": (mode, page), "style": "primary"},
+                    {"text": self.strings["btn_close"], "callback": self._cb_rights_close, "style": "danger"},
+                ],
             ],
         )
 

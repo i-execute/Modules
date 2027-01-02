@@ -2,7 +2,7 @@
 # Author: I_execute.t.me
 # Licensed under AGPLv3.
 
-__version__ = (3, 2, 12)
+__version__ = (3, 2, 13)
 # meta developer: https://t.me/ExecuteForge
 # meta banner: https://raw.githubusercontent.com/i-execute/Modules/main/Storage/YNDXMusic/MetaBanner.jpeg
 # pallet = #2e5385
@@ -1879,14 +1879,16 @@ class YNDXMusic(loader.Module):
 
     def _yms_done_markup(self, session_id):
         return [
-            [{
+            [
+                {
                 "text": self.strings["yms_new_search"],
                 "input": self.strings["yms_enter_query"],
                 "handler": self._yms_new_search_input,
                 "args": (session_id,),
                 "style": "primary",
-            }],
-            [{"text": self.strings["yms_cancel"], "callback": self._yms_cancel, "args": (session_id,), "style": "danger"}],
+            },
+                {"text": self.strings["yms_cancel"], "callback": self._yms_cancel, "args": (session_id,), "style": "danger"},
+            ],
         ]
 
     async def _yms_new_search_input(self, call, query: str, session_id: str):
